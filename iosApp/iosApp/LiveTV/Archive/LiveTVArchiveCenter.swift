@@ -1,0 +1,186 @@
+#if os(iOS)
+import Foundation
+import Observation
+
+/// Build 165: the one owner of catch-up state for the process.
+///
+/// - Capability lookups go to the channel catalog once per channel and are cached (256 channels).
+/// - Archive listings (`get_simple_data_table`) are fetched only for a channel that advertises an
+///   archive, only when its programme panel opens, one request in flight per channel, and cached
+///   for 10 minutes (8 channels). A failure is cached for 2 minutes so a broken panel is not
+///   hammered by reopening the panel.
+/// - Verification records whether an archive request reached playing video, per provider and URL
+///   format. It holds names, counts and dates only, never URLs.
+@MainActor
+@Observable
+final class LiveTVArchiveCenter {
+    struct ListingResult: Equatable, Sendable {
+        let listings: [XtreamArchiveListing]
+        let fetchedAt: Date
+        let failed: Bool
+    }
+
+    private(set) var verification: [UUID: LiveTVArchiveVerification] = [:]
+    /// Panel-local minus UTC as the listings' own `start` strings show it, per provider.
+    private(set) var listingOffsets: [UUID: Int] = [:]
+
+    @ObservationIgnored private weak var service: LiveTVService?
+    @ObservationIgnored private var supportCache: [String: LiveTVArchiveSupport?] = [:]
+    @ObservationIgnored private var supportOrder: [String] = []
+    @ObservationIgnored private var listingCache: [String: ListingResult] = [:]
+    @ObservationIgnored private var listingOrder: [String] = []
+    @ObservationIgnored private var listingFlights: [String: Task<ListingResult, Never>] = [:]
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let now: () -> Date
+
+    static let verificationKey = "liveTV.archive.verification.v1"
+    static let listingFreshness: TimeInterval = 10 * 60
+    static let failedListingFreshness: TimeInterval = 2 * 60
+
+    init(service: LiveTVService, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+        self.service = service
+        self.defaults = defaults
+        self.now = now
+        if let data = defaults.data(forKey: Self.verificationKey),
+           let stored = try? JSONDecoder().decode([String: LiveTVArchiveVerification].self, from: data) {
+            verification = Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+                UUID(uuidString: key).map { ($0, value) }
+            })
+        }
+    }
+
+    // MARK: Capability
+
+    func support(for channel: LiveTVChannel) async -> LiveTVArchiveSupport? {
+        if let archive = channel.archive { return archive }
+        if let cached = supportCache[channel.id] { return cached }
+        let value = await service?.storedArchiveSupport(for: channel)
+        remember(support: value, for: channel.id)
+        return value
+    }
+
+    /// The cached answer only; nil when not looked up yet or when the channel has none.
+    func cachedSupport(for channelID: String) -> LiveTVArchiveSupport? {
+        supportCache[channelID] ?? nil
+    }
+
+    func panelClock(for channel: LiveTVChannel) -> LiveTVPanelClock? {
+        providerID(of: channel).flatMap { service?.panelClock(providerID: $0) }
+    }
+
+    /// The zone archive URLs use, or nil when catch-up must not be offered.
+    func panelZone(for channel: LiveTVChannel) -> TimeZone? {
+        panelClock(for: channel)?.resolvedTimeZone
+    }
+
+    // MARK: Listings
+
+    func listings(for channel: LiveTVChannel, support: LiveTVArchiveSupport?) async -> ListingResult? {
+        guard let support, support.source == .xtream, channel.streamID != nil else { return nil }
+        if let cached = listingCache[channel.id] {
+            let age = now().timeIntervalSince(cached.fetchedAt)
+            if age < (cached.failed ? Self.failedListingFreshness : Self.listingFreshness) { return cached }
+        }
+        if let flight = listingFlights[channel.id] { return await flight.value }
+        let guideID = channel.guideID ?? channel.streamID.map(String.init) ?? channel.id
+        let clock = now
+        let flight = Task { @MainActor [weak service] () -> ListingResult in
+            do {
+                guard let service else { throw CancellationError() }
+                let data = try await service.fetchArchiveListingData(for: channel)
+                let listings = try await Task.detached(priority: .utility) {
+                    try XtreamArchiveListings.parse(data, guideID: guideID, now: clock())
+                }.value
+                return ListingResult(listings: listings, fetchedAt: clock(), failed: false)
+            } catch {
+                return ListingResult(listings: [], fetchedAt: clock(), failed: true)
+            }
+        }
+        listingFlights[channel.id] = flight
+        let result = await flight.value
+        listingFlights[channel.id] = nil
+        remember(listings: result, for: channel.id)
+        if !result.failed, let providerID = providerID(of: channel),
+           let offset = XtreamArchiveListings.consensusOffset(result.listings) {
+            listingOffsets[providerID] = offset
+        }
+        KyroLifecycleJournal.record("livetv", "archive_listings",
+                                    "ok=\(!result.failed) count=\(result.listings.count) flagged=\(result.listings.filter { $0.hasArchive == true }.count)")
+        return result
+    }
+
+    // MARK: Requests and verification
+
+    /// The URL for the next attempt at `request`, with the format it used, or nil when the provider
+    /// cannot be addressed (no zone, no account, or every format failed recently).
+    func address(for request: LiveTVArchiveRequest, channel: LiveTVChannel) -> (url: URL, format: XtreamArchiveURLFormat)? {
+        guard let providerID = providerID(of: channel), let zone = panelZone(for: channel) else { return nil }
+        var record = verification[providerID] ?? LiveTVArchiveVerification()
+        record.expireFailures(now: now())
+        if record != (verification[providerID] ?? LiveTVArchiveVerification()) { store(record, for: providerID) }
+        guard let format = record.nextFormat,
+              let url = service?.archiveURL(for: request, providerID: providerID, zone: zone, format: format) else {
+            return nil
+        }
+        KyroLifecycleJournal.record("livetv", "archive_request",
+                                    "kind=\(request.kind.rawValue) format=\(format.rawValue) minutes=\(request.durationMinutes) offset_min=\(Int(request.startOffset / 60)) zone=\(panelClock(for: channel)?.resolution.rawValue ?? "unknown")")
+        return (url, format)
+    }
+
+    func recordSuccess(format: XtreamArchiveURLFormat, channel: LiveTVChannel) {
+        guard let providerID = providerID(of: channel) else { return }
+        var record = verification[providerID] ?? LiveTVArchiveVerification()
+        record.recordSuccess(format, at: now())
+        store(record, for: providerID)
+        KyroLifecycleJournal.record("livetv", "archive_verified", "format=\(format.rawValue) successes=\(record.successCount)")
+    }
+
+    func recordFailure(format: XtreamArchiveURLFormat, channel: LiveTVChannel) {
+        guard let providerID = providerID(of: channel) else { return }
+        var record = verification[providerID] ?? LiveTVArchiveVerification()
+        record.recordFailure(format, at: now())
+        store(record, for: providerID)
+        KyroLifecycleJournal.record("livetv", "archive_failed", "format=\(format.rawValue) failures=\(record.failureCount)")
+    }
+
+    // MARK: Diagnostics
+
+    struct Diagnostics: Equatable, Sendable {
+        let providerKind: LiveTVProviderKind?
+        let summary: LiveTVArchiveSummary?
+        let clock: LiveTVPanelClock?
+        let verification: LiveTVArchiveVerification?
+        let listingOffset: Int?
+    }
+
+    func diagnostics(providerID: UUID) async -> Diagnostics {
+        Diagnostics(providerKind: service?.providerKind(providerID: providerID),
+                    summary: await service?.storedArchiveSummary(providerID: providerID),
+                    clock: service?.panelClock(providerID: providerID),
+                    verification: verification[providerID],
+                    listingOffset: listingOffsets[providerID])
+    }
+
+    // MARK: Private
+
+    private func providerID(of channel: LiveTVChannel) -> UUID? {
+        UUID(uuidString: String(channel.id.prefix(36)))
+    }
+
+    private func store(_ record: LiveTVArchiveVerification, for providerID: UUID) {
+        verification[providerID] = record
+        let encoded = Dictionary(uniqueKeysWithValues: verification.map { ($0.key.uuidString, $0.value) })
+        if let data = try? JSONEncoder().encode(encoded) { defaults.set(data, forKey: Self.verificationKey) }
+    }
+
+    private func remember(support: LiveTVArchiveSupport?, for channelID: String) {
+        if supportCache.updateValue(support, forKey: channelID) == nil { supportOrder.append(channelID) }
+        if supportOrder.count > 256 { supportCache.removeValue(forKey: supportOrder.removeFirst()) }
+    }
+
+    private func remember(listings: ListingResult, for channelID: String) {
+        if listingCache.updateValue(listings, forKey: channelID) == nil { listingOrder.append(channelID) }
+        if listingOrder.count > 8 { listingCache.removeValue(forKey: listingOrder.removeFirst()) }
+    }
+}
+#endif

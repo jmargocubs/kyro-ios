@@ -66,6 +66,11 @@ actor LiveTVChannelCatalogStore {
             CREATE TABLE IF NOT EXISTS channel_active (
               provider TEXT PRIMARY KEY, generation TEXT NOT NULL, channel_count INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS channel_archive (
+              provider TEXT NOT NULL, generation TEXT NOT NULL, id TEXT NOT NULL,
+              source TEXT NOT NULL, days INTEGER, mode TEXT, template TEXT,
+              PRIMARY KEY(provider,generation,id)
+            );
             CREATE TABLE IF NOT EXISTS channel_favorites (
               provider TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(provider,id)
             );
@@ -134,6 +139,13 @@ actor LiveTVChannelCatalogStore {
                 VALUES(?,?,?,?,?,?,?,?,?,?)
                 """)
             defer { sqlite3_finalize(statement) }
+            // Build 165: advertised archive capability, one row per archived channel only, written
+            // in the same transaction so a generation never has channels without their archive.
+            let archive = try prepare("""
+                INSERT OR REPLACE INTO channel_archive(provider,generation,id,source,days,mode,template)
+                VALUES(?,?,?,?,?,?,?)
+                """)
+            defer { sqlite3_finalize(archive) }
             var inserted = 0
             for (offset, channel) in channels.enumerated() {
                 if offset.isMultiple(of: 256) { try Task.checkCancellation() }
@@ -155,7 +167,21 @@ actor LiveTVChannelCatalogStore {
                 if let streamID = channel.streamID { sqlite3_bind_int64(statement, 10, sqlite3_int64(streamID)) }
                 else { sqlite3_bind_null(statement, 10) }
                 guard sqlite3_step(statement) == SQLITE_DONE else { throw StoreError.storage }
-                inserted += Int(sqlite3_changes(database))
+                let changed = Int(sqlite3_changes(database))
+                inserted += changed
+                if changed > 0, let support = channel.archive {
+                    sqlite3_reset(archive)
+                    sqlite3_clear_bindings(archive)
+                    bind(providerID.uuidString, 1, archive)
+                    bind(generation, 2, archive)
+                    bind(channel.id, 3, archive)
+                    bind(support.source.rawValue, 4, archive)
+                    if let days = support.days { sqlite3_bind_int64(archive, 5, sqlite3_int64(days)) }
+                    else { sqlite3_bind_null(archive, 5) }
+                    bind(support.m3uMode, 6, archive)
+                    bind(support.m3uTemplate, 7, archive)
+                    guard sqlite3_step(archive) == SQLITE_DONE else { throw StoreError.storage }
+                }
             }
             try execute("COMMIT")
             return inserted
@@ -663,6 +689,50 @@ actor LiveTVChannelCatalogStore {
         return result
     }
 
+    /// Build 165: one channel's advertised archive in the active generation, or nil.
+    func archiveSupport(providerID: UUID, channelID: String) -> LiveTVArchiveSupport? {
+        guard channelID.hasPrefix(providerID.uuidString + ":"), let statement = try? prepare("""
+            SELECT r.source,r.days,r.mode,r.template FROM channel_archive r JOIN channel_active a
+              ON r.provider=a.provider AND r.generation=a.generation
+            WHERE r.provider=? AND r.id=? LIMIT 1
+            """) else { return nil }
+        defer { sqlite3_finalize(statement) }
+        bind(providerID.uuidString, 1, statement)
+        bind(channelID, 2, statement)
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let raw = sqlite3_column_text(statement, 0),
+              let source = LiveTVArchiveSource(rawValue: String(cString: raw)) else { return nil }
+        let days = sqlite3_column_type(statement, 1) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(statement, 1))
+        return LiveTVArchiveSupport(
+            source: source, days: days,
+            m3uMode: sqlite3_column_text(statement, 2).map { String(cString: $0) },
+            m3uTemplate: sqlite3_column_text(statement, 3).map { String(cString: $0) })
+    }
+
+    /// Build 165: counts of archived channels in the active generation, for diagnostics. Grouped
+    /// in SQL, so it reads no channel rows.
+    func archiveSummary(providerID: UUID) -> LiveTVArchiveSummary {
+        var summary = LiveTVArchiveSummary()
+        guard let statement = try? prepare("""
+            SELECT r.source,COALESCE(r.days,0),COALESCE(r.mode,''),COUNT(*) FROM channel_archive r
+            JOIN channel_active a ON r.provider=a.provider AND r.generation=a.generation
+            WHERE r.provider=? GROUP BY 1,2,3
+            """) else { return summary }
+        defer { sqlite3_finalize(statement) }
+        bind(providerID.uuidString, 1, statement)
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let source = sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
+            let days = Int(sqlite3_column_int64(statement, 1))
+            let mode = sqlite3_column_text(statement, 2).map { String(cString: $0) } ?? ""
+            let count = Int(sqlite3_column_int64(statement, 3))
+            summary.channelCount += count
+            if source == LiveTVArchiveSource.xtream.rawValue { summary.xtreamCount += count } else { summary.m3uCount += count }
+            summary.byDays[days, default: 0] += count
+            if !mode.isEmpty { summary.m3uModes[mode, default: 0] += count }
+        }
+        return summary
+    }
+
     /// Removes only generations not referenced by `channel_active`, including crash orphans.
     /// Each transaction deletes at most 1,024 rows, then yields to reader requests.
     func pruneOrphans() async throws {
@@ -684,7 +754,10 @@ actor LiveTVChannelCatalogStore {
             }
             sqlite3_finalize(selection)
             guard result == SQLITE_DONE else { throw StoreError.storage }
-            guard let last = ids.last else { return }
+            guard let last = ids.last else {
+                try await pruneOrphanArchiveRows()
+                return
+            }
             cursor = last
             try execute("BEGIN IMMEDIATE")
             do {
@@ -704,10 +777,25 @@ actor LiveTVChannelCatalogStore {
         }
     }
 
+    /// Archive rows of inactive generations, 1,024 per transaction like the channel rows.
+    private func pruneOrphanArchiveRows() async throws {
+        while true {
+            try Task.checkCancellation()
+            try execute("""
+                DELETE FROM channel_archive WHERE rowid IN (
+                  SELECT r.rowid FROM channel_archive r WHERE NOT EXISTS (
+                    SELECT 1 FROM channel_active a WHERE a.provider=r.provider AND a.generation=r.generation
+                  ) LIMIT 1024)
+                """)
+            guard sqlite3_changes(database) == 1024 else { return }
+            await Task.yield()
+        }
+    }
+
     func remove(providerID: UUID) throws {
         try execute("BEGIN IMMEDIATE")
         do {
-            for table in ["channel_active", "channel_favorites", "channel_items"] {
+            for table in ["channel_active", "channel_favorites", "channel_items", "channel_archive"] {
                 let statement = try prepare("DELETE FROM \(table) WHERE provider=?")
                 bind(providerID.uuidString, 1, statement)
                 let result = sqlite3_step(statement)

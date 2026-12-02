@@ -159,6 +159,8 @@ final class LiveTVService {
     /// Sports Hub Live Now: live events with strong local stream evidence. Metadata only; it
     /// never starts a stream. One per process so its match cache outlives a tab switch.
     @ObservationIgnored private(set) lazy var sportsLiveNow = KyroSportsLiveNowModel(source: self)
+    /// Build 165: catch-up capability, listings and verification. Created on first use.
+    @ObservationIgnored private(set) lazy var archive = LiveTVArchiveCenter(service: self)
     @ObservationIgnored private var sportsPrepare: (token: UUID, finished: Bool)?
     @ObservationIgnored private var sportsPrewarm: Task<Void, Never>?
     /// True while the Sports Hub prewarm runs. Observed, so Live Now re-reads its availability
@@ -905,9 +907,12 @@ final class LiveTVService {
         let previousGeneration = await store.activeGeneration(providerID: providerID)
         let authURL = try XtreamURLBuilder.apiURL(server: server, username: username, password: password)
         let authData = try await fetch(authURL, maximumBytes: 1024 * 1024)
-        let outputFormats = try XtreamResponseParser.account(from: authData)
+        let account = try XtreamResponseParser.accountDetails(from: authData)
+        let outputFormats = account.outputFormats
         if let providerIndex = providers.firstIndex(where: { $0.id == providerID }) {
             providers[providerIndex].allowedOutputFormats = outputFormats
+            // Build 165: the panel's zone and clock, needed to address its archive.
+            providers[providerIndex].panelClock = account.panelClock
             persistProviders()
         }
 
@@ -1059,9 +1064,12 @@ final class LiveTVService {
         }
         let authURL = try XtreamURLBuilder.apiURL(server: server, username: username, password: password)
         let authData = try await fetch(authURL, maximumBytes: 1024 * 1024)
-        let outputFormats = try XtreamResponseParser.account(from: authData)
+        let account = try XtreamResponseParser.accountDetails(from: authData)
+        let outputFormats = account.outputFormats
         if let providerIndex = providers.firstIndex(where: { $0.id == providerID }) {
             providers[providerIndex].allowedOutputFormats = outputFormats
+            // Build 165: the panel's zone and clock, needed to address its archive.
+            providers[providerIndex].panelClock = account.panelClock
             persistProviders()
         }
 
@@ -1102,7 +1110,8 @@ final class LiveTVService {
                 channels.append(LiveTVChannel(id: "\(providerID.uuidString):\(digest)",
                     guideID: record.epgChannelID?.nilIfEmpty ?? String(streamID), name: name, streamURL: streamURL,
                     logoURL: record.streamIcon.flatMap(Self.webURL),
-                    category: record.categoryID.flatMap { categoryNames[$0] } ?? "Other", streamID: streamID))
+                    category: record.categoryID.flatMap { categoryNames[$0] } ?? "Other", streamID: streamID,
+                    archive: record.archiveSupport))
                 accepted += 1
             }
             return (channels: channels, hitChannelLimit: hitChannelLimit)
@@ -2299,4 +2308,59 @@ extension LiveTVService {
 #if os(iOS)
 /// Build 162: the paged channel lists read the catalog through this narrow interface.
 extension LiveTVService: LiveTVChannelPageSource {}
+#endif
+
+#if os(iOS)
+// MARK: Build 165 archive access
+//
+// The only places that touch the provider account for catch-up. Every URL built here carries the
+// account's credentials, so none of them is logged, stored outside the session or shown.
+extension LiveTVService {
+    /// The provider's panel clock, from its last account refresh.
+    func panelClock(providerID: UUID) -> LiveTVPanelClock? {
+        providers.first { $0.id == providerID }?.panelClock
+    }
+
+    func providerKind(providerID: UUID) -> LiveTVProviderKind? {
+        providers.first { $0.id == providerID }?.kind
+    }
+
+    /// A channel's advertised archive: the value it was imported with, else one indexed lookup in
+    /// the active catalog generation.
+    func storedArchiveSupport(for channel: LiveTVChannel) async -> LiveTVArchiveSupport? {
+        if let archive = channel.archive { return archive }
+        guard let providerID = UUID(uuidString: String(channel.id.prefix(36))),
+              let store = await channelStore() else { return nil }
+        return await store.archiveSupport(providerID: providerID, channelID: channel.id)
+    }
+
+    func storedArchiveSummary(providerID: UUID) async -> LiveTVArchiveSummary? {
+        guard let store = await channelStore() else { return nil }
+        return await store.archiveSummary(providerID: providerID)
+    }
+
+    /// `get_simple_data_table` for one channel: its past and future listings with `has_archive`.
+    func fetchArchiveListingData(for channel: LiveTVChannel) async throws -> Data {
+        guard let streamID = channel.streamID,
+              let providerID = UUID(uuidString: String(channel.id.prefix(36))),
+              let source = loadSourceConfiguration(providerID: providerID), source.kind == .xtream,
+              let server = source.serverURL, let username = source.username, let password = source.password else {
+            throw LiveTVError.invalidConfiguration
+        }
+        let url = try XtreamURLBuilder.apiURL(server: server, username: username, password: password,
+                                             action: "get_simple_data_table", streamID: streamID)
+        return try await fetch(url, maximumBytes: 2 * 1024 * 1024)
+    }
+
+    /// The archive address for a request, in the panel's zone.
+    func archiveURL(for request: LiveTVArchiveRequest, providerID: UUID, zone: TimeZone,
+                    format: XtreamArchiveURLFormat) -> URL? {
+        guard let source = loadSourceConfiguration(providerID: providerID), source.kind == .xtream,
+              let server = source.serverURL, let username = source.username, let password = source.password else {
+            return nil
+        }
+        return try? XtreamArchiveURLBuilder.url(server: server, username: username, password: password,
+                                                request: request, zone: zone, format: format)
+    }
+}
 #endif

@@ -161,7 +161,8 @@ enum LiveTVChannelCatalogImporter {
                         ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil ? $0 : nil
                     },
                     category: record.categoryID.flatMap { categories[$0] } ?? "Other",
-                    streamID: streamID
+                    streamID: streamID,
+                    archive: record.archiveSupport
                 ))
                 if batch.count == batchSize {
                     let inserted = try await store.stage(batch, providerID: providerID,

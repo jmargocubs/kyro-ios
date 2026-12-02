@@ -11,8 +11,11 @@ struct LiveTVProvider: Codable, Hashable, Identifiable, Sendable {
     var allowedOutputFormats: [String] = []
     /// Nil means the provider predates persisted import completeness metadata.
     var catalogWasTruncated: Bool?
+    /// Build 165: the Xtream panel's clock from `server_info`, refreshed with the account. Nil for
+    /// M3U and for providers not refreshed since Build 165.
+    var panelClock: LiveTVPanelClock?
 
-    private enum CodingKeys: String, CodingKey { case id, name, channelCount, lastRefreshed, kind, allowedOutputFormats, catalogWasTruncated }
+    private enum CodingKeys: String, CodingKey { case id, name, channelCount, lastRefreshed, kind, allowedOutputFormats, catalogWasTruncated, panelClock }
 
     init(id: UUID, name: String, channelCount: Int, lastRefreshed: Date?, kind: LiveTVProviderKind = .m3u, allowedOutputFormats: [String] = [], catalogWasTruncated: Bool? = nil) {
         self.id = id
@@ -33,6 +36,7 @@ struct LiveTVProvider: Codable, Hashable, Identifiable, Sendable {
         kind = try values.decodeIfPresent(LiveTVProviderKind.self, forKey: .kind) ?? .m3u
         allowedOutputFormats = Self.normalizedOutputFormats((try? values.decode([String].self, forKey: .allowedOutputFormats)) ?? [])
         catalogWasTruncated = try values.decodeIfPresent(Bool.self, forKey: .catalogWasTruncated)
+        panelClock = try? values.decodeIfPresent(LiveTVPanelClock.self, forKey: .panelClock)
     }
 
     static func normalizedOutputFormats(_ formats: [String]) -> [String] {
@@ -184,6 +188,9 @@ struct LiveTVChannel: Hashable, Identifiable, Sendable {
     let category: String
     var streamID: Int? = nil
     var musicPlayback: LiveTVMusicPlayback = .standard
+    /// Build 165: the provider's advertised archive, set at import. Catalog reads leave it nil;
+    /// the player asks the catalog for one channel's archive when it needs it.
+    var archive: LiveTVArchiveSupport? = nil
 }
 
 enum LiveTVMusicPlayback: String, Codable, Hashable, Sendable {
@@ -456,8 +463,32 @@ struct XtreamAccountResponse: Decodable, Sendable {
             allowedOutputFormats = try? c.decode([String].self, forKey: .allowedOutputFormats)
         }
     }
+    /// Build 165: the panel's clock. Every field is optional; panels omit or rename them.
+    struct ServerInfo: Decodable, Sendable {
+        let timezone: String?
+        let timestampNow: Int?
+        let timeNow: String?
+        enum CodingKeys: String, CodingKey { case timezone; case timestampNow = "timestamp_now"; case timeNow = "time_now" }
+        init(timezone: String?, timestampNow: Int?, timeNow: String?) {
+            self.timezone = timezone
+            self.timestampNow = timestampNow
+            self.timeNow = timeNow
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            timezone = try? c.decode(String.self, forKey: .timezone)
+            timestampNow = (try? c.decode(XtreamFlexibleInt.self, forKey: .timestampNow))?.value
+            timeNow = try? c.decode(String.self, forKey: .timeNow)
+        }
+    }
     let userInfo: UserInfo?
-    enum CodingKeys: String, CodingKey { case userInfo = "user_info" }
+    let serverInfo: ServerInfo?
+    enum CodingKeys: String, CodingKey { case userInfo = "user_info"; case serverInfo = "server_info" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userInfo = try c.decodeIfPresent(UserInfo.self, forKey: .userInfo)
+        serverInfo = try? c.decodeIfPresent(ServerInfo.self, forKey: .serverInfo)
+    }
 }
 
 struct XtreamCategoryResponse: Decodable, Sendable {
@@ -473,10 +504,31 @@ struct XtreamLiveStreamResponse: Decodable, Sendable {
     let categoryID: String?
     let epgChannelID: String?
     let containerExtension: String?
+    /// Build 165: `tv_archive` (1 = archived) and `tv_archive_duration` (days). Panels send both
+    /// as numbers or numeric strings.
+    let tvArchive: Int?
+    let tvArchiveDuration: Int?
     enum CodingKeys: String, CodingKey {
         case streamID = "stream_id", name
         case streamIcon = "stream_icon", categoryID = "category_id"
         case epgChannelID = "epg_channel_id", containerExtension = "container_extension"
+        case tvArchive = "tv_archive", tvArchiveDuration = "tv_archive_duration"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        streamID = try c.decodeIfPresent(Int.self, forKey: .streamID)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        streamIcon = try c.decodeIfPresent(String.self, forKey: .streamIcon)
+        categoryID = try c.decodeIfPresent(String.self, forKey: .categoryID)
+        epgChannelID = try c.decodeIfPresent(String.self, forKey: .epgChannelID)
+        containerExtension = try c.decodeIfPresent(String.self, forKey: .containerExtension)
+        tvArchive = (try? c.decodeIfPresent(XtreamFlexibleInt.self, forKey: .tvArchive))?.value
+        tvArchiveDuration = (try? c.decodeIfPresent(XtreamFlexibleInt.self, forKey: .tvArchiveDuration))?.value
+    }
+
+    var archiveSupport: LiveTVArchiveSupport? {
+        .xtream(archive: tvArchive, durationDays: tvArchiveDuration)
     }
 }
 
@@ -524,14 +576,25 @@ enum XtreamURLBuilder {
 }
 
 enum XtreamResponseParser {
+    struct AccountDetails: Sendable {
+        let outputFormats: [String]
+        let panelClock: LiveTVPanelClock
+    }
+
     @discardableResult static func account(from data: Data, now: Date = .now) throws -> [String] {
+        try accountDetails(from: data, now: now).outputFormats
+    }
+
+    /// Build 165: the account check plus the panel clock from the same response.
+    static func accountDetails(from data: Data, now: Date = .now) throws -> AccountDetails {
         guard let response = try? JSONDecoder().decode(XtreamAccountResponse.self, from: data),
               let info = response.userInfo, let auth = info.auth else { throw LiveTVError.invalidXtreamResponse }
         guard auth == 1 else { throw LiveTVError.authenticationFailed }
         if let status = info.status?.lowercased(), status != "active" { throw LiveTVError.accountExpired }
         if let rawDate = info.expDate, let timestamp = TimeInterval(rawDate), timestamp > 0,
            Date(timeIntervalSince1970: timestamp) <= now { throw LiveTVError.accountExpired }
-        return LiveTVProvider.normalizedOutputFormats(info.allowedOutputFormats ?? [])
+        return AccountDetails(outputFormats: LiveTVProvider.normalizedOutputFormats(info.allowedOutputFormats ?? []),
+                              panelClock: LiveTVPanelClock(serverInfo: response.serverInfo, received: now))
     }
 
     static func categories(from data: Data) throws -> [XtreamCategoryResponse] {
@@ -1426,6 +1489,8 @@ enum LiveTVM3UParser {
         private let limit: Int
         private var cursor: Data.Index
         private var pending: (name: String, attributes: [String: String])?
+        /// Build 165: `#EXTM3U` attributes, the playlist-wide catch-up defaults.
+        private(set) var headerAttributes: [String: String] = [:]
         private var seenIDs = Set<String>()
         private var seenEntries = Set<String>()
         private var accepted = 0
@@ -1448,6 +1513,10 @@ enum LiveTVM3UParser {
             while channels.count < target, let rawLine = nextLine() {
                 if Task.isCancelled { throw CancellationError() }
                 let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                if line.hasPrefix("#EXTM3U") {
+                    headerAttributes.merge(LiveTVM3UParser.parseAttributes(line)) { first, _ in first }
+                    continue
+                }
                 if line.hasPrefix("#EXTINF:") {
                     let attributes = LiveTVM3UParser.parseAttributes(line)
                     let name = LiveTVM3UParser.displayName(in: line)?
@@ -1484,7 +1553,8 @@ enum LiveTVM3UParser {
                     name: item.name,
                     streamURL: url,
                     logoURL: item.attributes["tvg-logo"].flatMap(LiveTVM3UParser.webURL),
-                    category: item.attributes["group-title"]?.nilIfBlank ?? "Other"
+                    category: item.attributes["group-title"]?.nilIfBlank ?? "Other",
+                    archive: .m3u(attributes: item.attributes, header: headerAttributes)
                 ))
                 accepted += 1
             }
@@ -1563,7 +1633,7 @@ enum LiveTVM3UParser {
     /// Compiled once: a 40,000-channel playlist would otherwise compile it 40,000 times.
     private static let attributePattern = try? NSRegularExpression(pattern: #"([A-Za-z0-9_-]+)="([^"]*)""#)
 
-    private static func parseAttributes(_ line: String) -> [String: String] {
+    static func parseAttributes(_ line: String) -> [String: String] {
         guard let regex = attributePattern else { return [:] }
         let range = NSRange(line.startIndex..<line.endIndex, in: line)
         var result: [String: String] = [:]
