@@ -3,8 +3,10 @@ import Foundation
 /// Build 162: what the full-screen Live TV and Sports player offers, decided once from facts the
 /// player already has. Views draw this; they do not make their own policy.
 ///
-/// Live channels are live-only: Kyro has no timeshift buffer, so the player never shows a seek
-/// bar, rewind or skip controls. Pause holds the picture until the provider drops the stream.
+/// Live channels are live-only: Kyro keeps no local timeshift buffer, so live playback never shows
+/// a draggable bar, rewind or skip controls. Pause holds the picture until the provider drops the
+/// stream. Build 165: archive playback (catch-up, Start Over) is seekable and gets them, plus Return
+/// to Live; the channel step gives way to the skips there.
 struct LiveTVPlayerChromeLayout: Equatable, Sendable {
     enum Context: Equatable, Sendable {
         /// An ordinary Live TV channel.
@@ -20,13 +22,26 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
         case rotate
     }
 
+    /// Build 165: actions on the bottom-left, before the trailing row.
+    enum LeadingAction: String, Equatable, Sendable {
+        /// The in-player programme strip (Live TV) or the game panel (Sports).
+        case programmes
+        case game
+    }
+
     let showsChannelStep: Bool
     let showsTransport: Bool
     let showsSeek: Bool
+    /// Build 165: 10-second skips; only where the source is seekable.
+    let showsSkip: Bool
+    /// Build 165: the LIVE control returns to the live stream.
+    let showsReturnToLive: Bool
     let bottomActions: [BottomAction]
+    let leadingActions: [LeadingAction]
 
     init(context: Context, state: LiveTVPlaybackState, canStepChannels: Bool,
-         supportsPictureInPicture: Bool, showsRotate: Bool) {
+         supportsPictureInPicture: Bool, showsRotate: Bool,
+         playback: LiveTVPlaybackPosition.Mode = .live, offersPanel: Bool = false) {
         let isSports: Bool
         let hasOtherStreams: Bool
         switch context {
@@ -39,9 +54,13 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
         }
         // Channel up/down would leave the event's stream list, so Sports switches only through
         // Other Streams.
-        showsChannelStep = !isSports && canStepChannels
+        let isSeekable = playback != .live
+        showsChannelStep = !isSports && canStepChannels && !isSeekable
         showsTransport = LiveTVTransportControl(state: state) != nil
-        showsSeek = false
+        showsSeek = isSeekable
+        showsSkip = isSeekable && showsTransport
+        showsReturnToLive = isSeekable
+        leadingActions = offersPanel ? [isSports ? .game : .programmes] : []
         var actions: [BottomAction] = []
         if hasOtherStreams { actions.append(.otherStreams) }
         // The channel picker stays available in both contexts, as in Build 161.
@@ -50,6 +69,22 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
         if showsRotate { actions.append(.rotate) }
         bottomActions = actions
     }
+
+    /// Build 165: what the centre shows around the transport.
+    var centre: LiveTVPlayerCentreControls {
+        if showsSkip { return .skip }
+        return showsChannelStep ? .channelStep : .transportOnly
+    }
+}
+
+/// Build 165: what the full-screen centre shows around the transport.
+enum LiveTVPlayerCentreControls: Equatable, Sendable {
+    /// Live-only: channel down, Pause, channel up.
+    case channelStep
+    /// Archive: back 10 s, Pause, forward 10 s.
+    case skip
+    /// Transport only (Sports, or no lineup to step through).
+    case transportOnly
 }
 
 /// The transport control a Live TV player shows for the session's state. Pause only while there is
@@ -79,6 +114,12 @@ enum LiveTVTransportControl: Equatable {
         case .pause: "Pause live stream"
         case .resume: "Resume live stream"
         }
+    }
+
+    /// Build 165: archive playback is not a live stream.
+    func accessibilityLabel(seekable: Bool) -> String {
+        guard seekable else { return accessibilityLabel }
+        return self == .pause ? "Pause" : "Play"
     }
 }
 

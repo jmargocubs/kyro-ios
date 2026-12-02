@@ -365,6 +365,61 @@ enum KyroBuild165LiveTVHostChecks {
     }
 
     /// Later stages append their checks here.
-    private static func stageChecks() async throws {}
+    private static func stageChecks() async throws {
+        try overlayPolicy()
+    }
+
+    // MARK: Stage 2, overlay
+
+    private static func overlayPolicy() throws {
+        func layout(_ mode: LiveTVPlaybackPosition.Mode, context: LiveTVPlayerChromeLayout.Context = .liveTV,
+                    state: LiveTVPlaybackState = .playing, panel: Bool = true) -> LiveTVPlayerChromeLayout {
+            LiveTVPlayerChromeLayout(context: context, state: state, canStepChannels: true,
+                                     supportsPictureInPicture: true, showsRotate: true,
+                                     playback: mode, offersPanel: panel)
+        }
+        let live = layout(.live)
+        check(!live.showsSeek && !live.showsSkip && !live.showsReturnToLive && live.centre == .channelStep,
+              "live-only: no seek, no skips, no Return to Live; the channel step sits around Pause")
+        for mode in [LiveTVPlaybackPosition.Mode.catchup, .startOver] {
+            let archive = layout(mode)
+            check(archive.showsSeek && archive.showsSkip && archive.showsReturnToLive && archive.centre == .skip
+                  && !archive.showsChannelStep, "archive (\(mode)): seek, 10 s skips and Return to Live replace the channel step")
+        }
+        check(layout(.catchup, state: .connecting).centre == .channelStep || layout(.catchup, state: .connecting).centre == .transportOnly,
+              "no skips while the archive is still connecting (nothing to skip)")
+        check(!layout(.catchup, state: .connecting).showsSkip, "skips need a transport")
+        check(live.leadingActions == [.programmes] && layout(.live, panel: false).leadingActions.isEmpty,
+              "Programmes is offered only where the player has a panel")
+        let sports = layout(.live, context: .sports(streamCount: 3))
+        check(sports.leadingActions == [.game] && sports.centre == .transportOnly && sports.bottomActions.first == .otherStreams,
+              "Sports: the Game panel, no channel step, Other Streams kept")
+        check(LiveTVTransportControl.pause.accessibilityLabel(seekable: false) == "Pause live stream"
+              && LiveTVTransportControl.pause.accessibilityLabel(seekable: true) == "Pause",
+              "archive playback is not described as a live stream")
+
+        // The live bar shows the broadcast's progress and never offers a position to move to.
+        let start = utc(2026, 12, 2, 18, 0)
+        let bar = LiveTVPlaybackPosition.live(programmeStart: start, programmeEnd: start.addingTimeInterval(3600),
+                                              now: start.addingTimeInterval(2704))
+        check(!bar.isSeekable && abs(bar.progress - 2704.0 / 3600) < 0.0001 && bar.reachableOffset == bar.programmeOffset,
+              "the live bar is progress, not a seek position")
+        check(LiveTVNowPlayingInfo.clock(2704) == "45:04" && LiveTVNowPlayingInfo.clock(3600) == "1:00:00",
+              "elapsed / total reads as in the reference")
+
+        // Source contracts for the wiring a host check cannot render.
+        let player = try String(contentsOfFile: "iosApp/LiveTV/LiveTVPlayerView.swift", encoding: .utf8)
+        let chrome = try String(contentsOfFile: "iosApp/LiveTV/LiveTVFullScreenChrome.swift", encoding: .utf8)
+        check(player.contains("TimelineView(.animation(minimumInterval: 1, paused: !controls.isVisible))"),
+              "the programme block ticks once a second and stops while the controls are hidden")
+        check(player.contains("onScrub: layout.showsSeek && service != nil ?"),
+              "the bar is scrubbable only where the layout allows seeking")
+        check(chrome.contains("including: isScrubbable ? .all : .subviews"),
+              "the live bar's drag gesture is masked off")
+        check(player.contains("isPlaceholder: LiveTVEventChannel.isPlaceholderTitle")
+              && player.contains("service.isGuideStale ? LiveTVProgramPair(current: nil, next: nil)"),
+              "placeholder and stale listings are not shown as programmes")
+        check(player.contains("liveTVPlayerArchiveWatchLive"), "a failed archive offers Watch Live")
+    }
 }
 #endif

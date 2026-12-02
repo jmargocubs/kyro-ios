@@ -705,6 +705,17 @@ struct LiveTVPlayerView: View {
         return "\(channel.id):\(engineID.map(String.init(describing:)) ?? "none")"
     }
 
+    /// The archive request playing, or nil for live.
+    private var playbackMode: LiveTVPlaybackPosition.Mode {
+        guard let archive = session.activeArchive else { return .live }
+        return archive.kind == .startOver ? .startOver : .catchup
+    }
+
+    private var isSportsPresented: Bool {
+        guard let sports = service?.sportsPlayback else { return false }
+        return sports.phase == .presented && sports.context != nil
+    }
+
     private var chromeLayout: LiveTVPlayerChromeLayout {
         let context: LiveTVPlayerChromeLayout.Context
         if let sports = service?.sportsPlayback, sports.phase == .presented, let event = sports.context {
@@ -715,56 +726,117 @@ struct LiveTVPlayerView: View {
         return LiveTVPlayerChromeLayout(
             context: context, state: session.state, canStepChannels: service != nil,
             supportsPictureInPicture: pictureInPicture.isSupported && pictureInPicture.hasSource,
-            showsRotate: orientation.showsRotateControl)
+            showsRotate: orientation.showsRotateControl,
+            playback: playbackMode, offersPanel: programmePanelAvailable)
     }
 
-    /// The event for Sports; the channel for Live TV.
-    private var chromeTitle: String {
+    /// Build 165: the in-player programme panel needs the service's guide (Live TV only for now).
+    private var programmePanelAvailable: Bool { false }
+
+    /// Build 165: what the programme block shows at `now`. Live: the guide's listing on now, its
+    /// window, what follows and how far the broadcast has got, or just the channel when the guide
+    /// has nothing usable (never a guessed programme). Archive: the requested programme and the
+    /// viewer's position in it. Sports: the event over the stream.
+    private func programmeContent(now: Date) -> LiveTVPlayerProgrammeBlock.Content {
+        let channelName = LiveTVChannel.displayName(channel.name)
+        if let request = session.activeArchive {
+            let position = LiveTVPlaybackPosition.archive(request, enginePosition: session.playbackPosition, now: now)
+            return .init(kicker: channelName, title: request.programmeTitle,
+                         tag: request.kind == .startOver ? "START OVER" : "CATCH-UP",
+                         window: Self.windowText(start: request.programmeStart, end: request.programmeEnd),
+                         upNext: nil,
+                         clock: position.behindLiveText
+                            ?? "\(LiveTVNowPlayingInfo.clock(position.programmeOffset)) / \(LiveTVNowPlayingInfo.clock(position.programmeDuration))",
+                         position: position)
+        }
         if let sports = service?.sportsPlayback, sports.phase == .presented, let event = sports.context {
-            return event.game.inlineMatchupTitle
+            return .init(kicker: channelName, title: event.game.inlineMatchupTitle, tag: nil, window: nil,
+                         upNext: nil, clock: nil, position: nil)
         }
-        return LiveTVChannel.displayName(channel.name)
+        guard let service,
+              let info = LiveTVNowPlayingInfo.make(
+                programs: service.guidePrograms(for: channel, overlapping: DateInterval(start: now, duration: 6 * 60 * 60)),
+                fallback: service.isGuideStale ? LiveTVProgramPair(current: nil, next: nil) : service.programPair(for: channel, at: now),
+                now: now, isPlaceholder: LiveTVEventChannel.isPlaceholderTitle) else {
+            let category = channel.category.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .init(kicker: category.isEmpty ? "Live TV" : category, title: channelName, tag: nil,
+                         window: nil, upNext: nil, clock: nil, position: nil)
+        }
+        return .init(kicker: channelName, title: info.title, tag: nil,
+                     window: Self.windowText(start: info.start, end: info.end), upNext: info.nextTitle,
+                     clock: "\(LiveTVNowPlayingInfo.clock(info.elapsed)) / \(LiveTVNowPlayingInfo.clock(info.duration))",
+                     position: .live(programmeStart: info.start, programmeEnd: info.end, now: now))
     }
 
-    /// The stream for Sports; what is on now for Live TV. A provider's placeholder listing
-    /// ("No EVENT Today") is not shown as a programme.
-    private var chromeSubtitle: String? {
-        if let sports = service?.sportsPlayback, sports.phase == .presented, sports.context != nil {
-            return LiveTVChannel.displayName(channel.name)
-        }
-        guard let service, !service.isGuideStale,
-              let current = service.programPair(for: channel).current,
-              !LiveTVEventChannel.isPlaceholderTitle(current.title) else { return nil }
-        return current.title
+    /// "1:00 – 2:00 PM".
+    private static func windowText(start: Date, end: Date) -> String {
+        "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 
     private var fullScreenChrome: some View {
         let layout = chromeLayout
         return LiveTVFullScreenChrome(
-            title: chromeTitle, subtitle: chromeSubtitle, badges: quality.badges,
             isVisible: controls.isVisible,
             transport: LiveTVTransportControl(state: session.state),
-            showsChannelStep: layout.showsChannelStep,
+            centre: layout.centre,
             onTransport: {
                 controls.interact()
                 session.togglePlayback()
             },
-            onStep: stepChannel
+            onStep: stepChannel,
+            onSkip: { delta in
+                controls.interact()
+                guard let service else { return }
+                Task { await service.skipArchive(by: delta) }
+            }
         ) {
             leadingChromeButton
         } topTrailing: {
+            ForEach(layout.bottomActions.filter { $0 == .pictureInPicture || $0 == .rotate }, id: \.self) { action in
+                bottomAction(action, isCompact: true)
+            }
+        } info: {
+            // Ticks once a second only while the controls show; hidden, nothing redraws.
+            TimelineView(.animation(minimumInterval: 1, paused: !controls.isVisible)) { context in
+                LiveTVPlayerProgrammeBlock(
+                    channel: channel, content: programmeContent(now: context.date),
+                    onScrub: layout.showsSeek && service != nil ? { offset in
+                        controls.interact()
+                        guard let service else { return }
+                        Task { await service.seekArchive(toProgrammeOffset: offset) }
+                    } : nil)
+            }
+        } bottomLeading: {
+            ForEach(layout.leadingActions, id: \.self) { action in
+                leadingAction(action)
+            }
+            ForEach(layout.bottomActions.filter { $0 == .otherStreams }, id: \.self) { action in
+                bottomAction(action, isCompact: false)
+            }
+        } bottomTrailing: {
             if let aether = (session.engine as? AetherLiveTVEngine)?.engine {
-                LiveTVBasicControlsButton(engine: aether) { presenting in
+                LiveTVBasicControlsButton(engine: aether, qualityLabel: quality.badges.first?.text) { presenting in
                     isShowingPlayerSettings = presenting
                     syncControls()
                     // Closing settings brings the controls back for a full idle period.
                     if !presenting { controls.interact() }
                 }
             }
-        } bottom: { isCompact in
-            ForEach(layout.bottomActions, id: \.self) { action in
-                bottomAction(action, isCompact: isCompact)
+            ForEach(layout.bottomActions.filter { $0 == .channels }, id: \.self) { action in
+                bottomAction(action, isCompact: true)
             }
+            LiveTVPlayerLiveControl(isAtLive: !layout.showsReturnToLive) {
+                controls.interact()
+                service?.returnToLive()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func leadingAction(_ action: LiveTVPlayerChromeLayout.LeadingAction) -> some View {
+        switch action {
+        case .programmes, .game:
+            EmptyView()
         }
     }
 
@@ -823,7 +895,7 @@ struct LiveTVPlayerView: View {
                 isShowingOtherStreams = true
             }
         case .channels:
-            LiveTVPlayerActionPill(title: "Channels", symbol: "list.bullet",
+            LiveTVPlayerActionPill(title: "Channels", symbol: "square.grid.2x2",
                                    identifier: "liveTVPlayerChannels", isCompact: isCompact) {
                 controls.interact()
                 isShowingChannelPicker = true
@@ -908,13 +980,27 @@ struct LiveTVPlayerView: View {
                 if let detail = session.failureDetail {
                     Text(detail).font(.caption2.monospaced()).foregroundStyle(.white.opacity(0.7))
                 }
-                if session.canRetry {
-                    Button("Retry") {
-                        controls.interact()
-                        session.retry()
+                HStack(spacing: 12) {
+                    if session.canRetry {
+                        Button("Retry") {
+                            controls.interact()
+                            session.retry()
+                        }
+                            .buttonStyle(.borderedProminent)
+                            .accessibilityHint(session.activeArchive == nil ? "Reconnects this channel" : "Requests this programme again")
                     }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityHint("Reconnects this channel")
+                    #if os(iOS)
+                    // Build 165: a catch-up or Start Over that fails can always fall back to live.
+                    if session.activeArchive != nil, let service {
+                        Button("Watch Live") {
+                            controls.interact()
+                            service.returnToLive()
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.white)
+                        .accessibilityIdentifier("liveTVPlayerArchiveWatchLive")
+                    }
+                    #endif
                 }
             }
             .foregroundStyle(.white)
@@ -1065,11 +1151,15 @@ struct LiveTVAudioArtwork: View {
 /// AetherEngine, and the sheet observes the engine's published track inventory.
 struct LiveTVBasicControlsButton: View {
     @ObservedObject private var engine: AetherEngine
+    /// Build 165: the stream's detected quality ("FHD"), shown on the settings control. IPTV live
+    /// channels carry one rendition, so this labels the stream; it does not switch it.
+    let qualityLabel: String?
     let onPresentationChanged: (Bool) -> Void
     @State private var isShowingControls = false
 
-    init(engine: AetherEngine, onPresentationChanged: @escaping (Bool) -> Void) {
+    init(engine: AetherEngine, qualityLabel: String? = nil, onPresentationChanged: @escaping (Bool) -> Void) {
         _engine = ObservedObject(wrappedValue: engine)
+        self.qualityLabel = qualityLabel
         self.onPresentationChanged = onPresentationChanged
     }
 
@@ -1090,12 +1180,23 @@ struct LiveTVBasicControlsButton: View {
                     onPresentationChanged(true)
                     isShowingControls = true
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.headline.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: Circle())
+                    if let qualityLabel {
+                        HStack(spacing: 5) {
+                            Text(qualityLabel).font(.headline.weight(.bold))
+                            Image(systemName: "chevron.down").font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    } else {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.headline.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
                 }
-                .accessibilityLabel("Live TV Controls")
+                .accessibilityLabel(qualityLabel.map { "Live TV Controls, \($0)" } ?? "Live TV Controls")
                 .accessibilityHint("Choose audio, subtitles, or picture aspect")
                 .accessibilityIdentifier("liveTVBasicControls")
 
