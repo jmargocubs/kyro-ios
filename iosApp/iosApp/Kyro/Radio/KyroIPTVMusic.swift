@@ -295,6 +295,9 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     }
 
     /// Favorite music channels, resolved by their canonical IPTV favorite IDs.
+    /// Uses content classification (same as Live TV favorite exclusion and
+    /// recent listening), not browser visibility gates such as the Music
+    /// Channels toggle, excluded providers, or hidden Live TV categories.
     func favoriteStations() async -> [KyroRadioStation] {
         var result: [KyroRadioStation] = []
         for provider in service.providers {
@@ -304,7 +307,8 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
                 guard !Task.isCancelled else { return [] }
                 let page = Array(ids.dropFirst(offset).prefix(200))
                 for channel in await service.musicChannels(providerID: provider.id, ids: page) {
-                    if let collection = collection(of: channel), let station = station(for: channel, collection: collection) {
+                    if let collection = classifiedCollection(of: channel),
+                       let station = station(for: channel, collection: collection) {
                         result.append(station)
                     }
                 }

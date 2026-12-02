@@ -292,8 +292,14 @@ enum KyroBuild139HostChecks {
               && music.contains("limit: Self.pageSize"), "collections page through the index")
         check(music.contains("guard key != builtKey"), "classification is rebuilt only when inputs change")
         check(music.contains("LiveTVCategoryPreferences.load(providerID: $0.id).hidden"), "hidden Live TV categories respected")
-        check(music.contains("service.favoriteChannelIDs.contains(id)") && music.contains("service.toggleFavorite(channel)"),
-              "IPTV favorites use Live TV's favorite store")
+        check(music.contains("service.favoriteChannelIDs.contains(id)")
+              && music.contains("service.toggleFavorite(channelID: source.channelID)"),
+              "IPTV favorites use Live TV's favorite store by channel ID")
+        let favoriteStations = music.components(separatedBy: "func favoriteStations()").last?
+            .components(separatedBy: "// MARK: Manual management").first ?? ""
+        check(favoriteStations.contains("classifiedCollection(of: channel)")
+              && !favoriteStations.contains("collection(of: channel)"),
+              "Radio favorites resolve with content classification, not browser visibility gates")
         check(!music.contains("streamURL: URL") || music.contains("struct KyroIPTVHistoryEntry"), "history entries hold references")
         let historyType = music.components(separatedBy: "struct KyroIPTVHistoryEntry").last?.components(separatedBy: "static let key").first ?? ""
         check(!historyType.contains("stream"), "history stores no stream address")
@@ -321,6 +327,9 @@ enum KyroBuild139HostChecks {
         check(!chrome.contains("Material") && !chrome.contains(".blur("), "mini-player polish adds no blur")
         let shelves = try source("Kyro/Home/KyroHomeShelves.swift")
         check(shelves.contains("ForEach(KyroHomeSportsHeightProbe.games(games))"), "Build 131 sports rail correction stays")
+        check(shelves.contains("music.classifiedCollection(of: $0) == nil")
+              && shelves.contains("await music.favoriteStations()"),
+              "Home excludes classified radio from Live TV favorites and loads IPTV radio favorites")
     }
 }
 #endif
