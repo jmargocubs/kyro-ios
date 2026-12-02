@@ -307,9 +307,11 @@ enum KyroBuild164HostChecks {
               && !search.contains("isSearchFieldFocused = true"),
               "submit, Done and opening the sidebar dismiss without refocusing on return")
         check(content.contains("retainedCoordinator: searchCoordinator"), "switching roots retains the search model")
-        check(content.contains("usesInlineSearchField: true") && search.contains(".safeAreaInset(edge: .top")
-              && search.contains("text: query") && search.contains(".focused(focus)"),
-              "the tab-hosted Search root lays out the shared query field without relying on the navigation drawer")
+        check(content.contains("usesInlineSearchField: true")
+              && search.contains("VStack(spacing: 0)")
+              && search.contains("text: query") && search.contains(".focused(focus)")
+              && !search.contains("safeAreaInset(edge: .top"),
+              "the tab-hosted Search root pins the shared query field above results without a floating top inset")
         for page in ["Screens/Search/SearchView.swift", "Screens/Requests/Hub/RequestsHubView.swift",
                      "Screens/Calendar/CalendarView.swift", "Screens/Recommendations/RecommendationsView.swift"] {
             check(try source(page).contains(".kyroRememberRootScroll()"), "\(page) participates in root scroll restoration")

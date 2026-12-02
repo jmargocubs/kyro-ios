@@ -852,8 +852,10 @@ struct SearchView: View {
 
 /// The utility root lives inside a TabView, one level below the shell's
 /// NavigationStack. The native search drawer's navigation-item preference
-/// does not reliably reach that stack. In that host, lay out the same query
-/// field in the page's safe area rather than installing a second search UI.
+/// does not reliably reach that stack. In that host, pin the same query field
+/// above the results scroll view rather than using a top safe-area inset,
+/// which can detach and float over results while scrolling or during keyboard
+/// transitions.
 #if os(iOS)
 private struct SearchFieldPlacement: ViewModifier {
     let query: Binding<String>
@@ -862,7 +864,7 @@ private struct SearchFieldPlacement: ViewModifier {
 
     func body(content: Content) -> some View {
         if usesInlineField {
-            content.safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
                 HStack {
                     field
                     if focus.wrappedValue {
@@ -871,6 +873,12 @@ private struct SearchFieldPlacement: ViewModifier {
                     }
                 }
                 .padding(.horizontal, SiloTheme.padding)
+                .padding(.bottom, SiloTheme.smallPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.siloPageCanvas)
+                .accessibilityElement(children: .contain)
+
+                content
             }
         } else {
             content.siloSearchable(text: query, prompt: "Search movies, series, and live TV...")
