@@ -327,8 +327,9 @@ enum KyroBuild163HostChecks {
         let modifier = try source("Screens/Player/iOS/PlayerPresentationModifier.swift")
         check(modifier.contains("cinematicHint: presentation.cinematic,"), "the cover hands it to the player")
 
-        // Playback engines and the Live TV player are untouched by this build.
-        let engineDiff = try shell("git diff --stat 4744c4e3 -- Packages/AetherEngine iosApp/iosApp/LiveTV/LiveTVPlayerView.swift iosApp/iosApp/Screens/Player/PlayerViewModel.swift iosApp/iosApp/tvOS")
+        // Playback engines and the Live TV player are untouched by this build (pinned to Build 163's
+        // own range; Build 165 changes the Live TV player on purpose).
+        let engineDiff = try shell("git diff --stat 4744c4e3 7c2dee2d -- Packages/AetherEngine iosApp/iosApp/LiveTV/LiveTVPlayerView.swift iosApp/iosApp/Screens/Player/PlayerViewModel.swift iosApp/iosApp/tvOS")
         check(engineDiff.isEmpty, "no engine, Live TV player, player model or tvOS changes")
     }
 
