@@ -367,6 +367,51 @@ enum KyroBuild165LiveTVHostChecks {
     /// Later stages append their checks here.
     private static func stageChecks() async throws {
         try overlayPolicy()
+        try programmePanel()
+    }
+
+    // MARK: Stage 3, programme panel
+
+    private static func programmePanel() throws {
+        // A catch-up channel: today's finished programme is playable, one past retention is not,
+        // the one on now offers Start Over, upcoming never plays.
+        let now = utc(2026, 12, 2, 18, 45)
+        let support = LiveTVArchiveSupport.xtream(archive: 1, durationDays: 2)!
+        func program(_ id: String, _ start: Date, minutes: Double) -> EPGProgram {
+            EPGProgram(channelID: "espn", start: start, end: start.addingTimeInterval(minutes * 60), title: id)
+        }
+        let guide = [program("old", utc(2026, 11, 29, 18, 0), minutes: 60),
+                     program("earlier", utc(2026, 12, 2, 17, 0), minutes: 60),
+                     program("now", utc(2026, 12, 2, 18, 0), minutes: 60),
+                     program("next", utc(2026, 12, 2, 19, 0), minutes: 60)]
+        let timeline = LiveTVProgrammeTimeline.make(guide: guide, archive: [], support: support,
+                                                    panelZoneKnown: true, now: now)
+        let byID = Dictionary(uniqueKeysWithValues: timeline.entries.map { ($0.title, $0) })
+        check(byID["earlier"]?.isPlayable == true && byID["earlier"]?.phase == .past, "a finished programme in retention plays")
+        check(byID["now"]?.phase == .current && byID["now"]?.isPlayable == true, "the programme on now offers Start Over")
+        check(byID["next"]?.isPlayable == false, "upcoming programmes never play")
+        check(byID["old"].map { !$0.isPlayable && $0.availability.reason != nil } ?? true,
+              "a programme past retention is shown with its reason, not a play control")
+        let unknownZone = LiveTVProgrammeTimeline.make(guide: guide, archive: [], support: support,
+                                                       panelZoneKnown: false, now: now)
+        check(unknownZone.entries.allSatisfy { !$0.isPlayable }, "without the panel's clock nothing is offered")
+        let m3u = LiveTVProgrammeTimeline.make(guide: guide, archive: [], support: .m3u(attributes: ["catchup": "default", "catchup-days": "3"], header: [:]),
+                                               panelZoneKnown: true, now: now)
+        check(m3u.entries.allSatisfy { !$0.isPlayable }, "M3U catch-up is described, not played")
+        let days = timeline.days(now: now)
+        check(days.first?.title == "Today" && days.contains { $0.title == "Yesterday" } == false,
+              "day tabs are newest first and only for days with listings")
+
+        let strip = try String(contentsOfFile: "iosApp/LiveTV/LiveTVProgrammePanel.swift", encoding: .utf8)
+        let watch = try String(contentsOfFile: "iosApp/LiveTV/LiveTVWatchView.swift", encoding: .utf8)
+        let player = try String(contentsOfFile: "iosApp/LiveTV/LiveTVPlayerView.swift", encoding: .utf8)
+        check(strip.contains(".disabled(!entry.isPlayable)"), "unplayable cards are not buttons")
+        check(watch.contains("} else if let current, current.isPlayable {"), "Start Over appears only where it can play")
+        check(watch.contains("if support.isPlaybackImplemented {"), "an M3U archive is named, not offered")
+        check(player.contains("if !isShowingProgrammes {") && player.contains("LiveTVProgrammeStrip("),
+              "the strip replaces the overlay over the playing picture; the player is not dismissed")
+        check(player.contains("private var programmePanelAvailable: Bool { service != nil && !isSportsPresented }"),
+              "Live TV gets the programme strip; Sports gets its own panel")
     }
 
     // MARK: Stage 2, overlay

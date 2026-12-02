@@ -310,6 +310,9 @@ struct LiveTVPlayerView: View {
     @State private var isShowingPlayerSettings = false
     /// The latest channel up/down lookup. A newer press cancels it, so only one retune happens.
     @State private var channelStep: Task<Void, Never>?
+    /// Build 165: the programme strip over the playing picture.
+    @State private var isShowingProgrammes = false
+    @State private var programmeModel = LiveTVProgrammeTimelineModel()
     #endif
     /// Fixed when the cover opens: full screen from an inline player is landscape on iPhone.
     @State private var orientation: LiveTVFullScreenOrientation
@@ -378,14 +381,34 @@ struct LiveTVPlayerView: View {
             Color.clear
                 .contentShape(Rectangle())
                 .ignoresSafeArea()
-                .onTapGesture { controls.toggle() }
+                .onTapGesture {
+                    #if os(iOS)
+                    if isShowingProgrammes { closeProgrammes(); return }
+                    #endif
+                    controls.toggle()
+                }
 
             #if os(iOS)
             // Build 162: one chrome for Live TV and Sports. Status stays outside it, so connecting,
             // buffering and failure always show, whatever the controls are doing.
-            fullScreenChrome
+            if !isShowingProgrammes {
+                fullScreenChrome
+                    .transition(.opacity)
+            }
             statusOverlay
                 .allowsHitTesting(session.state == .failed)
+            if isShowingProgrammes, let service {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    LiveTVProgrammeStrip(
+                        service: service, channel: channel, model: programmeModel,
+                        playingArchive: session.activeArchive,
+                        onChannels: { isShowingChannelPicker = true },
+                        onPlayed: closeProgrammes,
+                        onClose: closeProgrammes)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             #else
             VStack(spacing: 0) {
                 HStack {
@@ -646,6 +669,7 @@ struct LiveTVPlayerView: View {
             #if os(iOS)
             channelStep?.cancel()
             channelStep = nil
+            programmeModel.cancel()
             #endif
             // Close stops the session itself; this only catches the cover being taken down some
             // other way. A cover closed for Picture in Picture leaves the stream playing in the
@@ -689,7 +713,7 @@ struct LiveTVPlayerView: View {
 
     private func syncControls() {
         #if os(iOS)
-        let settingsOpen = isShowingPlayerSettings
+        let settingsOpen = isShowingPlayerSettings || isShowingProgrammes
         #else
         let settingsOpen = false
         #endif
@@ -731,7 +755,13 @@ struct LiveTVPlayerView: View {
     }
 
     /// Build 165: the in-player programme panel needs the service's guide (Live TV only for now).
-    private var programmePanelAvailable: Bool { false }
+    private var programmePanelAvailable: Bool { service != nil && !isSportsPresented }
+
+    private func closeProgrammes() {
+        withAnimation(.snappy(duration: 0.25)) { isShowingProgrammes = false }
+        syncControls()
+        controls.interact()
+    }
 
     /// Build 165: what the programme block shows at `now`. Live: the guide's listing on now, its
     /// window, what follows and how far the broadcast has got, or just the channel when the guide
@@ -835,7 +865,13 @@ struct LiveTVPlayerView: View {
     @ViewBuilder
     private func leadingAction(_ action: LiveTVPlayerChromeLayout.LeadingAction) -> some View {
         switch action {
-        case .programmes, .game:
+        case .programmes:
+            LiveTVPlayerTextAction(title: "Programmes", symbol: "chevron.up", identifier: "liveTVPlayerProgrammes") {
+                withAnimation(.snappy(duration: 0.25)) { isShowingProgrammes = true }
+                syncControls()
+            }
+            .accessibilityHint("Shows earlier and upcoming programmes over the picture")
+        case .game:
             EmptyView()
         }
     }

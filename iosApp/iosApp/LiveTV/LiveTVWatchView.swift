@@ -415,6 +415,14 @@ private struct LiveTVWatchDetailsView: View {
     let onFullScreen: () -> Void
     let onPictureInPicture: () -> Void
     @State private var isSummaryExpanded = false
+    /// Build 165: catch-up capability and the archive's listings for the timeline.
+    @State private var timelineModel = LiveTVProgrammeTimelineModel()
+
+    /// The catch-up or Start Over request playing on this channel, if any.
+    private var playingArchive: LiveTVArchiveRequest? {
+        guard let archive = service.playerSession.activeArchive, archive.channelID == channel.id else { return nil }
+        return archive
+    }
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -425,12 +433,14 @@ private struct LiveTVWatchDetailsView: View {
                     for: channel, overlapping: DateInterval(start: now, duration: LiveTVWatchDetails.lookahead)),
                 fallback: service.programPair(for: channel, at: now),
                 now: now)
+            let timeline = timelineModel.timeline(for: channel, service: service, now: now)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header(details)
                     nowAiring(details, now: now)
-                    actions
+                    actions(current: timeline.current)
                     if !details.upcoming.isEmpty { upNext(details.upcoming, now: now) }
+                    catchUp(timeline, now: now)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -440,6 +450,8 @@ private struct LiveTVWatchDetailsView: View {
             .scrollIndicators(.hidden)
         }
         .onChange(of: channel.id) { isSummaryExpanded = false }
+        .task(id: channel.id) { timelineModel.load(channel, service: service) }
+        .onDisappear { timelineModel.cancel() }
         .accessibilityIdentifier("liveTVWatchDetails")
     }
 
@@ -453,12 +465,14 @@ private struct LiveTVWatchDetailsView: View {
                     .foregroundStyle(Color.siloOnSurface)
                     .lineLimit(1)
                 HStack(spacing: 6) {
-                    Text("LIVE")
+                    // Build 165: playing from the archive is not live.
+                    Text(playingArchive.map { $0.kind == .startOver ? "START OVER" : "CATCH-UP" } ?? "LIVE")
                         .font(.caption2.weight(.heavy))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
-                        .background(LiveTVAccent.live, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(playingArchive == nil ? LiveTVAccent.live : LiveTVAccent.primary,
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     if let category = details.channelCategory {
                         Text(category)
                             .font(.caption)
@@ -578,8 +592,19 @@ private struct LiveTVWatchDetailsView: View {
 
     /// Full Screen and Picture in Picture as small capsules: reachable when the player's own
     /// controls are hidden, without a row of large tiles. Favorite sits in the header.
-    private var actions: some View {
+    private func actions(current: LiveTVProgrammeTimeline.Entry?) -> some View {
         HStack(spacing: 8) {
+            // Build 165: Start Over only where the archive can play the programme on now; Return
+            // to Live whenever the archive is playing.
+            if playingArchive != nil {
+                LiveTVInlinePillButton(title: "Return to Live", symbol: "dot.radiowaves.left.and.right",
+                                       identifier: "liveTVWatchReturnToLive") { service.returnToLive() }
+            } else if let current, current.isPlayable {
+                LiveTVInlinePillButton(title: "Start Over", symbol: "backward.end.fill",
+                                       identifier: "liveTVWatchDetailsStartOver") {
+                    service.playFromArchive(current, on: channel)
+                }
+            }
             LiveTVInlinePillButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right",
                                    identifier: "liveTVWatchDetailsFullScreen", action: onFullScreen)
             if canPictureInPicture {
@@ -588,6 +613,41 @@ private struct LiveTVWatchDetailsView: View {
                     .disabled(!isPictureInPicturePossible)
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// Build 165 (Reference B): the programme on now and earlier ones, newest first, with a play
+    /// control where the provider's archive has them. Shown only for a channel that advertises
+    /// catch-up; a playlist-only (M3U) archive is named but not offered, since Kyro cannot yet
+    /// validate its URL templates.
+    @ViewBuilder
+    private func catchUp(_ timeline: LiveTVProgrammeTimeline, now: Date) -> some View {
+        if let support = timelineModel.support {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("CATCH-UP")
+                        .font(.caption2.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(Color.siloSecondaryText)
+                    Spacer(minLength: 8)
+                    if let days = support.days {
+                        Text(days == 1 ? "1 day" : "\(days) days")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color.siloSecondaryText)
+                    }
+                }
+                .padding(.leading, 2)
+                if support.isPlaybackImplemented {
+                    LiveTVProgrammeTimelineList(service: service, channel: channel, model: timelineModel,
+                                                playingArchive: playingArchive, timeline: timeline, now: now)
+                } else {
+                    Text("This playlist marks the channel as having catch-up. Kyro plays catch-up from Xtream accounts only.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.siloSecondaryText)
+                        .padding(.vertical, 8)
+                }
+            }
+            .accessibilityIdentifier("liveTVWatchCatchUp")
         }
     }
 
