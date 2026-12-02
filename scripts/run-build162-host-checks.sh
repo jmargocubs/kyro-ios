@@ -29,6 +29,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV_HOST_TESTS -D KYRO_CHANNEL_
   iosApp/Tests/KyroBuild162SportsHostChecks.swift \
   "$OUTPUT/LegacyLiveTVPagedChannelModel.swift" \
   "$OUTPUT/LiveTVModels.swift" \
+  "$LIVE"/Archive/LiveTVArchiveModels.swift \
   "$LIVE"/LiveTV{PagedChannelModel,ChannelCatalogStore,PlayerChromeLayout,EventChannel}.swift \
   "$LIVE"/Home/LiveTVHomeLayout.swift \
   "$LIVE"/EPG/*.swift "$LIVE"/LiveTVChannelSearchIndex.swift \

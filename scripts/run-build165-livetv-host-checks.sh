@@ -23,5 +23,18 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV165_HOST_TESTS -D KYRO_CHANN
   "$LIVE"/EPG/*.swift \
   iosApp/iosApp/Shared/KyroLifecycleJournal.swift
 (cd iosApp && "$OUTPUT/build165livetv")
+# Archive playback through the full playback controller and session (engine faked, as Build 129).
+xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_PLAYBACK165_HOST_TESTS -parse-as-library -Onone \
+  -o "$OUTPUT/build165playback" \
+  iosApp/Tests/KyroBuild165PlaybackHostChecks.swift \
+  "$LIVE"/LiveTVModels.swift \
+  "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline}.swift \
+  "$LIVE"/EPG/*.swift \
+  iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift \
+  iosApp/iosApp/Shared/KyroLifecycleJournal.swift \
+  iosApp/iosApp/Kyro/Radio/KyroRadioModels.swift \
+  iosApp/iosApp/Kyro/Radio/KyroIPTVMusicClassifier.swift \
+  iosApp/iosApp/Kyro/Radio/KyroRadioPlaybackMachine.swift
+"$OUTPUT/build165playback"
 if [[ ${1:-} == --behavior-only ]]; then exit 0; fi
 bash scripts/run-build165-host-checks.sh

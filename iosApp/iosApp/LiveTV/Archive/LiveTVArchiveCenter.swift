@@ -143,6 +143,46 @@ final class LiveTVArchiveCenter {
         KyroLifecycleJournal.record("livetv", "archive_failed", "format=\(format.rawValue) failures=\(record.failureCount)")
     }
 
+    // MARK: Attempts
+
+    /// The archive request being started or played, and the URL form it used.
+    struct Attempt: Equatable {
+        let request: LiveTVArchiveRequest
+        let format: XtreamArchiveURLFormat
+        let channelID: String
+    }
+
+    @ObservationIgnored private(set) var attempt: Attempt?
+
+    /// The first address for a new request, remembered so its outcome verifies the right format.
+    func begin(_ request: LiveTVArchiveRequest, channel: LiveTVChannel) -> URL? {
+        guard let address = address(for: request, channel: channel) else { attempt = nil; return nil }
+        attempt = Attempt(request: request, format: address.format, channelID: channel.id)
+        return address.url
+    }
+
+    /// The request reached moving video: its format is verified for this provider.
+    func attemptStarted(_ request: LiveTVArchiveRequest, channel: LiveTVChannel?) {
+        guard let attempt, attempt.request == request, let channel, channel.id == attempt.channelID else { return }
+        recordSuccess(format: attempt.format, channel: channel)
+    }
+
+    /// The request failed before any video. Returns the other URL form once, or nil.
+    func attemptFailedBeforeStart(_ request: LiveTVArchiveRequest, channel: LiveTVChannel?) -> URL? {
+        guard let current = attempt, current.request == request, let channel, channel.id == current.channelID else {
+            return nil
+        }
+        recordFailure(format: current.format, channel: channel)
+        guard let next = address(for: request, channel: channel), next.format != current.format else {
+            attempt = nil
+            return nil
+        }
+        attempt = Attempt(request: request, format: next.format, channelID: channel.id)
+        return next.url
+    }
+
+    func endAttempt() { attempt = nil }
+
     // MARK: Diagnostics
 
     struct Diagnostics: Equatable, Sendable {

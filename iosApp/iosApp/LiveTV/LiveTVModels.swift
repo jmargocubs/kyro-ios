@@ -693,6 +693,9 @@ enum LiveTVStreamRoute: Equatable, Sendable {
     /// An HLS playlist: the engine's live HLS route, with its live-ingest fallback.
     case hls
     case audioOnly
+    /// Build 165: an IPTV archive (catch-up or Start Over). Not live; one unranged request whose
+    /// range answers cannot be trusted, with the programme's length declared up front.
+    case archive(durationSeconds: Double)
 
     init(url: URL) {
         self = url.pathExtension.lowercased() == "m3u8" ? .hls : .transportStream
@@ -729,6 +732,24 @@ protocol LiveTVEngineDriving: AnyObject {
     func pause()
     /// Ends the session. Only a final stop, Live TV closing, may release the audio session.
     func stop(final: Bool, releaseAudioSession: Bool)
+    /// Build 165: seconds into the loaded source, or nil when the engine has none.
+    var playbackPosition: Double? { get }
+    /// Build 165: seeks an archive. False when the engine refused it because the target lies outside
+    /// what the forward-only source already holds; the caller then re-requests the archive.
+    func seek(to seconds: Double) async -> Bool
+}
+
+extension LiveTVEngineDriving {
+    var playbackPosition: Double? { nil }
+    func seek(to seconds: Double) async -> Bool { false }
+}
+
+/// Build 165: what the controller tells its session about an archive request.
+enum LiveTVArchiveEvent: Equatable, Sendable {
+    /// The archive reached moving video: the request shape is verified for this provider.
+    case started(LiveTVArchiveRequest)
+    /// The archive played to its end.
+    case ended(LiveTVArchiveRequest)
 }
 
 /// What the playback controller asks of the session.
@@ -806,6 +827,8 @@ final class LiveTVPlaybackController {
     /// Privacy-safe failure token for diagnostics: an engine error kind and code, never a URL.
     private(set) var failureDetail: String?
     private(set) var activeChannelID: String?
+    /// Build 165: the archive request being played, nil for the live stream.
+    private(set) var activeArchive: LiveTVArchiveRequest?
     var isPaused: Bool { state == .paused }
     var canRetry: Bool { state == .failed && activeURL != nil }
     /// Whether Live TV holds the shared audio session, for Silo's ownership registry.
@@ -820,6 +843,11 @@ final class LiveTVPlaybackController {
     #if os(iOS)
     @ObservationIgnored var onStateChange: ((LiveTVPlaybackState) -> Void)?
     #endif
+    /// Build 165: archive milestones for the session.
+    @ObservationIgnored var onArchiveEvent: ((LiveTVArchiveEvent) -> Void)?
+    /// Build 165: an archive failed before its first frame. Returning true means the session
+    /// started another attempt (the provider's other URL form), so this failure is not shown.
+    @ObservationIgnored var onArchiveStartFailure: ((LiveTVArchiveRequest, LiveTVPlaybackFailure) -> Bool)?
     @ObservationIgnored private(set) var generation = 0
     @ObservationIgnored private(set) var activeURL: URL?
     @ObservationIgnored private(set) var hasStartedPlayback = false
@@ -876,16 +904,24 @@ final class LiveTVPlaybackController {
 
     /// Replaying the channel that is already active is a no-op, so a restarted SwiftUI task
     /// cannot throw away a healthy stream.
-    func play(channelID: String, url: URL, musicPlayback: LiveTVMusicPlayback = .standard) {
-        guard activeChannelID != channelID || !holdsAudio else { return }
+    func play(channelID: String, url: URL, musicPlayback: LiveTVMusicPlayback = .standard,
+              archive: LiveTVArchiveRequest? = nil) {
+        // Build 165: the same channel live and from its archive are different streams.
+        guard activeChannelID != channelID || activeArchive != archive || !holdsAudio else { return }
         requestedMusicPlayback = musicPlayback
-        playsAudioOnly = musicPlayback == .audioOnly
-        start(channelID: channelID, url: url)
+        playsAudioOnly = musicPlayback == .audioOnly && archive == nil
+        start(channelID: channelID, url: url, archive: archive)
     }
 
     func retry() {
         guard state == .failed, let channelID = activeChannelID, let url = activeURL else { return }
-        start(channelID: channelID, url: url)
+        start(channelID: channelID, url: url, archive: activeArchive)
+    }
+
+    /// Build 165: the same archive request at another address (the panel's other URL form).
+    func restartArchive(url: URL) {
+        guard let channelID = activeChannelID, let activeArchive else { return }
+        start(channelID: channelID, url: url, archive: activeArchive)
     }
 
     /// Shows a failure for a channel without loading it, keeping Retry available.
@@ -897,6 +933,7 @@ final class LiveTVPlaybackController {
             playsAudioOnly = musicPlayback == .audioOnly
         }
         activeChannelID = channelID
+        activeArchive = nil
         activeURL = url
         hasStartedPlayback = false
         state = .failed
@@ -920,7 +957,7 @@ final class LiveTVPlaybackController {
                 output?.resume()
             } else if let channelID = activeChannelID, let url = activeURL {
                 // Paused before the first frame, or the source died meanwhile: reconnect.
-                start(channelID: channelID, url: url)
+                start(channelID: channelID, url: url, archive: activeArchive)
             }
         case .failed:
             retry()
@@ -933,6 +970,7 @@ final class LiveTVPlaybackController {
         invalidateCurrentStream()
         output?.clear(final: true)
         activeChannelID = nil
+        activeArchive = nil
         activeURL = nil
         hasStartedPlayback = false
         systemPauseAwaitingResume = false
@@ -985,6 +1023,7 @@ final class LiveTVPlaybackController {
                 sourceLostWhilePaused = false
                 announcePlaybackStart()
             }
+            if !hasStartedPlayback, let activeArchive { onArchiveEvent?(.started(activeArchive)) }
             hasStartedPlayback = true
             isRetuneInFlight = false
             cancelStartupTimer()
@@ -1000,6 +1039,11 @@ final class LiveTVPlaybackController {
             // Nothing in Live TV paused it: an interruption, a lost route, or the system.
             if state == .playing || state == .buffering { pauseForSystem() }
         case .ended:
+            // Build 165: an archive that played to its end finished, it did not fail.
+            if let activeArchive, hasStartedPlayback {
+                onArchiveEvent?(.ended(activeArchive))
+                return
+            }
             fail(.streamEnded, detail: nil)
         case .failed(let failure, let detail):
             fail(failure, detail: detail)
@@ -1057,10 +1101,11 @@ final class LiveTVPlaybackController {
 
     // MARK: Private
 
-    private func start(channelID: String, url: URL) {
+    private func start(channelID: String, url: URL, archive: LiveTVArchiveRequest? = nil) {
         announcePlaybackStart()
         invalidateCurrentStream()
         activeChannelID = channelID
+        activeArchive = archive
         activeURL = url
         errorMessage = nil
         failureDetail = nil
@@ -1140,6 +1185,9 @@ final class LiveTVPlaybackController {
             start(channelID: channelID, url: url)
             return
         }
+        if let activeArchive, !hasStartedPlayback, onArchiveStartFailure?(activeArchive, failure) == true {
+            return
+        }
         #else
         KyroLifecycleJournal.record("livetv", "session_failed", "\(failure)")
         #endif
@@ -1187,6 +1235,10 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     var isPaused: Bool { controller.isPaused }
     var canRetry: Bool { controller.canRetry }
     var activeChannelID: String? { controller.activeChannelID }
+    /// Build 165: the archive request playing, nil while live.
+    var activeArchive: LiveTVArchiveRequest? { controller.activeArchive }
+    /// Build 165: seconds into the loaded source. Polled by the overlay while it is visible.
+    var playbackPosition: Double? { engine?.playbackPosition }
 
     @ObservationIgnored private let makeEngine: @MainActor () throws -> any LiveTVEngineDriving
     @ObservationIgnored private let isOtherVideoActive: @MainActor () -> Bool
@@ -1216,7 +1268,8 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     }
 
     func play(_ channel: LiveTVChannel, startupTrace: LiveTVStartupTrace? = nil) {
-        if controller.activeChannelID == channel.id, controller.holdsAudio { return }
+        // Build 165: the live stream of a channel playing from its archive is a new tune (Return to Live).
+        if controller.activeChannelID == channel.id, controller.activeArchive == nil, controller.holdsAudio { return }
         #if os(iOS)
         playbackChannel = channel
         #endif
@@ -1230,6 +1283,30 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         }
         self.startupTrace = startupTrace
         controller.play(channelID: channel.id, url: channel.streamURL, musicPlayback: channel.musicPlayback)
+    }
+
+    /// Build 165: plays `request` from the channel's archive through the same engine and session.
+    /// The live stream stops first (one connection to the provider at a time).
+    func playArchive(_ channel: LiveTVChannel, url: URL, request: LiveTVArchiveRequest) {
+        #if os(iOS)
+        playbackChannel = channel
+        #endif
+        startupTrace?.finish(.incomplete)
+        startupTrace = nil
+        guard !isOtherVideoActive() else {
+            controller.refuse(channelID: channel.id, url: url, failure: .otherVideoActive)
+            return
+        }
+        controller.play(channelID: channel.id, url: url, archive: request)
+    }
+
+    /// Build 165: another URL form for the archive request that just failed to start.
+    func restartArchive(url: URL) { controller.restartArchive(url: url) }
+
+    /// Build 165: a seek inside the loaded archive. False means a new request is needed.
+    func seekArchive(toEnginePosition seconds: Double) async -> Bool {
+        guard controller.activeArchive != nil, let engine else { return false }
+        return await engine.seek(to: max(0, seconds))
     }
 
     func retry() {
@@ -1264,7 +1341,12 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         // Stop the outgoing stream first so nothing it publishes while the load task is being
         // scheduled is tagged with the new generation.
         engine.stop(final: false, releaseAudioSession: false)
-        let route: LiveTVStreamRoute = controller.playsAudioOnly ? .audioOnly : LiveTVStreamRoute(url: url)
+        let route: LiveTVStreamRoute
+        if let archive = controller.activeArchive {
+            route = .archive(durationSeconds: max(60, archive.programmeEnd.timeIntervalSince(archive.requestStart)))
+        } else {
+            route = controller.playsAudioOnly ? .audioOnly : LiveTVStreamRoute(url: url)
+        }
         if let liveTVEngine = engine as? AetherLiveTVEngine {
             liveTVEngine.prepareRuntimeDiagnostics(sessionID: startupTrace?.id ?? UUID(), generation: generation, route: route)
         }
