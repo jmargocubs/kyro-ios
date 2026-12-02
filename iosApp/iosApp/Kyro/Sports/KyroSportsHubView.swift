@@ -256,6 +256,10 @@ struct KyroSportsHubView: View {
             dashboardSettings.reload()
         }
         .onChange(of: isFeedVisible) { _, visible in feedVisibilityChanged(visible) }
+        #if os(iOS)
+        // Build 165: hand the refreshed event to the full-screen player's scoreboard.
+        .onChange(of: selectedWatchingGame, initial: true) { _, game in playback.noteLatestGame(game) }
+        #endif
         .task(id: pinnedRefreshKey) {
             guard let key = pinnedRefreshKey, let pinned = playback.context?.game, pinned.id == key.gameID else { return }
             await pinnedRefresher.keepCurrent(pinned, coveredBySchedule: key.coveredBySchedule)

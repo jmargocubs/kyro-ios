@@ -312,6 +312,8 @@ struct LiveTVPlayerView: View {
     @State private var channelStep: Task<Void, Never>?
     /// Build 165: the programme strip over the playing picture.
     @State private var isShowingProgrammes = false
+    /// Build 165: the Sports player's game panel over the playing picture.
+    @State private var isShowingGame = false
     @State private var programmeModel = LiveTVProgrammeTimelineModel()
     #endif
     /// Fixed when the cover opens: full screen from an inline player is landscape on iPhone.
@@ -383,7 +385,7 @@ struct LiveTVPlayerView: View {
                 .ignoresSafeArea()
                 .onTapGesture {
                     #if os(iOS)
-                    if isShowingProgrammes { closeProgrammes(); return }
+                    if isShowingPanel { closeProgrammes(); return }
                     #endif
                     controls.toggle()
                 }
@@ -391,7 +393,7 @@ struct LiveTVPlayerView: View {
             #if os(iOS)
             // Build 162: one chrome for Live TV and Sports. Status stays outside it, so connecting,
             // buffering and failure always show, whatever the controls are doing.
-            if !isShowingProgrammes {
+            if !isShowingPanel {
                 fullScreenChrome
                     .transition(.opacity)
             }
@@ -405,6 +407,18 @@ struct LiveTVPlayerView: View {
                         playingArchive: session.activeArchive,
                         onChannels: { isShowingChannelPicker = true },
                         onPlayed: closeProgrammes,
+                        onClose: closeProgrammes)
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if isShowingGame, let sports = service?.sportsPlayback, let game = sports.currentGame {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    KyroSportsPlayerGamePanel(
+                        game: game, channelName: LiveTVChannel.displayName(channel.name),
+                        hasOtherStreams: sportsPlayback != nil,
+                        onOtherStreams: { isShowingOtherStreams = true },
+                        onChannels: { isShowingChannelPicker = true },
                         onClose: closeProgrammes)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -713,7 +727,7 @@ struct LiveTVPlayerView: View {
 
     private func syncControls() {
         #if os(iOS)
-        let settingsOpen = isShowingPlayerSettings || isShowingProgrammes
+        let settingsOpen = isShowingPlayerSettings || isShowingPanel
         #else
         let settingsOpen = false
         #endif
@@ -754,11 +768,16 @@ struct LiveTVPlayerView: View {
             playback: playbackMode, offersPanel: programmePanelAvailable)
     }
 
-    /// Build 165: the in-player programme panel needs the service's guide (Live TV only for now).
-    private var programmePanelAvailable: Bool { service != nil && !isSportsPresented }
+    /// Build 165: the in-player panel (Programmes for Live TV, Game for Sports) needs the service.
+    private var programmePanelAvailable: Bool { service != nil }
+
+    private var isShowingPanel: Bool { isShowingProgrammes || isShowingGame }
 
     private func closeProgrammes() {
-        withAnimation(.snappy(duration: 0.25)) { isShowingProgrammes = false }
+        withAnimation(.snappy(duration: 0.25)) {
+            isShowingProgrammes = false
+            isShowingGame = false
+        }
         syncControls()
         controls.interact()
     }
@@ -779,8 +798,11 @@ struct LiveTVPlayerView: View {
                             ?? "\(LiveTVNowPlayingInfo.clock(position.programmeOffset)) / \(LiveTVNowPlayingInfo.clock(position.programmeDuration))",
                          position: position)
         }
-        if let sports = service?.sportsPlayback, sports.phase == .presented, let event = sports.context {
-            return .init(kicker: channelName, title: event.game.inlineMatchupTitle, tag: nil, window: nil,
+        if let sports = service?.sportsPlayback, sports.phase == .presented, let game = sports.currentGame {
+            // The scoreboard carries the teams and score; the text names the event, its status and
+            // the stream. The hub's refresh keeps `currentGame` current.
+            return .init(kicker: "\(game.league.shortName) · \(KyroSportsInlineStrip.compactChannelName(channel.name))",
+                         title: game.inlineMatchupTitle, tag: nil, window: game.statusLine,
                          upNext: nil, clock: nil, position: nil)
         }
         guard let service,
@@ -830,6 +852,7 @@ struct LiveTVPlayerView: View {
             TimelineView(.animation(minimumInterval: 1, paused: !controls.isVisible)) { context in
                 LiveTVPlayerProgrammeBlock(
                     channel: channel, content: programmeContent(now: context.date),
+                    scoreboard: sportsScoreboard,
                     onScrub: layout.showsSeek && service != nil ? { offset in
                         controls.interact()
                         guard let service else { return }
@@ -872,8 +895,19 @@ struct LiveTVPlayerView: View {
             }
             .accessibilityHint("Shows earlier and upcoming programmes over the picture")
         case .game:
-            EmptyView()
+            LiveTVPlayerTextAction(title: "Game", symbol: "chevron.up", identifier: "kyroSportsPlayerGame") {
+                withAnimation(.snappy(duration: 0.25)) { isShowingGame = true }
+                syncControls()
+            }
+            .accessibilityHint("Shows the score, status and other streams over the picture")
         }
+    }
+
+    /// The live scoreboard in the logo slot while a Sports Hub event plays.
+    private var sportsScoreboard: AnyView? {
+        guard let sports = service?.sportsPlayback, sports.phase == .presented, session.activeArchive == nil,
+              let game = sports.currentGame else { return nil }
+        return AnyView(KyroSportsPlayerScoreboard(game: game))
     }
 
     /// Back to the watch screen or Sports Hub, or Stop for a bare player. Unchanged actions and

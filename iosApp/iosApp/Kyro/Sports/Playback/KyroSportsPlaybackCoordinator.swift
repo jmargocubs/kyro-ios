@@ -136,6 +136,23 @@ final class KyroSportsPlaybackCoordinator {
 
     private(set) var phase: Phase = .idle
     private(set) var context: KyroSportsPlaybackContext?
+    /// Build 165: the playing event's newest score and status, as the Sports Hub already refreshes
+    /// it (its feed or its pinned-event refresher). The full-screen player reads this; it starts no
+    /// polling of its own.
+    private(set) var latestGame: KyroSportsGame?
+
+    /// Records the hub's newest copy of the playing event; other events and unchanged copies are
+    /// ignored, so this never invalidates the player for nothing.
+    func noteLatestGame(_ game: KyroSportsGame?) {
+        guard let game, game.id == context?.game.id, game != latestGame else { return }
+        latestGame = game
+    }
+
+    /// The playing event with its newest known score, or nil when no event plays.
+    var currentGame: KyroSportsGame? {
+        guard let context else { return nil }
+        return latestGame.flatMap { $0.id == context.game.id ? $0 : nil } ?? context.game
+    }
 
     @ObservationIgnored weak var driver: (any KyroSportsPlaybackDriving)?
     @ObservationIgnored private let scheduler: any LiveTVScheduling

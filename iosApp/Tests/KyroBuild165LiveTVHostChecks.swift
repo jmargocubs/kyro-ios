@@ -368,6 +368,7 @@ enum KyroBuild165LiveTVHostChecks {
     private static func stageChecks() async throws {
         try overlayPolicy()
         try programmePanel()
+        try sportsPlayer()
     }
 
     // MARK: Stage 3, programme panel
@@ -408,10 +409,32 @@ enum KyroBuild165LiveTVHostChecks {
         check(strip.contains(".disabled(!entry.isPlayable)"), "unplayable cards are not buttons")
         check(watch.contains("} else if let current, current.isPlayable {"), "Start Over appears only where it can play")
         check(watch.contains("if support.isPlaybackImplemented {"), "an M3U archive is named, not offered")
-        check(player.contains("if !isShowingProgrammes {") && player.contains("LiveTVProgrammeStrip("),
+        check(player.contains("if !isShowingPanel {") && player.contains("LiveTVProgrammeStrip("),
               "the strip replaces the overlay over the playing picture; the player is not dismissed")
-        check(player.contains("private var programmePanelAvailable: Bool { service != nil && !isSportsPresented }"),
-              "Live TV gets the programme strip; Sports gets its own panel")
+        check(player.contains("private var programmePanelAvailable: Bool { service != nil }"),
+              "Live TV gets the programme strip and Sports the game panel (the layout picks which)")
+    }
+
+    // MARK: Stage 7, Sports player
+
+    private static func sportsPlayer() throws {
+        let player = try String(contentsOfFile: "iosApp/LiveTV/LiveTVPlayerView.swift", encoding: .utf8)
+        let coordinator = try String(contentsOfFile: "iosApp/Kyro/Sports/Playback/KyroSportsPlaybackCoordinator.swift", encoding: .utf8)
+        let hub = try String(contentsOfFile: "iosApp/Kyro/Sports/KyroSportsHubView.swift", encoding: .utf8)
+        let scoreboard = try String(contentsOfFile: "iosApp/Kyro/Sports/Playback/KyroSportsPlayerScoreboard.swift", encoding: .utf8)
+        check(coordinator.contains("guard let game, game.id == context?.game.id, game != latestGame else { return }"),
+              "only the playing event's changed copy updates the player")
+        check(hub.contains(".onChange(of: selectedWatchingGame, initial: true) { _, game in playback.noteLatestGame(game) }"),
+              "the score comes from the hub's existing refresh")
+        check(!scoreboard.contains("Timer") && !scoreboard.contains(".task") && !scoreboard.contains("URLSession"),
+              "the scoreboard and game panel start no polling")
+        check(scoreboard.contains("game.hasScore && !game.isTennis"), "no score is drawn for tennis or a game without one")
+        check(player.contains("hasOtherStreams: sportsPlayback != nil") && player.contains("onOtherStreams: { isShowingOtherStreams = true }"),
+              "the game panel opens the same Other Streams sheet, keeping stream matching")
+        let sports = LiveTVPlayerChromeLayout(context: .sports(streamCount: 1), state: .playing, canStepChannels: true,
+                                              supportsPictureInPicture: false, showsRotate: false, offersPanel: true)
+        check(sports.leadingActions == [.game] && !sports.bottomActions.contains(.otherStreams),
+              "a single-stream event offers the Game panel without Other Streams")
     }
 
     // MARK: Stage 2, overlay
