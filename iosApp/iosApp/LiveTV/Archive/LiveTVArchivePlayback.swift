@@ -119,6 +119,8 @@ extension LiveTVService {
         let clamped = position.clampedTarget(target)
         if let engineTarget = request.enginePosition(forProgrammeOffset: clamped),
            await playerSession.seekArchive(toEnginePosition: engineTarget) {
+            // Build 166: shows on a device run whether the panel's archive answers seeks in place.
+            KyroLifecycleJournal.record("livetv", "archive_seek_engine", "offset_min=\(Int(clamped / 60))")
             return
         }
         // The viewer may have moved on while the engine answered.

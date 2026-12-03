@@ -132,6 +132,12 @@ private struct LiveTVCatchupDiagnosticsRows: View {
                 if let offset = diagnostics.listingOffset {
                     row("Guide times agree", agreement(offset: offset, clock: diagnostics.clock))
                 }
+                // Build 166: the last catch-up programme list, as counts.
+                if let stats = diagnostics.listingStats {
+                    row("Last programme list", "\(stats.past) earlier, \(stats.upcoming) upcoming")
+                    row("Marked in the archive", "\(stats.pastFlagged) yes, \(stats.pastUnflagged) no, \(stats.pastUnknown) unmarked")
+                    row("Oldest archived programme", stats.oldestFlaggedHours.map { "\($0) h ago" } ?? "None")
+                }
                 row("Archive playback", verificationText(diagnostics.verification))
             }
         } else {

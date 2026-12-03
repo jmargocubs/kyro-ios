@@ -385,6 +385,76 @@ struct LiveTVArchiveVerification: Codable, Equatable, Sendable {
     }
 }
 
+/// Build 166: what one `get_simple_data_table` answer says about the provider's archive, as counts
+/// and hours only (no titles, names or URLs). It is what a device run needs to tell "the panel
+/// flags only some programmes" from "the window is shorter than advertised" from "the panel's
+/// listing clock disagrees with its account clock". Nothing here changes what is offered: the
+/// timeline still follows the per-programme flag and the advertised retention.
+struct LiveTVArchiveListingStats: Equatable, Sendable {
+    var total = 0
+    var past = 0
+    /// Finished programmes the panel flagged `has_archive` 1, 0, or did not flag.
+    var pastFlagged = 0
+    var pastUnflagged = 0
+    var pastUnknown = 0
+    /// Finished programmes inside the advertised retention (less the 15-minute edge margin).
+    var pastInsideRetention = 0
+    var upcoming = 0
+    /// Age of the oldest flagged programme's start, in whole hours.
+    var oldestFlaggedHours: Int?
+    /// Age of the oldest listed programme's start, in whole hours.
+    var oldestListedHours: Int?
+    /// Panel-local minus UTC as the listings' own `start` strings show it.
+    var listingOffsetSeconds: Int?
+    /// The account clock's offset at `now`; nil when the panel zone is unknown.
+    var clockOffsetSeconds: Int?
+
+    /// True or false when both offsets are known; nil otherwise. A false here means the panel's
+    /// listings and its account clock disagree, which is reported, never corrected silently.
+    var offsetsAgree: Bool? {
+        guard let listingOffsetSeconds, let clockOffsetSeconds else { return nil }
+        return listingOffsetSeconds == clockOffsetSeconds
+    }
+
+    static func make(_ listings: [XtreamArchiveListing], support: LiveTVArchiveSupport?, zone: TimeZone?,
+                     now: Date, retentionMargin: TimeInterval = 15 * 60) -> Self {
+        var stats = Self()
+        stats.total = listings.count
+        let cutoff = support?.retention.map { now.addingTimeInterval(-($0 - retentionMargin)) }
+        for listing in listings {
+            let program = listing.program
+            guard program.end <= now else {
+                if program.start > now { stats.upcoming += 1 }
+                continue
+            }
+            stats.past += 1
+            let hours = Int(now.timeIntervalSince(program.start) / 3600)
+            stats.oldestListedHours = max(stats.oldestListedHours ?? 0, hours)
+            switch listing.hasArchive {
+            case true?:
+                stats.pastFlagged += 1
+                stats.oldestFlaggedHours = max(stats.oldestFlaggedHours ?? 0, hours)
+            case false?: stats.pastUnflagged += 1
+            case nil: stats.pastUnknown += 1
+            }
+            if let cutoff, program.start >= cutoff { stats.pastInsideRetention += 1 }
+        }
+        stats.listingOffsetSeconds = XtreamArchiveListings.consensusOffset(listings)
+        stats.clockOffsetSeconds = zone?.secondsFromGMT(for: now)
+        return stats
+    }
+
+    /// `total=51 past=40 flagged=10 unflagged=30 unknown=0 in_window=38 upcoming=11 oldest_flag_h=9
+    /// oldest_h=47 offsets_agree=true`: the journal line's detail.
+    var journalDetail: String {
+        "total=\(total) past=\(past) flagged=\(pastFlagged) unflagged=\(pastUnflagged) unknown=\(pastUnknown)"
+            + " in_window=\(pastInsideRetention) upcoming=\(upcoming)"
+            + " oldest_flag_h=\(oldestFlaggedHours.map(String.init) ?? "none")"
+            + " oldest_h=\(oldestListedHours.map(String.init) ?? "none")"
+            + " offsets_agree=\(offsetsAgree.map { String($0) } ?? "unknown")"
+    }
+}
+
 /// Counts for diagnostics. No channel names or URLs.
 struct LiveTVArchiveSummary: Equatable, Sendable {
     var channelCount = 0

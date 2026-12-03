@@ -23,6 +23,8 @@ final class LiveTVArchiveCenter {
     private(set) var verification: [UUID: LiveTVArchiveVerification] = [:]
     /// Panel-local minus UTC as the listings' own `start` strings show it, per provider.
     private(set) var listingOffsets: [UUID: Int] = [:]
+    /// Build 166: the last listing answer's counts, per provider, for diagnostics.
+    private(set) var listingStats: [UUID: LiveTVArchiveListingStats] = [:]
 
     @ObservationIgnored private weak var service: LiveTVService?
     @ObservationIgnored private var supportCache: [String: LiveTVArchiveSupport?] = [:]
@@ -104,8 +106,17 @@ final class LiveTVArchiveCenter {
            let offset = XtreamArchiveListings.consensusOffset(result.listings) {
             listingOffsets[providerID] = offset
         }
+        // Build 166: counts and hours only, so a device run shows how the panel flags its archive
+        // and whether its listing clock agrees with its account clock.
+        let stats = LiveTVArchiveListingStats.make(result.listings, support: support,
+                                                   zone: panelZone(for: channel), now: now())
+        if !result.failed, let providerID = providerID(of: channel) { listingStats[providerID] = stats }
         KyroLifecycleJournal.record("livetv", "archive_listings",
-                                    "ok=\(!result.failed) count=\(result.listings.count) flagged=\(result.listings.filter { $0.hasArchive == true }.count)")
+                                    "ok=\(!result.failed) days=\(support.days.map(String.init) ?? "none") \(stats.journalDetail)")
+        if stats.offsetsAgree == false {
+            KyroLifecycleJournal.record("livetv", "archive_zone_mismatch",
+                                        "listing=\(stats.listingOffsetSeconds ?? 0) clock=\(stats.clockOffsetSeconds ?? 0)")
+        }
         return result
     }
 
@@ -150,6 +161,8 @@ final class LiveTVArchiveCenter {
         let request: LiveTVArchiveRequest
         let format: XtreamArchiveURLFormat
         let channelID: String
+        /// Build 166: when the request went out, for the first-frame time in the journal.
+        var startedAt: Date? = nil
     }
 
     @ObservationIgnored private(set) var attempt: Attempt?
@@ -157,13 +170,17 @@ final class LiveTVArchiveCenter {
     /// The first address for a new request, remembered so its outcome verifies the right format.
     func begin(_ request: LiveTVArchiveRequest, channel: LiveTVChannel) -> URL? {
         guard let address = address(for: request, channel: channel) else { attempt = nil; return nil }
-        attempt = Attempt(request: request, format: address.format, channelID: channel.id)
+        attempt = Attempt(request: request, format: address.format, channelID: channel.id, startedAt: now())
         return address.url
     }
 
     /// The request reached moving video: its format is verified for this provider.
     func attemptStarted(_ request: LiveTVArchiveRequest, channel: LiveTVChannel?) {
         guard let attempt, attempt.request == request, let channel, channel.id == attempt.channelID else { return }
+        if let startedAt = attempt.startedAt {
+            KyroLifecycleJournal.record("livetv", "archive_first_frame",
+                                        "kind=\(request.kind.rawValue) ms=\(Int(now().timeIntervalSince(startedAt) * 1000)) age_min=\(Int(now().timeIntervalSince(request.requestStart) / 60))")
+        }
         recordSuccess(format: attempt.format, channel: channel)
     }
 
@@ -177,7 +194,7 @@ final class LiveTVArchiveCenter {
             attempt = nil
             return nil
         }
-        attempt = Attempt(request: request, format: next.format, channelID: channel.id)
+        attempt = Attempt(request: request, format: next.format, channelID: channel.id, startedAt: now())
         return next.url
     }
 
@@ -191,6 +208,8 @@ final class LiveTVArchiveCenter {
         let clock: LiveTVPanelClock?
         let verification: LiveTVArchiveVerification?
         let listingOffset: Int?
+        /// Build 166: the last programme list's counts.
+        var listingStats: LiveTVArchiveListingStats? = nil
     }
 
     func diagnostics(providerID: UUID) async -> Diagnostics {
@@ -198,7 +217,8 @@ final class LiveTVArchiveCenter {
                     summary: await service?.storedArchiveSummary(providerID: providerID),
                     clock: service?.panelClock(providerID: providerID),
                     verification: verification[providerID],
-                    listingOffset: listingOffsets[providerID])
+                    listingOffset: listingOffsets[providerID],
+                    listingStats: listingStats[providerID])
     }
 
     // MARK: Private
