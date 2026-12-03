@@ -308,7 +308,7 @@ enum KyroBuild164HostChecks {
               "submit, Done and opening the sidebar dismiss without refocusing on return")
         check(content.contains("retainedCoordinator: searchCoordinator"), "switching roots retains the search model")
         check(content.contains("usesInlineSearchField: true")
-              && search.contains("VStack(spacing: 0)")
+              && search.contains(".siloPinnedTopHeader {")
               && search.contains("text: query") && search.contains(".focused(focus)")
               && !search.contains("safeAreaInset(edge: .top"),
               "the tab-hosted Search root pins the shared query field above results without a floating top inset")

@@ -13,6 +13,7 @@ enum KyroBuild165HostChecks {
 
     static func main() throws {
         try searchFieldLayout()
+        try utilityRootThemeAndHeaders()
         try radioFavoritesClassification()
         try versionMarkers()
         print("Build 165 search layout and radio favorites: \(count) checks passed.")
@@ -28,12 +29,10 @@ enum KyroBuild165HostChecks {
 
         let placement = search.components(separatedBy: "private struct SearchFieldPlacement").last ?? ""
         check(placement.contains("usesInlineField"), "utility-root Search still opts into the inline field")
-        check(placement.contains("VStack(spacing: 0)"),
+        check(placement.contains(".siloPinnedTopHeader {"),
               "inline Search field is a sibling above results, not a floating safe-area inset")
         check(!placement.contains("safeAreaInset(edge: .top"),
               "inline Search field no longer uses a top safeAreaInset that can detach while scrolling")
-        check(placement.contains("Color.siloPageCanvas"),
-              "pinned Search chrome paints the page canvas behind the field")
         check(placement.contains("globalSearchField")
               && placement.contains("Dismiss search keyboard")
               && placement.contains("Clear search"),
@@ -49,6 +48,53 @@ enum KyroBuild165HostChecks {
         check(search.contains(".scrollDismissesKeyboard(.interactively)")
               && search.contains("isSearchFieldFocused = false"),
               "keyboard dismissal on scroll, tap-outside, sidebar and sheets remains")
+    }
+
+    /// Build 165 follow-up: the Search header and field band showed charcoal
+    /// because the themed backdrop covered only the results, and the Calendar
+    /// week card floated over the agenda as a translucent top inset.
+    private static func utilityRootThemeAndHeaders() throws {
+        let extensions = try source("Extensions/ViewExtensions.swift")
+        let helper = extensions.components(separatedBy: "func siloPinnedTopHeader").last?
+            .components(separatedBy: "func siloTabBarMinimizeOnScroll").first ?? ""
+        check(helper.contains("VStack(spacing: 0)") && !helper.contains("safeAreaInset")
+              && !helper.contains(".background("),
+              "the shared pinned header is a transparent sibling band above the content")
+
+        let search = try source("Screens/Search/SearchView.swift")
+        let placement = search.components(separatedBy: "private struct SearchFieldPlacement").last ?? ""
+        check(!placement.contains("siloPageCanvas"), "the Search field band no longer paints a fixed charcoal")
+        let body = search.components(separatedBy: "var body: some View {").dropFirst().first ?? ""
+        let placementCall = body.range(of: ".modifier(SearchFieldPlacement(")
+        let backdropCall = body.range(of: ".siloPageBackground(feature: true)\n        .onSubmit")
+        check(placementCall != nil && backdropCall != nil
+              && placementCall!.lowerBound < backdropCall!.lowerBound,
+              "iOS Search applies its themed backdrop outside the field placement, behind header, field and results")
+        check(body.contains("#elseif os(macOS)\n        .siloPageBackground(feature: true)"),
+              "macOS keeps its backdrop; iOS no longer draws a second one under the results only")
+
+        let calendar = try source("Screens/Calendar/CalendarView.swift")
+        let phone = calendar.components(separatedBy: "private var phoneContent: some View").last?
+            .components(separatedBy: "private func phoneWeekStrip").first ?? ""
+        check(phone.contains(".siloPinnedTopHeader {") && phone.contains("phoneWeekStrip(proxy: proxy)")
+              && !phone.contains("safeAreaInset(edge: .top"),
+              "the Calendar week card is a pinned header above the agenda, not an inset it scrolls behind")
+        check(calendar.contains("phoneContent\n            .siloPageBackground()"),
+              "Calendar keeps one themed backdrop behind the header and agenda")
+        check(phone.contains(".kyroRememberRootScroll()") && phone.contains("CalendarFilterBar("),
+              "Calendar keeps root scroll restoration and its scope filter")
+        check(calendar.contains("onPreviousWeek: { viewModel.goToPreviousWeek() }")
+              && calendar.contains("onNextWeek: { viewModel.goToNextWeek() }")
+              && calendar.contains("onSelectDay: { selectDay($0, proxy: proxy) }"),
+              "week navigation and day selection are unchanged")
+
+        let content = try source("ContentView.swift")
+        check(content.contains(".siloTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)"),
+              "the shell keeps one native tab-bar minimize policy for every page, Search and Calendar included")
+        check(content.contains(".toolbar(statusColumn == nil && !isSettingsUtilityOpen ? .automatic : .hidden, for: .tabBar)"),
+              "Settings keeps its intentional hidden tab bar")
+        check(content.contains("ToolbarItem(placement: .topBarLeading) { KyroSidebarMenuButton() }"),
+              "utility roots keep the sidebar button")
     }
 
     private static func radioFavoritesClassification() throws {
