@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<!-- Generated from lab.html by wrapping it in a document skeleton. Edit lab.html, then regenerate. -->
+<title>Kyro X Design Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Bebas+Neue&family=DM+Serif+Display&family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review the owner will decide from
+   IDEA a design studio's review wall: live phone mockups pinned beside their critique
+   PICTURE the interactive phone studio: four directions, nine screens, tap to navigate
+   COLOUR near-black / white ground, Kyro crimson as the one accent, burgundy field for the title band
+   TYPE system SF (Inter fallback) everywhere; poster faces only inside sample artwork
+   LAYOUT title band with figures; studio (phone + notes) full width; report bands below, tables scroll on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0b0c);--ink:light-dark(#151214,#f3eff0);--mut:light-dark(#5d5559,#a79ea2);--line:light-dark(#e6e0e2,#2b2528);--panel:light-dark(#f6f3f4,#161214);--acc:light-dark(#b8182d,#f0566a);--accbg:light-dark(#fbe9ec,#2a0d12);--good:light-dark(#1d7a46,#4cc47f);--warn:light-dark(#9a6400,#e0a83a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.08;letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(26px,3.2vw,38px);margin-bottom:10px}
+h3{font-size:20px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--acc)}
+.lede{font-size:18px;color:var(--mut);max-width:70ch;margin-bottom:22px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mut);font-size:13.5px;white-space:nowrap}
+td b{font-weight:600}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.e{background:var(--accbg);color:var(--acc)}
+.tag.p{background:var(--panel);color:var(--mut);border:1px solid var(--line)}
+/* title band */
+.top{background:#16070a;color:#f6eef0;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(28px,4vw,56px))}
+.top h1{font-size:clamp(36px,5.4vw,60px);font-weight:800}
+.top .brand{display:flex;align-items:center;gap:10px;margin-bottom:18px;color:#f06a7c;font-weight:700;font-size:15px}
+.top .brand i{width:26px;height:26px;border-radius:7px;background:linear-gradient(140deg,#e6243b,#5c0a15);display:inline-block}
+.top .sum{font-size:clamp(17px,1.7vw,20px);max-width:66ch;color:#e9dfe2;margin:16px 0 26px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:1px;background:#3a1a20;border:1px solid #3a1a20;border-radius:14px;overflow:hidden}
+.fig1{background:#1e0a0e;padding:16px 18px}
+.fig1 .n{font-size:30px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.fig1 .n s{color:#9b7f86;text-decoration:none;font-weight:600;font-size:20px}
+.fig1 .l{font-size:14px;color:#c9b6bb;line-height:1.35}
+.meta{margin-top:18px;font-size:13.5px;color:#b9a4aa}
+/* section nav */
+.toc{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);scrollbar-width:none}
+.toc a{flex:none;color:var(--mut);text-decoration:none;font-size:14px;font-weight:500;padding:6px 10px;border-radius:8px;white-space:nowrap}
+.toc a:hover{background:var(--panel);color:var(--ink)}
+/* studio */
+.cbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 12px}
+.cbtn{all:unset;cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:44px}
+.cbtn b{display:block;font-size:15.5px}
+.cbtn span{display:block;font-size:13px;color:var(--mut);line-height:1.35}
+.cbtn[aria-pressed=true]{border-color:var(--acc);background:var(--accbg)}
+.cbtn:focus-visible,.sbtn:focus-visible,.mode:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sbtn{all:unset;cursor:pointer;font-size:14px;font-weight:500;padding:7px 12px;border-radius:99px;border:1px solid var(--line);min-height:20px}
+.sbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mode{all:unset;cursor:pointer;margin-left:auto;font-size:14px;font-weight:600;color:var(--acc);padding:7px 4px}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,3vw,44px);margin-top:20px;align-items:start}
+.notes{border-top:3px solid var(--acc);padding-top:14px}
+.notes h3{margin:0 0 4px;font-size:24px}
+.notes .phil{color:var(--mut);margin-bottom:16px}
+.notes ol{margin:0;padding-left:22px}
+.notes li{margin-bottom:10px;max-width:62ch}
+.notes .src{font-size:13.5px;color:var(--mut);margin-top:14px}
+.hint{font-size:13.5px;color:var(--mut);margin-top:10px}
+.cmp{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;margin-top:20px}
+.cmp>div{scroll-snap-align:start;flex:none}
+.cmp .cap{font-weight:600;font-size:14.5px;margin:0 0 8px}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.pw{margin:0 auto}.cbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* phone */
+.pw{position:relative}
+.phone{position:absolute;left:0;top:0;width:395px;height:832px;transform-origin:0 0;border-radius:58px;background:#1a1a1c;padding:10px;box-shadow:0 0 0 1px #2c2c2f inset,0 24px 50px -20px rgba(0,0,0,.45)}
+.scr{position:relative;width:375px;height:812px;border-radius:48px;overflow:hidden;color:#f4f1f2;font:15px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,sans-serif;background:#0b0a0b;isolation:isolate}
+.scr *{box-sizing:border-box}
+.body{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:54px 0 150px;scrollbar-width:none}
+.body::-webkit-scrollbar,.rail::-webkit-scrollbar{display:none}
+.sb{position:absolute;top:0;left:0;right:0;height:50px;z-index:30;display:flex;justify-content:space-between;align-items:center;padding:6px 30px 0 40px;font-weight:600;font-size:16px;pointer-events:none}
+.sb .di{position:absolute;left:50%;top:11px;width:122px;height:35px;margin-left:-61px;background:#000;border-radius:20px}
+.sb .ic{display:flex;gap:6px;align-items:center}
+.sb .bat{width:26px;height:12px;border:1.5px solid currentColor;border-radius:4px;position:relative;opacity:.95}
+.sb .bat:after{content:"";position:absolute;inset:1.5px;right:5px;background:currentColor;border-radius:1.5px}
+.hb{position:absolute;bottom:8px;left:50%;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#f4f1f2;z-index:40;opacity:.9}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.f{fill:currentColor;stroke:none}
+.i.sm{width:18px;height:18px}
+.t2{color:rgba(244,241,242,.62)}.t3{color:rgba(244,241,242,.42)}
+.pad{padding:0 16px}
+.lt{font-size:34px;font-weight:700;letter-spacing:-.01em;padding:6px 16px 10px;display:flex;justify-content:space-between;align-items:center}
+.av{width:34px;height:34px;border-radius:50%;background:linear-gradient(140deg,#6b5a60,#2b2427);display:grid;place-items:center;font-size:14px;font-weight:600;flex:none}
+.sh{display:flex;align-items:baseline;justify-content:space-between;padding:22px 16px 10px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.sh small{font-size:15px;font-weight:400;color:rgba(244,241,242,.55)}
+.rail{display:flex;gap:10px;overflow-x:auto;padding:0 16px;scroll-snap-type:x proximity}
+.rail>*{flex:none;scroll-snap-align:start}
+.art{position:relative;overflow:hidden;border-radius:10px;background:#222}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+.art .tt{position:absolute;left:8%;right:8%;bottom:7%;color:#fff;line-height:.95;text-shadow:0 1px 8px rgba(0,0,0,.35)}
+.f0{font-family:"Bebas Neue",Impact,sans-serif;font-size:1.55em;letter-spacing:.02em}
+.f1{font-family:"DM Serif Display",Georgia,serif;font-size:1.3em}
+.f2{font-family:"Archivo Black",Arial Black,sans-serif;font-size:1.02em;text-transform:uppercase}
+.post{width:112px}.post .art{aspect-ratio:2/3;font-size:15px}
+.post .cap{font-size:13px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wide{width:262px}.wide .art{aspect-ratio:16/9;font-size:19px;border-radius:12px}
+.wide .cap{font-size:14px;margin-top:7px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wide .sub{font-size:13px;color:rgba(244,241,242,.55);margin-top:1px}
+.prog{position:absolute;left:10px;right:10px;bottom:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.28)}
+.prog i{display:block;height:100%;border-radius:2px;background:#fff}
+.sq{width:132px}.sq .art{aspect-ratio:1;font-size:16px;border-radius:12px}
+.sq .cap{font-size:13.5px;margin-top:6px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sq .sub{font-size:12.5px;color:rgba(244,241,242,.55)}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:500;padding:7px 13px;border-radius:99px;background:rgba(255,255,255,.09);white-space:nowrap}
+.chip.on{background:#f4f1f2;color:#0b0a0b}
+.chips{display:flex;gap:7px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}
+.chips>*,.seg>*{flex:none}.seg>*{flex:1}
+.seg{display:flex;margin:0 16px;padding:2px;border-radius:10px;background:rgba(255,255,255,.09)}
+.seg span{flex:1;text-align:center;font-size:14px;font-weight:500;padding:6px 0;border-radius:8px}
+.seg span.on{background:#3a3638;font-weight:600}
+.row{display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:54px}
+.row+.row{border-top:.5px solid rgba(255,255,255,.1)}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tx span{display:block;font-size:13.5px;color:rgba(244,241,242,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo{width:56px;height:38px;border-radius:8px;display:grid;place-items:center;font:800 13px/1 Inter,sans-serif;color:#fff;background:var(--c);flex:none;letter-spacing:-.01em}
+.live{display:inline-block;font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;background:#e6243b;color:#fff;line-height:1.2}
+.new{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;border:1px solid rgba(255,255,255,.35);color:rgba(255,255,255,.8);line-height:1.2}
+.btnp{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#e6243b;color:#fff;font-weight:600;font-size:16px;border-radius:99px;padding:11px 22px}
+.btns{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;font-size:16px;border-radius:99px;padding:11px 18px}
+.btnw{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#f4f1f2;color:#0b0a0b;font-weight:600;font-size:16px;border-radius:99px;padding:11px 22px}
+.tm{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;font:700 10.5px/1 Inter,sans-serif;color:#fff;flex:none}
+.score{width:236px;border-radius:14px;background:#171516;padding:12px 14px}
+.score .ln{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;padding:3px 0}
+.score .ln b{margin-left:auto;font-size:19px;font-variant-numeric:tabular-nums}
+.score .st{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:rgba(244,241,242,.6);margin-bottom:6px}
+.score .wt{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:.5px solid rgba(255,255,255,.1);font-size:13px;color:rgba(244,241,242,.7)}
+.score .wt .btnp{padding:6px 12px;font-size:13.5px;margin-left:auto}
+/* tab bars and floating chrome */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:25;padding:0 14px 26px;display:flex;align-items:flex-end;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.6) 45%)}
+.pill{flex:1;display:flex;justify-content:space-around;align-items:center;height:62px;border-radius:31px;background:rgba(40,38,40,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 0 0 .5px rgba(255,255,255,.12) inset;padding:0 4px}
+.tb{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;font-weight:500;color:rgba(244,241,242,.78);cursor:pointer;padding:6px 2px;border-radius:24px;min-width:52px}
+.tb .i{width:24px;height:24px}
+.tb.on{color:#fff;background:rgba(255,255,255,.12)}
+.sbtn2{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:rgba(40,38,40,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 0 0 .5px rgba(255,255,255,.12) inset;cursor:pointer;flex:none}
+.mini{position:absolute;left:14px;right:14px;bottom:98px;z-index:26;height:52px;border-radius:26px;background:rgba(48,45,47,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);display:flex;align-items:center;gap:10px;padding:0 8px;box-shadow:0 0 0 .5px rgba(255,255,255,.12) inset}
+.mini .art{width:38px;height:38px;border-radius:8px;font-size:7px}
+.mini .tx{flex:1;font-size:14px;font-weight:600;line-height:1.2}
+.mini .tx span{display:block;font-weight:400;font-size:12.5px;color:rgba(244,241,242,.6)}
+.mini .i{width:24px;height:24px;margin-right:8px}
+.go{cursor:pointer}
+.shot{display:block;width:100%;height:auto}
+.dim{position:absolute;inset:0;z-index:35;background:rgba(0,0,0,.55)}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:300px;z-index:36;background:#141213;padding:58px 0 30px;overflow-y:auto;scrollbar-width:none;box-shadow:12px 0 40px rgba(0,0,0,.5)}
+.drawer .gh{font-size:13px;font-weight:600;color:rgba(244,241,242,.5);padding:16px 20px 4px}
+.drawer .it{display:flex;align-items:center;gap:13px;padding:9px 20px;font-size:16px;cursor:pointer}
+.drawer .it .i{color:rgba(244,241,242,.75)}
+.drawer .it.on{background:rgba(255,255,255,.08)}
+.drawer .it small{margin-left:auto;color:rgba(244,241,242,.4);font-size:12.5px}
+.mk{position:absolute;z-index:45;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#e6243b;color:#fff;font:700 13px/24px Inter,sans-serif;text-align:center;box-shadow:0 0 0 3px rgba(230,36,59,.35)}
+/* concept skins */
+.k-today .scr{background:linear-gradient(180deg,#3a0d16 0%,#230910 35%,#120609 100%)}
+.k-today .card{background:rgba(255,255,255,.06);border-radius:16px;box-shadow:0 0 0 .5px rgba(255,255,255,.08) inset}
+.k-today .tb.on{color:#f06a7c;background:rgba(0,0,0,.35)}
+.k-today .pill{background:rgba(30,18,22,.85)}
+.k-today .chip.on{background:#8c263b;color:#fff}
+.k-today .glassbtn{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(140,38,59,.45);box-shadow:0 0 0 .5px rgba(255,255,255,.18) inset;cursor:pointer}
+.k-today .fab{position:absolute;left:18px;bottom:170px;z-index:27;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:rgba(60,40,46,.92);box-shadow:0 6px 18px rgba(0,0,0,.5);color:#f06a7c}
+.k-a .scr{background:#000}
+.k-b .scr{background:#110e0f}
+.k-c .scr{background:#0b0a0b}
+.k-c .sh small,.k-a .sh small{color:rgba(244,241,242,.5)}
+/* report pieces */
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.pair{border:1px solid var(--line);border-radius:16px;padding:18px}
+.pair h3{margin:0 0 12px;font-size:19px}
+.pair .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pair .lbl{font-size:13.5px;font-weight:600;color:var(--mut);margin-bottom:6px}
+.pair ol{padding-left:20px;margin:14px 0 0;font-size:14.5px}
+.pair li{margin-bottom:6px}
+.shotbox{position:relative;border-radius:14px;overflow:hidden;background:#000}
+.mtx{display:grid;grid-template-columns:minmax(9em,1.4fr) repeat(5,minmax(0,1fr));font-size:14px;border-top:1px solid var(--line)}
+.mtx>div{padding:10px 8px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+.mtx .hd{font-weight:600;color:var(--mut);font-size:13px;align-items:flex-end;line-height:1.25}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--acc)}
+.dot.h{background:linear-gradient(90deg,var(--acc) 50%,var(--line) 50%)}
+.dot.o{background:var(--line)}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.plist{counter-reset:p;list-style:none;padding:0;margin:0}
+.plist li{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.plist li:before{counter-increment:p;content:counter(p);font-weight:800;font-size:20px;color:var(--acc)}
+.plist b{display:block}
+.plist span{color:var(--mut);font-size:14.5px}
+.tree{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.tree .col{border:1px solid var(--line);border-radius:14px;padding:14px}
+.tree .col h4{margin:0 0 2px;font-size:17px}
+.tree .col p{font-size:13px;color:var(--mut);margin-bottom:8px}
+.tree .col ul{margin:0;padding-left:16px;font-size:14px}
+.tree .col li{margin-bottom:3px}
+.tree .side{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sw div{border-radius:12px;padding:56px 12px 10px;font-size:13px;color:#f4f1f2;box-shadow:0 0 0 1px rgba(127,127,127,.25) inset;line-height:1.35}
+.sw b{display:block;font-size:14px}
+.dark{background:#0b0a0b;color:#f4f1f2;border-radius:18px;padding:22px}
+.dark .t2{color:rgba(244,241,242,.62)}
+.typ div{display:flex;gap:16px;align-items:baseline;padding:6px 0;border-bottom:.5px solid rgba(255,255,255,.1)}
+.typ code{font:12.5px ui-monospace,Menlo,monospace;color:rgba(244,241,242,.55);width:11em;flex:none}
+.gal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.gal>div{background:#141213;border-radius:14px;padding:14px;min-height:120px}
+.gal h5{margin:0 0 10px;font-size:13px;font-weight:600;color:rgba(244,241,242,.55)}
+.sp{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.sp div{background:#e6243b;border-radius:2px;width:var(--w);height:var(--w)}
+.sp span{font-size:12px;color:rgba(244,241,242,.55);display:block;margin-top:4px;text-align:center}
+.jt td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{display:flex;align-items:center;gap:8px}
+.bar i{display:block;height:8px;border-radius:4px;background:var(--acc);opacity:.85}
+.bar.best i{background:var(--good)}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px}
+.phase div{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.phase b{display:block;font-size:16px;margin-bottom:2px}
+.phase em{font-style:normal;font-size:13px;font-weight:600;color:var(--acc)}
+.phase p{font-size:14.5px;color:var(--mut);margin:6px 0 0}
+.rec{border-left:4px solid var(--acc);padding:6px 0 6px 18px;margin:8px 0 22px;font-size:18px;max-width:72ch}
+footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer ul{padding-left:18px}
+@media(max-width:900px){.ba,.split{grid-template-columns:minmax(0,1fr)}.tree{grid-template-columns:repeat(2,minmax(0,1fr))}.tree .side{grid-template-columns:minmax(0,1fr)}.gal{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 6px}.pair .two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.mtx{font-size:12.5px;grid-template-columns:minmax(6.5em,1.2fr) repeat(5,minmax(0,1fr))}.tree{grid-template-columns:minmax(0,1fr)}.gal{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:600;color:var(--mut);flex:none;max-width:40%}.stack td:first-child{font-weight:600}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/></symbol>
+<symbol id="i-tv" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="12.5" rx="2.5"/><path d="M8 21h8"/></symbol>
+<symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5.5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3.2 4M16 6h3a3 3 0 0 1-3.2 4M12 13.5V17M8.5 20.5h7M10 17h4"/></symbol>
+<symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="M7 8l9-4.5M13.5 12.5H18M13.5 15.5H18"/><circle cx="8.5" cy="14" r="2.3"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 16v-4a8 8 0 0 1 16 0v4"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="M15.8 15.8 20.5 20.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9"/><circle cx="12" cy="12" r="6.3"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/></symbol>
+<symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4v16M9.5 4v16M14 4.5l5 15.5"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+<symbol id="i-chevd" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5.5 8.5 12l6.5 6.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6L12 16.5l-5 2.7 1-5.6-4.1-3.9 5.6-.7z"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5a6 6 0 0 1 12 0M15.5 5.6a3.3 3.3 0 0 1 0 6.1M17.5 14a6 6 0 0 1 3.5 5.5"/></symbol>
+<symbol id="i-req" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M7 3.5h10M12 10v6M9 13h6"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
+<symbol id="i-rewind" viewBox="0 0 24 24"><path d="M11.5 6.5 5 12l6.5 5.5zM19.5 6.5 13 12l6.5 5.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3H7l3-3zM12 12v8"/></symbol>
+</svg>
+
+<header class="top band">
+ <div class="wrap">
+  <div class="brand"><i></i>Kyro X Design Lab · exploration branch kyro/design-lab from Build 166</div>
+  <h1>Kyro X feels cluttered because it is five apps sharing one shell</h1>
+  <p class="sum">Live TV, Sports Hub, Radio, Podcasts and Movies &amp; Series each grew their own home, favorites, search, settings and navigation control. The screens are mostly well made; the shell around them is what overwhelms people. I recommend Concept C, four rooms (Watch, Live, Listen, Library) under a personal Home, built in phases behind a new navigation style so today's layout stays available until users choose to switch.</p>
+  <div class="figs">
+   <div class="fig1"><div class="n">4 <s>→</s> 1</div><div class="l">navigation layers: tab bar, sidebar, header ⋯ menu and the Live TV overlay become one tab bar</div></div>
+   <div class="fig1"><div class="n">15 <s>→</s> 5</div><div class="l">top-level destinations people must choose between</div></div>
+   <div class="fig1"><div class="n">5 <s>→</s> 1</div><div class="l">places that hold "my saved things" become one Library</div></div>
+   <div class="fig1"><div class="n">31 <s>→</s> 3</div><div class="l">corner radii in the codebase become a three-step scale</div></div>
+  </div>
+  <p class="meta">Nothing in the app was changed. No build, IPA, simulator or production branch was touched. Sample artwork and titles below are invented; screens marked "device capture" are Build 166 screenshots from the owner's iPhone.</p>
+ </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+ <a href="#studio">Concept studio</a><a href="#before-after">Before &amp; after</a><a href="#assessment">Assessment</a><a href="#research">Research</a><a href="#concepts">Concepts compared</a><a href="#ia">Information architecture</a><a href="#system">Design system</a><a href="#usability">Usability</a><a href="#plan">Recommendation &amp; plan</a>
+</div></nav>
+
+<section class="band" id="studio"><div class="wrap">
+ <h2>Concept studio</h2>
+ <p class="lede">Pick a direction and a screen. The phones are live: tap tab bar items, the menu or profile buttons to move around. "Compare all" puts today's app and the three directions side by side.</p>
+ <div class="cbar" role="group" aria-label="Design direction" id="cbar"></div>
+ <div class="sbar" role="group" aria-label="Screen" id="sbar"></div>
+ <div id="stage"></div>
+ <p class="hint">Phones are drawn at iPhone 16 size (375 × 812 pt) and scaled to fit. Every phone scrolls.</p>
+</div></section>
+
+<section class="band" id="before-after" style="background:var(--panel)"><div class="wrap">
+ <h2>Before and after, on the same screens</h2>
+ <p class="lede">Left: Build 166 device captures with numbered problems. Right: the same task in Concept C.</p>
+ <div class="ba" id="ba"></div>
+</div></section>
+
+<section class="band" id="assessment"><div class="wrap">
+ <h2>Assessment: the shell multiplies every feature by five</h2>
+ <p class="lede">Each media feature has rebuilt the same five pieces of app structure. A filled dot means the feature has its own version; half means it partly shares the global one. Source: Build 166 code (<code>Kyro/Radio</code>, <code>Kyro/Podcasts</code>, <code>Kyro/Sports</code>, <code>LiveTV</code>, <code>Kyro/Shell</code>).</p>
+ <div class="split">
+  <div>
+   <div class="mtx">
+    <div class="hd">Feature</div><div class="hd">Own landing page</div><div class="hd">Own favorites</div><div class="hd">Own search</div><div class="hd">Own settings</div><div class="hd">Own nav control</div>
+    <div><b>Live TV</b></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div>
+    <div><b>Sports Hub</b></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot h"></i></div>
+    <div><b>Radio</b></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div>
+    <div><b>Podcasts</b></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div><div><i class="dot"></i></div>
+    <div><b>Movies &amp; Series</b></div><div><i class="dot"></i></div><div><i class="dot h"></i></div><div><i class="dot o"></i></div><div><i class="dot o"></i></div><div><i class="dot"></i></div>
+   </div>
+   <p style="margin-top:16px">Global Search does not cover radio or podcasts: its empty state reads "Find movies, series, people, and live TV" (<code>SearchView.swift:297</code>), so each audio feature had to add its own search. The same pattern explains the four favorites lists and four settings hubs.</p>
+   <h3>Through each user's eyes</h3>
+   <div class="scroll"><table class="stack">
+    <thead><tr><th>Person</th><th>What they hit today</th></tr></thead>
+    <tbody>
+     <tr><td data-l="Person">First-time user</td><td data-l="Today">Five tabs, a 15-row menu, a ⋯ menu and floating buttons before any content. No signal of where to start.</td></tr>
+     <tr><td data-l="Person">Movie &amp; TV fan</td><td data-l="Today">Movies and Series are separate tabs with the same layout; resuming works well from Home.</td></tr>
+     <tr><td data-l="Person">Live TV &amp; sports fan</td><td data-l="Today">Strong features split in two: games in Sports Hub, channels and catch-up in Live TV, each with its own favorites.</td></tr>
+     <tr><td data-l="Person">Radio listener</td><td data-l="Today">Radio isn't a default tab; it lives in the menu, with eight Library sections and sources in a separate manager.</td></tr>
+     <tr><td data-l="Person">Podcast listener</td><td data-l="Today">A complete podcast app inside, but global Search can't find a show.</td></tr>
+     <tr><td data-l="Person">Power user</td><td data-l="Today">Can reorder everything, which is why layouts drift; three navigation styles (Classic, Glass Dock, Thumb Fan) to maintain.</td></tr>
+     <tr><td data-l="Person">Only wants two features</td><td data-l="Today">Can hide sidebar rows, but shelves, settings and tabs for unused features remain.</td></tr>
+    </tbody></table></div>
+  </div>
+  <div>
+   <h3 style="margin-top:0">What is wrong, and how sure I am</h3>
+   <p style="font-size:14.5px;color:var(--mut)"><span class="tag e">Evidence</span> seen in code or device captures. <span class="tag p">Preference</span> my design judgement, to be tested.</p>
+   <ol class="plist">
+    <li><b>Four navigation systems compete <span class="tag e">Evidence</span></b><span>Tab bar, 15-row sidebar, header ⋯ page menu, and Live TV's own overlay (Home, Guide, Favorites, Channels, Search), plus three navigation styles.</span></li>
+    <li><b>Peers of different kinds <span class="tag e">Evidence</span></b><span>The sidebar lists media (Movies), activities (Favorites, Downloads) and tools (Calendar, Requests) as equals, and repeats the tab bar.</span></li>
+    <li><b>Saved things live in five places <span class="tag e">Evidence</span></b><span>Favorites, Live TV favorites, Radio favorite stations, the podcast library, Downloads (video and podcast separately).</span></li>
+    <li><b>Search is partial <span class="tag e">Evidence</span></b><span>Radio and podcasts are missing from global Search, so users must know which feature to open first.</span></li>
+    <li><b>Bottom of the screen is crowded <span class="tag e">Evidence</span></b><span>Floating button, mini-player and tab bar stack three deep and cover content (search results and Settings captures).</span></li>
+    <li><b>Crimson means everything <span class="tag e">Evidence</span></b><span>Brand, selection, LIVE, play, links and badges share one colour, so nothing stands out. Search results show four crimson elements per row group.</span></li>
+    <li><b>Too many container styles <span class="tag e">Evidence</span></b><span>31 distinct corner radii, 160 gradient lines and 45 material or glass lines in the Swift code. Rounded tinted cards wrap list rows that would read better as plain rows.</span></li>
+    <li><b>Type is inconsistent <span class="tag e">Evidence</span></b><span>Letter-spaced small tags ("L I V E", "N e w"), all-caps day headers, two-line descriptions on every Settings row, values that wrap.</span></li>
+    <li><b>Burgundy ground dims artwork <span class="tag p">Preference</span></b><span>The tinted gradient behind every page competes with posters and makes empty states heavy. Neutral black lets the art carry colour.</span></li>
+    <li><b>Home grows by feature, not by priority <span class="tag p">Preference</span></b><span>11 Kyro shelves plus server sections, each a switch. Users pick what to show but nothing ranks what matters now.</span></li>
+   </ol>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="research" style="background:var(--panel)"><div class="wrap">
+ <h2>What established media apps do well, and what Kyro should take</h2>
+ <p class="lede">From public screenshots, documentation and Apple's current Human Interface Guidelines. I found little public design material on Nuvio, Cedar or Sofa Time, so those rows are limited to what their listings and repositories show.</p>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>App</th><th>What works</th><th>Principle</th><th>For Kyro</th></tr></thead>
+  <tbody>
+   <tr><td data-l="App">Apple TV</td><td data-l="What works">Up Next is the first row; channels and apps are sources inside one Home, not separate apps.</td><td data-l="Principle">Lead with continuation; sources are filters.</td><td data-l="For Kyro">Yes: Up Next across all media types on Home.</td></tr>
+   <tr><td data-l="App">Apple Music</td><td data-l="What works">Library is an editable list of categories; the mini-player rides on the tab bar and the bar shrinks on scroll; Search is its own tab.</td><td data-l="Principle">One Library, one player, search separated.</td><td data-l="For Kyro">Yes: Library room, tab-bar accessory player, search button.</td></tr>
+   <tr><td data-l="App">Apple Sports</td><td data-l="What works">Scores first, my teams pinned at top, almost no chrome.</td><td data-l="Principle">Personal ordering beats a full directory.</td><td data-l="For Kyro">Yes: your teams first in Live › Sports; full league list behind a chip.</td></tr>
+   <tr><td data-l="App">Apple Podcasts</td><td data-l="What works">Home shows Up Next; Library splits Shows, Saved, Downloaded.</td><td data-l="Principle">Status (saved, downloaded) is a filter, not a destination.</td><td data-l="For Kyro">Yes: Downloads becomes a Library segment for all media.</td></tr>
+   <tr><td data-l="App">Spotify</td><td data-l="What works">Home has All / Music / Podcasts chips; Your Library has type chips and sort.</td><td data-l="Principle">Mixed media can share one feed if chips let people narrow it.</td><td data-l="For Kyro">Yes for Home and Library chips; its three-tab bar is too few for live video.</td></tr>
+   <tr><td data-l="App">Plex</td><td data-l="What works">Pinned sources in a side menu; Live TV guide. Its 2022 redesign drew complaints for moving libraries behind extra taps.</td><td data-l="Principle">Don't hide libraries power users rely on.</td><td data-l="For Kyro">Keep server libraries one tap away as Watch filters and in the optional sidebar.</td></tr>
+   <tr><td data-l="App">Infuse</td><td data-l="What works">Artwork-first library, minimal chrome, sources managed in Settings.</td><td data-l="Principle">Restraint lets posters carry the design.</td><td data-l="For Kyro">Yes for Watch; plain grounds, no tinted cards behind posters.</td></tr>
+   <tr><td data-l="App">IPTV apps (guide-first)</td><td data-l="What works">Guide grid, favorite groups, catch-up marked in the guide itself.</td><td data-l="Principle">Catch-up belongs on the timeline, not a separate place.</td><td data-l="For Kyro">Yes: catch-up rows and a "Yesterday" shelf in Live › Now.</td></tr>
+   <tr><td data-l="App">Nuvio</td><td data-l="What works">Multiplatform client built around add-on sources (public repository).</td><td data-l="Principle">Sources plug into one catalogue.</td><td data-l="For Kyro">Supports treating providers as filters, not rooms.</td></tr>
+   <tr><td data-l="App">Sofa Time</td><td data-l="What works">Lists and a customisable layout (App Store listing).</td><td data-l="Principle">Personal lists as first-class objects.</td><td data-l="For Kyro">Later: Lists inside Library.</td></tr>
+   <tr><td data-l="App">Apple HIG (iOS 26)</td><td data-l="What works">Tab bar floats in Liquid Glass; a tab bar can convert to a sidebar; monochrome tab icons on colourful content; a sidebar inside a tab shouldn't change tabs.</td><td data-l="Principle">Glass for floating controls only; one accent.</td><td data-l="For Kyro">Glass on tab bar, mini-player and player only; white selected tab.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section class="band" id="concepts"><div class="wrap">
+ <h2>Three directions, side by side</h2>
+ <p class="lede">Each is a complete answer. C is my recommendation; it borrows B's mixed Up Next for Home and A's visual restraint.</p>
+ <div class="scroll"><table class="stack" id="ctable"></table></div>
+</div></section>
+
+<section class="band" id="ia" style="background:var(--panel)"><div class="wrap">
+ <h2>Proposed information architecture (Concept C)</h2>
+ <p class="lede">Five tabs, one search button, one profile button. Each room opens with the same segmented control. Nothing is removed: every current destination maps to a place below.</p>
+ <div class="tree" id="tree"></div>
+ <h3>Where every current destination goes</h3>
+ <div class="scroll"><table class="stack" id="maptable"></table></div>
+</div></section>
+
+<section class="band" id="system"><div class="wrap">
+ <h2>A unified design system</h2>
+ <p class="lede">Keep crimson and burgundy as Kyro's identity, but spend them carefully: crimson marks LIVE, progress and the one primary button on a screen. Everything else is neutral, so artwork carries the colour.</p>
+ <div class="dark">
+  <h3 style="margin-top:0">Colour tokens (dark appearance)</h3>
+  <div class="sw" id="sw"></div>
+  <h3>Type scale (SF Pro, Dynamic Type styles)</h3>
+  <div class="typ" id="typ"></div>
+  <h3>Spacing and shape</h3>
+  <div class="split">
+   <div><p class="t2" style="font-size:14px">4-point grid. Screen gutter 16, card gap 10, shelf gap 28.</p><div class="sp" id="sp"></div></div>
+   <div><p class="t2" style="font-size:14px">Three radii replace thirty-one: 6 small (badges, logos), 12 cards and artwork, 20 sheets; capsules for buttons and chips.</p>
+    <div style="display:flex;gap:14px;align-items:flex-end"><div style="width:60px;height:40px;border-radius:6px;background:#2a2628"></div><div style="width:90px;height:60px;border-radius:12px;background:#2a2628"></div><div style="width:120px;height:80px;border-radius:20px 20px 0 0;background:#2a2628"></div><div style="width:90px;height:36px;border-radius:99px;background:#2a2628"></div></div></div>
+  </div>
+  <h3>Components</h3>
+  <div class="gal" id="gal"></div>
+ </div>
+ <h3>Glass, gradients and rounded containers</h3>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Material</th><th>Keep for</th><th>Remove from</th><th>Why</th></tr></thead>
+  <tbody>
+   <tr><td data-l="Material">Liquid Glass / blur</td><td data-l="Keep">Tab bar, mini-player, player controls, sheets' grabber area</td><td data-l="Remove">Header buttons, content cards, list rows, floating action buttons</td><td data-l="Why">Glass reads as "floating control". On content it blurs the line between what you tap and what you read.</td></tr>
+   <tr><td data-l="Material">Gradients</td><td data-l="Keep">Artwork scrims (bottom 40% of a hero), the player's backdrop</td><td data-l="Remove">Page backgrounds, card fills, buttons, section headers</td><td data-l="Why">Background gradients compete with posters and make empty states feel heavy.</td></tr>
+   <tr><td data-l="Material">Rounded containers</td><td data-l="Keep">Artwork, score cards, sheets, grouped Settings</td><td data-l="Remove">Search results, guide rows, station and episode lists</td><td data-l="Why">Plain rows with hairlines fit 30% more items per screen and scan faster.</td></tr>
+  </tbody></table></div>
+ <h3>Rules that keep it consistent</h3>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Element</th><th>Rule</th></tr></thead>
+  <tbody>
+   <tr><td data-l="Element">Navigation header</td><td data-l="Rule">Large title left, one profile button right. Room pages add the segmented control under the title; no ⋯ menu on room roots.</td></tr>
+   <tr><td data-l="Element">Section header</td><td data-l="Rule">Title 3 (20 pt semibold), sentence case, with an optional grey "See all ›". Never crimson, never all caps.</td></tr>
+   <tr><td data-l="Element">Buttons</td><td data-l="Rule">One primary (crimson capsule) per screen; secondary is white at 14%; tertiary is text. Minimum 44 pt.</td></tr>
+   <tr><td data-l="Element">Badges</td><td data-l="Rule">LIVE: crimson fill, 11 pt bold, no letter spacing. NEW, CATCH-UP, 4K: neutral outline.</td></tr>
+   <tr><td data-l="Element">Menus and popovers</td><td data-l="Rule">Native menus for actions on one item; popovers only for quick settings in the player (quality, audio, subtitles).</td></tr>
+   <tr><td data-l="Element">Sheets</td><td data-l="Rule">Medium detent first, left-aligned title, Done on the right. One level deep; push inside a sheet only for pickers.</td></tr>
+   <tr><td data-l="Element">Empty states</td><td data-l="Rule">Icon, one sentence, one action. Search's empty state shows recent searches and suggestions instead of a blank page.</td></tr>
+   <tr><td data-l="Element">Loading</td><td data-l="Rule">Skeletons at the content's real size; no spinners inside shelves; the shelf header stays visible.</td></tr>
+   <tr><td data-l="Element">Artwork</td><td data-l="Rule">Posters 2:3, episodes and channels 16:9, audio 1:1. Channel logos sit on a neutral plate so poor IPTV logos still look intentional.</td></tr>
+   <tr><td data-l="Element">Icons</td><td data-l="Rule">SF Symbols, regular weight in lists, medium in tab bar; monochrome; filled variant only for the selected tab.</td></tr>
+   <tr><td data-l="Element">Player</td><td data-l="Rule">Black ground, glass controls, crimson only on the progress bar and LIVE. Quality and catch-up stay in the existing popover and timeline.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section class="band" id="usability" style="background:var(--panel)"><div class="wrap">
+ <h2>Usability: eight everyday jobs, compared</h2>
+ <p class="lede">Taps from the app's first screen to the result, counted from Build 166 code and captures and from the mockups. These are estimates; the tests below will confirm or correct them.</p>
+ <div class="scroll"><table class="jt" id="jt"></table></div>
+ <h3>Fit for each kind of user</h3>
+ <div class="scroll"><table class="stack" id="pt"></table></div>
+ <h3>Tests the owner can run with current users</h3>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Test</th><th>How</th><th>What it answers</th></tr></thead>
+  <tbody>
+   <tr><td data-l="Test">First-click test</td><td data-l="How">Show a concept's Home in this page; ask "where would you tap to …" for each job above. Record the first tap. 5 users per concept.</td><td data-l="Answers">Whether room names (Watch, Live, Listen, Library) are understood without explanation.</td></tr>
+   <tr><td data-l="Test">Tree test</td><td data-l="How">Give the Concept C tree as text only (no visuals), ask users to find 10 features. Free tools: a shared doc or Optimal Workshop's free tier.</td><td data-l="Answers">Whether the grouping works before any visual polish.</td></tr>
+   <tr><td data-l="Test">Five-second test</td><td data-l="How">Show each Home for five seconds, then ask what the app does and what they'd do next.</td><td data-l="Answers">First impression and clutter.</td></tr>
+   <tr><td data-l="Test">Task timing on device</td><td data-l="How">On Build 166, time jobs 2, 3, 6 and 7 with three users. Repeat on the prototype build in Phase 4.</td><td data-l="Answers">Real before/after numbers.</td></tr>
+   <tr><td data-l="Test">Preference test + SUS</td><td data-l="How">Show all three concepts in Compare mode; ask which they'd use daily and why; then the 10-question System Usability Scale for today's app.</td><td data-l="Answers">Direction choice and a baseline score to beat.</td></tr>
+   <tr><td data-l="Test">One-week diary</td><td data-l="How">After the switch, two users note every "where is …?" moment.</td><td data-l="Answers">What the new IA still hides.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<section class="band" id="plan"><div class="wrap">
+ <h2>Recommendation: Concept C, built in seven reversible phases</h2>
+ <p class="rec">Choose C. It removes the duplication at its source (one Library, one Search, one Settings, one navigation system) while keeping every feature one or two taps away. A is the most beautiful but depends on artwork IPTV often lacks. B is the fastest for habits but hides browsing and is hard to predict. C's Home borrows B's mixed Up Next, and its visual system borrows A's restraint.</p>
+ <div class="phase">
+  <div><em>Phase 0 · no code</em><b>Validate</b><p>Run the first-click, tree and preference tests with this page. Owner picks a direction and names.</p></div>
+  <div><em>Phase 1 · visual only</em><b>Tokens and components</b><p>Add the colour, type, radius and badge tokens and the shared shelf, row, card and section-header views. Apply to existing screens; no layout moves.</p></div>
+  <div><em>Phase 2</em><b>One Search, one Settings</b><p>Add radio stations and podcasts to global Search with scope chips. Regroup Settings by room, add a search field, fold Advanced.</p></div>
+  <div><em>Phase 3</em><b>Library</b><p>A read-only view over the existing favorites, downloads and history stores. Old entry points keep working and link to it.</p></div>
+  <div><em>Phase 4</em><b>Rooms navigation as an option</b><p>New presentation style beside Classic, Glass Dock and Thumb Fan: five tabs, rooms with segments, grouped sidebar. Opt-in from Settings.</p></div>
+  <div><em>Phase 5</em><b>Personal Home</b><p>Up Next across media, one shelf per room, Customize Home by room.</p></div>
+  <div><em>Phase 6</em><b>Default and retire</b><p>Make Rooms the default for new installs after feedback; keep Classic for existing users for a release; then retire Glass Dock and Thumb Fan with a migration.</p></div>
+ </div>
+ <h3>Regression risks and how to protect what works</h3>
+ <div class="scroll"><table class="stack">
+  <thead><tr><th>Risk</th><th>Where</th><th>Protection</th></tr></thead>
+  <tbody>
+   <tr><td data-l="Risk">Saved layouts break</td><td data-l="Where">Sidebar order <code>kyro.navigation.sidebar.v1</code>, primary tabs, fourth-tab choice, Home arrangement</td><td data-l="Protection">Rooms reads them but never rewrites them; Classic keeps working off the same keys. Host tests for the old-id → room mapping.</td></tr>
+   <tr><td data-l="Risk">Settings backup ids change</td><td data-l="Where"><code>SettingsBackupLiveRegistryTests</code> pins the exact id list</td><td data-l="Protection">Add new ids only; never rename. Update the pinned list in the same change.</td></tr>
+   <tr><td data-l="Risk">Deep links and widgets land in the wrong place</td><td data-l="Where"><code>kyro://</code> routes, widgets, Siri shortcuts, notifications</td><td data-l="Protection">Route by destination id through one resolver that knows both layouts; test every route in both styles.</td></tr>
+   <tr><td data-l="Risk">Per-destination stacks lost</td><td data-l="Where"><code>AppRouter.StackSnapshot</code>, sidebar navigator, edge-pan gesture</td><td data-l="Protection">Rooms reuse the snapshot model with room ids; keep the edge-pan rules.</td></tr>
+   <tr><td data-l="Risk">Live TV and Sports performance</td><td data-l="Where">Guide rows, Sports scroll (B27–B29, B60 work)</td><td data-l="Protection">Phase 1 swaps styles only on shared views; no per-row work added; re-run the perf overlay before and after.</td></tr>
+   <tr><td data-l="Risk">Playback and PiP regress</td><td data-l="Where">Protected PiP files, player, catch-up, AetherEngine</td><td data-l="Protection">Out of scope for every phase. The player gets tokens only.</td></tr>
+   <tr><td data-l="Risk">tvOS and macOS drift</td><td data-l="Where">SiloTV, SiloMac targets share views</td><td data-l="Protection">Rooms is iOS-first; shared components gain platform checks. tvOS gets its own pass later.</td></tr>
+   <tr><td data-l="Risk">Users lose a familiar route</td><td data-l="Where">Anyone who relies on the sidebar today</td><td data-l="Protection">Grouped sidebar stays available in Rooms; Classic stays selectable through Phase 6.</td></tr>
+  </tbody></table></div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+ <p><b>Sources.</b> Build 166 source (<code>bae402da</code>), device captures from 1–3 Dec 2026, and:</p>
+ <ul>
+  <li><a href="https://developer.apple.com/design/human-interface-guidelines/tab-bars">Apple HIG: Tab bars</a></li>
+  <li><a href="https://developer.apple.com/design/human-interface-guidelines/sidebars">Apple HIG: Sidebars</a></li>
+  <li><a href="https://developer.apple.com/videos/play/wwdc2025/284/">WWDC25: Build a UIKit app with the new design</a></li>
+  <li><a href="https://developer.apple.com/design/human-interface-guidelines/live-viewing-apps">Apple HIG: Live-viewing apps</a></li>
+  <li><a href="https://github.com/tapframe/NuvioMobile">Nuvio repository</a> · <a href="https://apps.apple.com/us/app/id1491037404">Sofa Time App Store listing</a></li>
+ </ul>
+ <p>Sample content and artwork are invented for the mockups. Team names are cities only. Files: <code>design-lab/</code> in the kyro/design-lab worktree.</p>
+</div></footer>
+
+<script>
+{
+/* ---------- helpers ---------- */
+const I=(n,c)=>'<svg class="i '+(c||'')+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const hash=s=>{let h=7;for(const ch of s)h=(h*31+ch.charCodeAt(0))%2147483647;return h||1};
+function rnd(seed){let s=seed;return()=>(s=s*16807%2147483647)/2147483647}
+function motif(o,W,H){
+ const r=rnd(hash(o.t)),h1=o.h,h2=(o.h+40)%360,dk='hsl('+h1+' 45% 9%)',md='hsl('+h1+' 40% 18%)',lt='hsl('+h2+' 85% 72%)';
+ let g='';
+ switch(o.m){
+  case 0: g='<circle cx="'+W*.64+'" cy="'+H*.36+'" r="'+H*.16+'" fill="'+lt+'" opacity=".9"/><path d="M0 '+H*.66+' Q'+W*.3+' '+H*.5+' '+W*.62+' '+H*.64+' T'+W+' '+H*.58+' V'+H+' H0Z" fill="'+md+'"/><path d="M0 '+H*.78+' Q'+W*.45+' '+H*.66+' '+W+' '+H*.8+' V'+H+' H0Z" fill="'+dk+'"/>';break;
+  case 1: {let x=0;while(x<W){const w=W*(.07+r()*.1),hh=H*(.22+r()*.4);g+='<rect x="'+x+'" y="'+(H*.82-hh)+'" width="'+w+'" height="'+(hh+H)+'" fill="'+(r()>.5?dk:md)+'"/>';for(let k=0;k<3;k++)g+='<rect x="'+(x+w*r()*.7)+'" y="'+(H*.82-hh*r())+'" width="2" height="2" fill="'+lt+'" opacity=".8"/>';x+=w+1}g='<circle cx="'+W*.25+'" cy="'+H*.22+'" r="'+H*.07+'" fill="'+lt+'" opacity=".55"/>'+g;break}
+  case 2: for(let k=0;k<3;k++){const x=W*(.1+k*.3+r()*.1);g+='<polygon points="'+x+',0 '+(x+W*.16)+',0 '+(x-W*.25)+','+H+' '+(x-W*.41)+','+H+'" fill="#fff" opacity="'+(.06+k*.05)+'"/>'}g+='<rect y="'+H*.78+'" width="'+W+'" height="'+H*.22+'" fill="'+dk+'" opacity=".8"/>';break;
+  case 3: g='<circle cx="'+W*.5+'" cy="'+H*.34+'" r="'+Math.min(W,H)*.28+'" fill="'+lt+'" opacity=".22"/><rect y="'+H*.74+'" width="'+W+'" height="'+H*.26+'" fill="'+dk+'"/><circle cx="'+W*.5+'" cy="'+(H*.56)+'" r="'+H*.035+'" fill="'+dk+'"/><path d="M'+(W*.5-H*.05)+' '+H*.75+' L'+(W*.5-H*.035)+' '+H*.6+' L'+(W*.5+H*.035)+' '+H*.6+' L'+(W*.5+H*.05)+' '+H*.75+'Z" fill="'+dk+'"/>';break;
+  case 4: for(let k=0;k<5;k++){const y=H*(.45+k*.12);g+='<path d="M0 '+y+' Q'+W*.25+' '+(y-H*.06)+' '+W*.5+' '+y+' T'+W+' '+y+' V'+H+' H0Z" fill="hsl('+h1+' 50% '+(26-k*4)+'%)" opacity=".85"/>'}g='<circle cx="'+W*.3+'" cy="'+H*.25+'" r="'+H*.09+'" fill="'+lt+'" opacity=".7"/>'+g;break;
+  default: for(let k=6;k>0;k--)g+='<circle cx="'+W*.5+'" cy="'+H*.42+'" r="'+k*Math.min(W,H)*.075+'" fill="none" stroke="'+lt+'" stroke-width="'+(k%2?2.2:1)+'" opacity="'+(.15+k*.06)+'"/>';
+ }
+ return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid slice">'+g+'</svg>';
+}
+function art(o,shape,noTitle){
+ const W=shape==='w'?160:100,H=shape==='p'?150:shape==='w'?90:100;
+ const bg='linear-gradient(165deg,hsl('+o.h+' 52% 34%),hsl('+((o.h+30)%360)+' 58% 12%))';
+ return '<div class="art" style="background:'+bg+'">'+motif(o,W,H)+(noTitle?'':'<div class="tt f'+(o.f||0)+'">'+esc(o.t)+'</div>')+'</div>';
+}
+const post=o=>'<div class="post">'+art(o,'p')+'<div class="cap">'+esc(o.t)+'</div></div>';
+const wide=(o,sub,p,noT)=>'<div class="wide"><div style="position:relative">'+art(o,'w',noT)+(p!=null?'<div class="prog"><i style="width:'+p*100+'%"></i></div>':'')+'</div><div class="cap">'+esc(o.cap||o.t)+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>';
+const sq=(o,sub)=>'<div class="sq">'+art(o,'s')+'<div class="cap">'+esc(o.t)+'</div>'+(sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
+const rail=x=>'<div class="rail">'+x+'</div>';
+const sh=(t,more)=>'<div class="sh">'+t+(more?'<small>'+more+' ›</small>':'')+'</div>';
+const logo=c=>'<span class="logo" style="--c:'+c.c+'">'+c.a+'</span>';
+const tm=(a,c)=>'<span class="tm" style="background:'+c+'">'+a+'</span>';
+const chips=(arr,on)=>'<div class="chips">'+arr.map((c,i)=>'<span class="chip'+(i===(on||0)?' on':'')+'">'+c+'</span>').join('')+'</div>';
+const seg=(arr,on)=>'<div class="seg">'+arr.map((c,i)=>'<span class="'+(i===(on||0)?'on':'')+'">'+c+'</span>').join('')+'</div>';
+const sb='<div class="sb"><span>9:41</span><span class="di"></span><span class="ic"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5" width="3" height="7" rx="1" fill="#fff"/><rect x="10" y="2.5" width="3" height="9.5" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg><span class="bat"></span></span></div>';
+
+/* ---------- sample content (invented) ---------- */
+const CONT=[{t:'The Northern Line',h:205,m:1,f:1,cap:'The Northern Line',s:'S2 · E5 · 18 min left',p:.62},{t:'Saltwater Kings',h:18,m:4,f:0,s:'1 h 4 min left',p:.35},{t:'Glasshouse',h:150,m:2,f:2,s:'S1 · E8 · 31 min left',p:.4},{t:'Paper Moons',h:280,m:3,f:1,s:'52 min left',p:.2}];
+const MOV=[{t:'Midnight Ferry',h:222,m:4,f:1},{t:'Cold Harbour',h:196,m:1,f:0},{t:'Ember & Ash',h:12,m:0,f:2},{t:'Orchard Road',h:95,m:0,f:1},{t:'Halcyon',h:45,m:3,f:0},{t:'Quiet Machines',h:262,m:2,f:2},{t:'The Long Season',h:30,m:0,f:1},{t:'Signal Lost',h:178,m:2,f:0}];
+const SER=[{t:'The Northern Line',h:205,m:1,f:1},{t:'Small Hours',h:330,m:3,f:0},{t:'Fieldwork',h:110,m:0,f:2},{t:'Low Tide',h:200,m:4,f:1},{t:'Monarch Street',h:352,m:1,f:0},{t:'Glasshouse',h:150,m:2,f:2}];
+const CH=[{n:'Sports Net 1',a:'SN1',c:'#1f5fd6',now:'College Basketball: Kentucky at Virginia',tm:'8:15–10:15 PM',p:.72,nx:'Late Edition',art:{t:'Kentucky at Virginia',h:24,m:2,f:0}},
+ {n:'City News 24',a:'CN24',c:'#b3261e',now:'Evening Report',tm:'9:00–10:00 PM',p:.4,nx:'Weather at 11',art:{t:'Evening Report',h:210,m:1,f:2}},
+ {n:'Cinema One',a:'CINE1',c:'#6d3bbf',now:'Cold Harbour',tm:'8:30–10:40 PM',p:.5,nx:'Midnight Ferry',art:{t:'Cold Harbour',h:196,m:1,f:0}},
+ {n:'Nature HD',a:'NAT',c:'#22834a',now:'Wild Coastlines',tm:'9:00–10:00 PM',p:.33,nx:'Night Shift: Owls',art:{t:'Wild Coastlines',h:160,m:4,f:1}},
+ {n:'Sports Net 2',a:'SN2',c:'#0e7c86',now:'Hockey: Winnipeg at Utah',tm:'9:30 PM',p:0,nx:'Postgame',art:{t:'Winnipeg at Utah',h:190,m:2,f:0}},
+ {n:'Comedy Max',a:'CMX',c:'#d48806',now:'Stand-Up Saturdays',tm:'9:00–10:30 PM',p:.3,nx:'Late Laughs',art:{t:'Stand-Up',h:40,m:3,f:2}}];
+const GAMES=[{lg:'NBA',a:['CHI','#b8202f','Chicago',98],b:['MIL','#2c5234','Milwaukee',101],st:'Q4 · 3:12',live:1,ch:'Sports Net 1'},
+ {lg:'NCAAB',a:['UK','#1b4fa0','Kentucky',67],b:['UVA','#e1691f','Virginia',65],st:'2nd · 2:17',live:1,ch:'Sports Net 1'},
+ {lg:'NHL',a:['WPG','#2a3a64','Winnipeg',''],b:['UTA','#5a8fb8','Utah',''],st:'9:30 PM',live:0,ch:'Sports Net 2'},
+ {lg:'NFL',a:['GB','#203731','Green Bay',''],b:['DET','#0076b6','Detroit',''],st:'Thu 7:15 PM',live:0,ch:'Sports Net 1'}];
+const ST=[{t:'Lakeshore Jazz',h:36,m:5,f:1,s:'Jazz · Radio Browser'},{t:'Classic Christmas',h:350,m:5,f:1,s:'Holiday · Music Choice'},{t:'Indie Underground',h:268,m:5,f:0,s:'Alternative · SiriusXM'},{t:'Coffeehouse',h:28,m:5,f:2,s:'Acoustic · IPTV audio'},{t:'80s Gold',h:48,m:5,f:0,s:'Decades · Radio Browser'},{t:'Public Radio 91.5',h:205,m:5,f:2,s:'News · iHeart'}];
+const PODS=[{t:'The Daily Brief',h:4,m:5,f:2,s:'New · 24 min'},{t:'Deep Cuts',h:290,m:3,f:1,s:'New · 1 h 02 min'},{t:'Half Court Press',h:22,m:2,f:0,s:'2 new'},{t:'Field Notes',h:120,m:0,f:1,s:'38 min left'},{t:'Night Science',h:230,m:5,f:2,s:'New · 47 min'}];
+const scoreCard=(g,btn)=>'<div class="score"><div class="st"><span>'+g.lg+'</span>'+(g.live?'<span class="live">LIVE</span>':'<span>'+g.st+'</span>')+'</div><div class="ln">'+tm(g.a[0],g.a[1])+g.a[2]+'<b>'+g.a[3]+'</b></div><div class="ln">'+tm(g.b[0],g.b[1])+g.b[2]+'<b>'+g.b[3]+'</b></div>'+(btn?'<div class="wt">'+(g.live?g.st+' · ':'')+g.ch+(g.live?'<span class="btnp">'+I('play','f')+'Watch</span>':'<span class="btns" style="padding:6px 12px;font-size:13.5px;margin-left:auto">'+I('bell')+'Remind</span>')+'</div>':'')+'</div>';
+const chRow=(c,sub)=>'<div class="row">'+logo(c)+'<div class="tx"><b>'+esc(c.now)+'</b><span>'+esc(c.n)+' · '+(sub||c.tm)+'</span></div>'+(c.p?'<span class="live">LIVE</span>':'<span class="t3" style="font-size:13px">'+c.tm+'</span>')+'</div>';
+const mini=(o,t,s)=>'<div class="mini">'+art(o,'s',1)+'<div class="tx">'+t+'<span>'+s+'</span></div>'+I('pause','f')+'</div>';
+
+/* ---------- tab bars ---------- */
+const TABS={
+ today:[['home','house','Home'],['watch','film','Movies'],['watchS','tv','Series'],['sports','trophy','Sports Hub'],['live','live','Live TV']],
+ a:[['home','house','Home'],['watch','film','Watch'],['live','live','Live'],['listen','headphones','Listen']],
+ b:[['home','spark','For You'],['live','live','Live Now'],['library','lib','Library']],
+ c:[['home','house','Home'],['watch','film','Watch'],['live','live','Live'],['listen','headphones','Listen'],['library','lib','Library']]};
+const TABMAP={watchS:'watch',sports:'sports'};
+function tabbar(k,on){
+ const it=TABS[k].map(t=>'<div class="tb go'+(t[0]===on||(TABMAP[t[0]]===on&&!TABS[k].some(x=>x[0]===on))?' on':'')+'" data-go="'+(TABMAP[t[0]]||t[0])+'">'+I(t[1])+'<span>'+t[2]+'</span></div>').join('');
+ return '<div class="tabs"><div class="pill">'+it+'</div>'+(k==='today'?'':'<div class="sbtn2 go" data-go="'+(k==='c'?'search':'home')+'">'+I('search')+'</div>')+'</div>';
+}
+const MINI_A=mini(ST[0],'Lakeshore Jazz','Blue in Green · Miles Davis');
+
+/* ---------- screens ---------- */
+const S={today:{},a:{},b:{},c:{}};
+/* Today: recreated from Build 166 code; device captures where available */
+const tHead=(t)=>'<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 16px 8px"><span class="glassbtn go" data-go="sidebar">'+I('menu')+'</span><b style="font-size:17px">'+t+'</b><span class="glassbtn">'+I('more')+'</span></div>';
+S.today.home=()=>({b:tHead('Home')+sh('Continue Watching')+rail(CONT.map(o=>wide(o,o.s,o.p)).join(''))+sh('Recently Watched Live TV')+'<div class="pad" style="display:grid;gap:8px">'+CH.slice(0,2).map(c=>'<div class="card">'+chRow(c)+'</div>').join('')+'</div>'+sh('Sports Today')+rail(GAMES.slice(0,3).map(g=>'<div class="card" style="border-radius:16px">'+scoreCard(g).replace('class="score"','class="score" style="background:linear-gradient(160deg,rgba(140,38,59,.5),rgba(20,8,12,.6))"')+'</div>').join(''))+sh('My Teams')+chips(['Chicago','Kentucky','Green Bay','Winnipeg'],-1)+sh('Favorite Live TV')+rail(CH.slice(2,6).map(c=>'<div class="card" style="padding:12px;width:120px;text-align:center">'+logo(c)+'<div style="font-size:12.5px;margin-top:8px">'+c.n+'</div></div>').join(''))+sh('Upcoming Sports')+sh('Recently Added Movies')+rail(MOV.slice(0,4).map(post).join('')),
+ c:'<div class="fab">'+I('search')+'</div>'+mini(ST[1],'Classic Christmas','Paused').replace('class="mini"','class="mini" style="background:rgba(60,30,38,.9)"')+tabbar('today','home')});
+S.today.nav=()=>({shot:'before-search-empty.jpg',mk:[[50,87.6,1],[50,94.4,2]]});
+S.today.sidebar=()=>{const L=[['house','Home'],['film','Movies'],['tv','Series'],['live','Live TV'],['trophy','Sports Hub'],['radio','Radio'],['headphones','Podcasts'],['spark','For You'],['heart','Favorites'],['search','Search'],['down','Downloads'],['cal','Calendar'],['req','Requests'],['people','Watch Party'],['gear','Settings'],['film','Movies 4K'],['tv','Kids'],['grid','Anime']];
+ return {b:S.today.home().b,c:'<div class="dim go" data-go="home"></div><div class="drawer" style="background:#1d0b10"><div style="padding:0 20px 10px;font-size:22px;font-weight:700">Kyro X</div>'+L.map((x,i)=>'<div class="it'+(i===0?' on':'')+'">'+I(x[0])+x[1]+(i>14?'<small>Library</small>':'')+'</div>').join('')+'<div class="it t2">'+I('filter')+'Edit Sidebar</div></div>'+tabbar('today','home')}};
+S.today.watch=()=>({b:tHead('Movies')+chips(['Recommended','Library','Collections'])+'<div class="pad" style="margin-top:12px">'+'<div class="card" style="overflow:hidden">'+wide(MOV[1],null,null).replace('class="wide"','class="wide" style="width:100%"')+'</div></div>'+sh('Recently Added','See All')+rail(MOV.slice(0,5).map(post).join(''))+sh('Genres')+chips(['Drama','Thriller','Comedy','Documentary','Sci-Fi'],-1)+sh('Top Rated','See All')+rail(MOV.slice(3).map(post).join('')),c:'<div class="fab">'+I('search')+'</div>'+tabbar('today','watch')});
+S.today.live=()=>({shot:'before-livetv-watch.jpg',mk:[[48,55,1],[93,64.5,2],[40,39,3]]});
+S.today.sports=()=>({b:tHead('Sports Hub')+sh('Live Now')+rail(GAMES.slice(0,2).map(g=>'<div class="card" style="border-radius:16px;width:300px">'+scoreCard(g,1).replace('class="score"','class="score" style="width:auto;background:linear-gradient(160deg,rgba(140,38,59,.55),rgba(20,8,12,.6))"')+'</div>').join(''))+'<div class="sh">Scores &amp; Schedule<span class="chip" style="font-size:13px">NBA '+I('chevd')+'</span></div>'+chips(['Mon 1','Tue 2','Today','Thu 4','Fri 5'],2)+'<div class="pad" style="display:grid;gap:10px;margin-top:10px">'+GAMES.map(g=>'<div class="card">'+scoreCard(g).replace('class="score"','class="score" style="width:auto;background:transparent"')+'</div>').join('')+'</div>',c:'<div class="fab">'+I('gear')+'</div>'+tabbar('today','sports')});
+S.today.listen=()=>({b:tHead('Radio')+seg(['Library','Discover','History'])+sh('Recently Played Stations')+rail(ST.slice(0,4).map(o=>sq(o,o.s)).join(''))+sh('Favorite Stations')+rail(ST.slice(2).map(o=>sq(o)).join(''))+sh('Most Listened Stations')+sh('Favorite Genres')+chips(['Jazz','Holiday','Alternative','News'],-1)+sh('My Collections')+sh('Recently Played Songs')+sh('Music Sources')+sh('Listening Statistics')+'<p class="pad t3" style="font-size:13px;margin-top:10px">Podcasts is a separate destination with its own Library, Discover and Up Next.</p>',c:'<div class="fab">'+I('search')+'</div>'+mini(ST[1],'Classic Christmas','Paused').replace('class="mini"','class="mini" style="background:rgba(60,30,38,.9)"')+tabbar('today','listen')});
+S.today.library=()=>({b:tHead('Favorites')+chips(['Movies','Series','Episodes','People'])+'<div class="pad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px">'+MOV.slice(0,6).map(o=>'<div>'+art(o,'p')+'</div>').join('')+'</div><div class="pad" style="margin-top:20px"><div class="card" style="padding:14px;font-size:14px;line-height:1.5"><b>Saved elsewhere</b><br><span class="t2">Live TV › Favorites (channels)<br>Radio › Favorite Stations<br>Podcasts › Library<br>Downloads (video) · Podcasts › Downloads</span></div></div>',c:'<div class="fab">'+I('search')+'</div>'+tabbar('today','library')});
+S.today.settings=()=>({shot:'before-settings.jpg',top:1,mk:[[84,80,1],[12,89,2],[45,48,3]]});
+
+/* A · Marquee */
+const aHero=(o,kick,line,btn)=>'<div style="position:relative;margin-top:-54px;height:520px">'+art(o,'p',1).replace('class="art"','class="art" style="position:absolute;inset:0;border-radius:0"')+'<div style="position:absolute;inset:0;background:linear-gradient(transparent 45%,#000 96%)"></div><div style="position:absolute;left:20px;right:20px;bottom:18px"><div class="t2" style="font-size:13px;font-weight:600">'+kick+'</div><div class="f'+o.f+'" style="font-size:44px;line-height:.95;margin:6px 0 8px">'+esc(o.t)+'</div><div class="t2" style="font-size:14px;margin-bottom:14px">'+line+'</div><div style="display:flex;gap:10px">'+btn+'<span class="btns">'+I('heart')+'</span></div></div><div style="position:absolute;top:58px;left:20px;right:16px;display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px;letter-spacing:.08em">KYRO X</b><span class="av go" data-go="sidebar">P</span></div></div>';
+const aTop=(t,sw,on)=>'<div class="lt">'+t+'<span class="av go" data-go="sidebar">P</span></div>'+(sw?'<div class="pad" style="display:flex;gap:18px;font-size:20px;font-weight:600;margin-bottom:6px">'+sw.map((x,i)=>'<span style="'+(i!==(on||0)?'color:rgba(244,241,242,.4)':'')+'">'+x+'</span>').join('')+'</div>':'');
+const bigPost=o=>'<div class="post" style="width:150px">'+art(o,'p')+'</div>';
+S.a.home=()=>({b:aHero(CONT[0],'Continue · Season 2, Episode 5','18 min left · Drama','<span class="btnw">'+I('play','f')+'Resume</span>')+sh('Up next')+rail(CONT.slice(1).map(o=>wide(o,o.s,o.p)).join(''))+sh('On now','Live')+rail(CH.slice(0,3).map(c=>'<div class="wide"><div style="position:relative">'+art(c.art,'w',1)+'<span class="logo" style="--c:'+c.c+';position:absolute;left:8px;top:8px;width:44px;height:28px;font-size:11px">'+c.a+'</span><span class="live" style="position:absolute;right:8px;top:8px">LIVE</span><div class="prog"><i style="width:'+c.p*100+'%;background:#e6243b"></i></div></div><div class="cap">'+esc(c.now)+'</div><div class="sub">'+c.n+'</div></div>').join(''))+sh('New to Kyro')+rail(MOV.slice(2,6).map(bigPost).join('')),c:MINI_A+tabbar('a','home')});
+S.a.nav=()=>{const r=S.a.home();return {b:r.b,c:r.c+'<div class="mk" style="left:50%;top:91%">1</div><div class="mk" style="left:92%;top:91%">2</div><div class="mk" style="left:50%;top:83.5%">3</div><div class="mk" style="left:91%;top:11.5%">4</div>'}};
+S.a.sidebar=()=>{const G=[['Watch',['Movies','Series','Collections','Coming Up (Calendar)']],['Live',['Channels','Guide','Sports']],['Listen',['Radio','Podcasts']],['You',['Favorites','Downloads','Requests','Watch Party']],['',['Settings']]];
+ return {b:S.a.home().b,c:'<div class="dim go" data-go="home"></div><div class="drawer" style="left:auto;right:0;background:#0e0e0f"><div style="padding:0 20px 6px;font-size:28px;font-weight:700">Browse</div><div class="pad t2" style="font-size:14px;padding:0 20px 8px">Everything in Kyro X, in one quiet list.</div>'+G.map(g=>(g[0]?'<div class="gh">'+g[0]+'</div>':'<div style="height:14px"></div>')+g[1].map(x=>'<div class="it" style="padding:8px 20px">'+x+'</div>').join('')).join('')+'</div>'}};
+S.a.watch=()=>({b:aTop('Watch',['Movies','Series'])+'<div class="pad" style="margin-top:8px">'+wide(MOV[0],'New · Thriller · 2 h 4 min').replace('class="wide"','class="wide" style="width:100%"')+'</div>'+sh('Thrillers')+rail(MOV.slice(1,5).map(bigPost).join(''))+sh('Award winners')+rail(MOV.slice(4).map(bigPost).join('')),c:MINI_A+tabbar('a','watch')});
+S.a.live=()=>({b:aTop('Live',['On now','Guide','Sports'])+'<div style="display:grid;gap:18px;padding:8px 16px 0">'+CH.slice(0,4).map(c=>'<div><div style="position:relative">'+art(c.art,'w',1).replace('class="art"','class="art" style="aspect-ratio:16/9;border-radius:12px"')+'<span class="logo" style="--c:'+c.c+';position:absolute;left:10px;top:10px">'+c.a+'</span><span class="live" style="position:absolute;right:10px;top:10px">LIVE</span><div class="prog"><i style="width:'+c.p*100+'%;background:#e6243b"></i></div></div><div style="font-weight:600;font-size:16px;margin-top:8px">'+esc(c.now)+'</div><div class="t2" style="font-size:13.5px">'+c.n+' · Next: '+c.nx+'</div></div>').join('')+'</div>',c:MINI_A+tabbar('a','live')});
+S.a.sports=()=>{const g=GAMES[0];return {b:aTop('Live',['On now','Guide','Sports'],2)+'<div style="margin:10px 16px 0;border-radius:20px;padding:22px 18px;background:radial-gradient(120% 90% at 0 0,'+g.a[1]+'66,transparent 60%),radial-gradient(120% 90% at 100% 100%,'+g.b[1]+'66,transparent 60%),#111"><div style="display:flex;justify-content:space-between;font-size:13px" class="t2"><span>NBA · '+g.st+'</span><span class="live">LIVE</span></div><div style="display:flex;justify-content:space-around;align-items:center;margin:18px 0"><div style="text-align:center">'+tm(g.a[0],g.a[1]).replace('class="tm"','class="tm" style="width:54px;height:54px;font-size:15px"')+'<div style="margin-top:6px">'+g.a[2]+'</div></div><div style="font-size:44px;font-weight:700;font-variant-numeric:tabular-nums">'+g.a[3]+' – '+g.b[3]+'</div><div style="text-align:center">'+tm(g.b[0],g.b[1]).replace('class="tm"','class="tm" style="width:54px;height:54px;font-size:15px"')+'<div style="margin-top:6px">'+g.b[2]+'</div></div></div><span class="btnw" style="width:100%">'+I('play','f')+'Watch on Sports Net 1</span></div>'+sh('Today')+GAMES.slice(1).map(x=>'<div class="row">'+tm(x.a[0],x.a[1])+tm(x.b[0],x.b[1])+'<div class="tx"><b>'+x.a[2]+' at '+x.b[2]+'</b><span>'+x.lg+' · '+x.ch+'</span></div>'+(x.live?'<span class="live">LIVE</span>':'<span class="t2" style="font-size:13.5px">'+x.st+'</span>')+'</div>').join(''),c:MINI_A+tabbar('a','live')}};
+S.a.listen=()=>({b:aTop('Listen',['Radio','Podcasts'])+'<div class="pad" style="margin-top:8px;display:flex;gap:16px;align-items:center"><div style="width:150px">'+art(ST[0],'s')+'</div><div><div class="t2" style="font-size:13px">Playing</div><div style="font-size:22px;font-weight:700;line-height:1.1;margin:4px 0">Lakeshore Jazz</div><div class="t2" style="font-size:14px">Blue in Green<br>Miles Davis</div></div></div>'+sh('Your stations')+rail(ST.slice(1,5).map(o=>sq(o).replace('class="sq"','class="sq" style="width:160px"')).join(''))+sh('By genre')+rail(ST.slice(2).map(o=>sq(o)).join('')),c:MINI_A+tabbar('a','listen')});
+S.a.library=()=>({b:aTop('Library')+['heart|Favorites|42','down|Downloads|7','clock|History|','film|Watchlist|12','grid|Collections|'].map(x=>{const p=x.split('|');return '<div class="row" style="min-height:50px">'+'<span style="color:#e6243b">'+I(p[0])+'</span><div class="tx"><b style="font-size:18px">'+p[1]+'</b></div><span class="t3">'+p[2]+'</span>'+I('chev','t3')+'</div>'}).join('')+sh('Recently saved')+'<div class="pad" style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">'+[MOV[2],ST[0],SER[1],PODS[1]].map((o,i)=>'<div>'+art(o,i%2?'s':'s')+'<div style="font-size:14px;margin-top:6px;font-weight:500">'+esc(o.t)+'</div><div class="t2" style="font-size:12.5px">'+['Movie','Station','Series','Podcast'][i]+'</div></div>').join('')+'</div>',c:MINI_A+tabbar('a','library')});
+S.a.settings=()=>({b:aTop('Settings')+['Account','Playback','Live TV','Sports','Radio','Podcasts','Downloads','Appearance','Notifications','Backup','About'].map(x=>'<div class="row" style="min-height:48px"><div class="tx"><b>'+x+'</b></div>'+I('chev','t3')+'</div>').join(''),c:MINI_A+tabbar('a','')});
+
+/* B · Tonight */
+const bTop=(t,sub)=>'<div style="padding:8px 16px 4px;display:flex;justify-content:space-between;align-items:center"><div><div class="t2" style="font-size:14px">'+sub+'</div><div style="font-size:30px;font-weight:700;letter-spacing:-.01em">'+t+'</div></div><span class="av go" data-go="sidebar">P</span></div>';
+const kind=k=>'<span style="font-size:11.5px;font-weight:600;color:rgba(244,241,242,.6)">'+k+'</span>';
+S.b.home=()=>({b:bTop('Good evening','Thursday, 9:41 PM')+chips(['All','Watch','Live','Listen'])+'<div style="padding:14px 16px 0"><div style="border-radius:18px;overflow:hidden;background:#1b1718"><div style="position:relative">'+art(CONT[0],'w',1).replace('class="art"','class="art" style="border-radius:0;aspect-ratio:16/8"')+'<div class="prog"><i style="width:62%;background:#e6243b"></i></div></div><div style="padding:12px 14px;display:flex;align-items:center;gap:10px"><div style="flex:1">'+kind('Series · tonight’s pick')+'<div style="font-weight:600;font-size:17px">The Northern Line</div><div class="t2" style="font-size:13.5px">S2 E5 · 18 min left</div></div><span class="btnp">'+I('play','f')+'Resume</span></div></div></div>'+sh('Pick up where you left off')+rail([['Saltwater Kings','Movie · 1 h 4 min left',CONT[1],'w'],['Deep Cuts','Podcast · 38 min left',PODS[1],'s'],['Lakeshore Jazz','Station · played at 9 PM',ST[0],'s']].map(x=>'<div style="width:150px">'+art(x[2],'s',x[3]!=='w')+'<div style="font-size:14px;font-weight:600;margin-top:6px">'+x[0]+'</div><div class="t2" style="font-size:12.5px">'+x[1]+'</div></div>').join(''))+sh('Live for you')+rail(GAMES.slice(0,2).map(g=>scoreCard(g,1)).join('')+'<div class="score">'+chRow(CH[1]).replace('class="row"','class="row" style="padding:0"')+'</div>')+sh('New for you')+rail(SER.slice(1,5).map(post).join('')),c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','home')});
+S.b.nav=()=>{const r=S.b.home();return {b:r.b,c:r.c+'<div class="mk" style="left:40%;top:91%">1</div><div class="mk" style="left:90%;top:91%">2</div><div class="mk" style="left:30%;top:15.3%">3</div><div class="mk" style="left:91%;top:9.5%">4</div>'}};
+S.b.sidebar=()=>({b:S.b.home().b,c:'<div class="dim go" data-go="home"></div><div style="position:absolute;left:0;right:0;bottom:0;top:70px;z-index:36;background:#1a1617;border-radius:20px 20px 0 0;padding:12px 0 30px;overflow-y:auto"><div style="width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:0 auto 12px"></div><div class="pad" style="display:flex;align-items:center;gap:12px"><span class="av" style="width:52px;height:52px;font-size:20px">P</span><div><div style="font-size:22px;font-weight:700">You</div><div class="t2" style="font-size:13.5px">12 h watched · 9 h listened this week</div></div></div>'+sh('Pinned shortcuts','Edit')+'<div class="pad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">'+[['radio','Radio'],['trophy','My Teams'],['cal','Calendar'],['req','Requests'],['people','Watch Party'],['grid','4K Movies']].map(x=>'<div style="background:#262122;border-radius:12px;padding:12px 10px;font-size:13.5px">'+I(x[0])+'<div style="margin-top:6px">'+x[1]+'</div></div>').join('')+'</div>'+sh('Browse everything')+['Movies','Series','Channels &amp; Guide','Radio stations','Podcasts'].map(x=>'<div class="row" style="min-height:46px"><div class="tx"><b>'+x+'</b></div>'+I('chev','t3')+'</div>').join('')+'<div class="row" style="min-height:46px">'+I('gear')+'<div class="tx"><b>Settings</b></div>'+I('chev','t3')+'</div></div>'});
+S.b.watch=()=>({b:bTop('For You','Filtered to Watch')+chips(['All','Watch','Live','Listen'],1)+sh('Because you watched Glasshouse')+rail(SER.slice(1,5).map(post).join(''))+sh('Unfinished series')+rail(CONT.slice(0,3).map(o=>wide(o,o.s,o.p)).join(''))+sh('New episodes of shows you follow')+rail(SER.slice(2).map(post).join(''))+'<div class="pad" style="margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><span class="btns">Browse all movies</span><span class="btns">Browse all series</span></div>',c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','home')});
+S.b.live=()=>({b:bTop('Live Now','Your channels and teams')+sh('Your teams')+rail(GAMES.slice(0,2).map(g=>scoreCard(g,1)).join(''))+sh('Favorites on now')+CH.slice(1,4).map(c=>chRow(c)).join('')+sh('Starting soon')+'<div class="row">'+I('bell')+'<div class="tx"><b>Hockey: Winnipeg at Utah</b><span>Sports Net 2 · 9:30 PM · reminder set</span></div></div><div class="row">'+I('rewind','f')+'<div class="tx"><b>Catch up: last night on City News 24</b><span>6 programmes</span></div>'+I('chev','t3')+'</div><div class="pad" style="margin-top:16px"><span class="btns" style="width:100%">Open full guide</span></div>',c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','live')});
+S.b.sports=()=>({b:bTop('Live Now','Sports')+chips(['My teams','NBA','NCAAB','NHL','NFL','Soccer'])+'<div class="pad" style="display:grid;gap:12px;margin-top:12px">'+GAMES.map(g=>scoreCard(g,1).replace('class="score"','class="score" style="width:auto"')).join('')+'</div><p class="pad t3" style="font-size:13px;margin-top:12px">3 other leagues hidden · Show</p>',c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','live')});
+S.b.listen=()=>({b:bTop('For You','Filtered to Listen')+chips(['All','Watch','Live','Listen'],3)+'<div class="pad" style="margin-top:14px"><div style="display:flex;gap:14px;align-items:center;background:#1b1718;border-radius:18px;padding:12px"><div style="width:96px">'+art(ST[0],'s',1)+'</div><div style="flex:1">'+kind('Usually on at this hour')+'<div style="font-weight:600;font-size:17px">Lakeshore Jazz</div><div class="t2" style="font-size:13px">Radio Browser</div></div><span class="btnp" style="padding:11px">'+I('play','f')+'</span></div></div>'+sh('New episodes')+PODS.slice(0,3).map(p=>'<div class="row"><div style="width:52px">'+art(p,'s',1)+'</div><div class="tx"><b>'+p.t+'</b><span>'+p.s+'</span></div>'+I('play','f')+'</div>').join('')+sh('Stations you like')+rail(ST.slice(1,5).map(o=>sq(o,o.s)).join('')),c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','home')});
+S.b.library=()=>({b:bTop('Library','Everything you saved')+chips(['All','Movies','Series','Channels','Stations','Podcasts','Downloaded'])+'<div class="pad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px">'+[MOV[0],ST[2],SER[3],PODS[0],MOV[5],ST[0],SER[4],PODS[3],MOV[6]].map((o,i)=>'<div>'+art(o,'s',i%3===1)+'<div style="font-size:12.5px;margin-top:4px" class="t2">'+['Movie','Station','Series'][i%3]+(i===2?' · ↓':'')+'</div></div>').join('')+'</div>',c:mini(PODS[1],'Deep Cuts','Episode 112 · 38 min left')+tabbar('b','library')});
+S.b.settings=()=>({b:bTop('Settings','You')+sh('Features you use')+[['film','Movies &amp; Series',1],['live','Live TV',1],['trophy','Sports',1],['radio','Radio',1],['headphones','Podcasts',0],['req','Requests',0]].map(x=>'<div class="row">'+I(x[0])+'<div class="tx"><b>'+x[1]+'</b><span>'+(x[2]?'Shown in tabs, Home and Search':'Hidden everywhere')+'</span></div><span style="width:50px;height:30px;border-radius:15px;background:'+(x[2]?'#e6243b':'#3a3638')+';position:relative"><i style="position:absolute;top:2px;'+(x[2]?'right':'left')+':2px;width:26px;height:26px;border-radius:50%;background:#fff"></i></span></div>').join('')+sh('Settings')+['Playback','Appearance','Notifications','Account &amp; server','Backup','Advanced'].map(x=>'<div class="row" style="min-height:46px"><div class="tx"><b>'+x+'</b></div>'+I('chev','t3')+'</div>').join(''),c:tabbar('b','')});
+
+/* C · Rooms */
+const cTop=(t,segs,on)=>'<div class="lt">'+t+'<span class="av go" data-go="sidebar">P</span></div>'+(segs?seg(segs,on):'');
+const MINI_C=mini(ST[0],'Lakeshore Jazz','Radio · Blue in Green');
+S.c.home=()=>({b:cTop('Home')+sh('Up next')+rail([[CONT[0],'S2 E5 · 18 min left',.62,'w'],[PODS[1],'Podcast · 38 min left',.4,'s'],[CONT[1],'Movie · 1 h 4 min left',.35,'w']].map(x=>x[3]==='w'?wide(x[0],x[1],x[2]):'<div class="wide"><div style="position:relative;display:flex;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#1d1a1b"><div style="width:56%">'+art(x[0],'s',1).replace('class="art"','class="art" style="border-radius:0;height:100%"')+'</div><div style="padding:10px;font-size:12px" class="t2">Episode 112<br><b style="color:#fff;font-size:14px">The quiet record</b></div><div class="prog"><i style="width:40%"></i></div></div><div class="cap">Deep Cuts</div><div class="sub">'+x[1]+'</div></div>').join(''))+sh('Live now','Live')+rail(GAMES.slice(0,1).map(g=>scoreCard(g,1)).join('')+CH.slice(1,3).map(c=>'<div class="score">'+chRow(c).replace('class="row"','class="row" style="padding:0"')+'<div class="wt">Next: '+c.nx+'</div></div>').join(''))+sh('New in Watch','Watch')+rail(MOV.slice(0,5).map(post).join(''))+sh('Your stations','Listen')+rail(ST.slice(0,4).map(o=>sq(o)).join('')),c:MINI_C+tabbar('c','home')});
+S.c.nav=()=>{const r=S.c.watch();return {b:r.b,c:r.c+'<div class="mk" style="left:44%;top:91%">1</div><div class="mk" style="left:92%;top:91%">2</div><div class="mk" style="left:50%;top:83.5%">3</div><div class="mk" style="left:50%;top:15.4%">4</div><div class="mk" style="left:91%;top:9.2%">5</div>'}};
+S.c.sidebar=()=>{const G=[['',[['house','Home']]],['Watch',[['film','Movies'],['tv','Series'],['grid','Collections'],['cal','Coming Up']]],['Live',[['live','Now'],['clock','Guide'],['tv','Channels'],['trophy','Sports']]],['Listen',[['radio','Radio'],['headphones','Podcasts']]],['Library',[['heart','Saved'],['down','Downloads'],['clock','History']]],['More',[['req','Requests'],['people','Watch Party'],['gear','Settings']]]];
+ return {b:S.c.home().b,c:'<div class="dim go" data-go="home"></div><div class="drawer"><div style="padding:0 20px 8px;display:flex;align-items:center;gap:10px"><span class="av">P</span><div><b>Profile</b><div class="t2" style="font-size:13px">Switch profile</div></div></div>'+G.map(g=>(g[0]?'<div class="gh">'+g[0]+'</div>':'')+g[1].map((x,i)=>'<div class="it'+(x[1]==='Home'?' on':'')+'">'+I(x[0])+x[1]+'</div>').join('')).join('')+'</div>'+tabbar('c','home')}};
+S.c.watch=()=>({b:cTop('Watch',['All','Movies','Series','Collections'])+'<div style="display:flex;gap:7px;padding:12px 16px 0"><span class="chip">'+I('filter')+'Filters</span><span class="chip">Library: All</span><span class="chip">Recently added</span></div>'+sh('Continue watching')+rail(CONT.slice(0,3).map(o=>wide(o,o.s,o.p)).join(''))+sh('Recently added','See all')+rail(MOV.slice(0,5).map(post).join(''))+sh('Series you follow','See all')+rail(SER.slice(0,5).map(post).join(''))+sh('Thrillers','See all')+rail(MOV.slice(4).map(post).join('')),c:MINI_C+tabbar('c','watch')});
+S.c.live=()=>({b:cTop('Live',['Now','Guide','Channels','Sports'])+chips(['Favorites','All','News','Sports','Movies','Kids'])+sh('On now')+CH.slice(0,5).map(c=>'<div class="row">'+logo(c)+'<div class="tx"><b>'+esc(c.now)+'</b><span>'+c.n+' · '+(c.p?'Next: '+c.nx:c.tm)+'</span>'+(c.p?'<div style="height:3px;border-radius:2px;background:rgba(255,255,255,.15);margin-top:5px"><i style="display:block;height:100%;width:'+c.p*100+'%;background:#e6243b;border-radius:2px"></i></div>':'')+'</div>'+(c.p?'<span class="live">LIVE</span>':'<span class="t2" style="font-size:13px">9:30</span>')+'</div>').join('')+sh('Yesterday on your channels','Guide')+rail([['Kentucky at Virginia','Sports Net 1 · 6:15 PM',CH[0].art],['Evening Report','City News 24 · 9 PM',CH[1].art],['Wild Coastlines','Nature HD · 8 PM',CH[3].art]].map(x=>'<div class="wide"><div style="position:relative">'+art(x[2],'w',1)+'<span class="new" style="position:absolute;left:8px;top:8px;background:rgba(0,0,0,.5)">CATCH-UP</span></div><div class="cap">'+x[0]+'</div><div class="sub">'+x[1]+'</div></div>').join('')),c:MINI_C+tabbar('c','live')});
+S.c.sports=()=>({b:cTop('Live',['Now','Guide','Channels','Sports'],3)+chips(['My teams','NBA','NCAAB','NHL','NFL','Soccer','Tennis'])+'<div style="display:flex;gap:6px;padding:12px 16px 2px;font-size:14px">'+['Tue','Wed','Today','Fri','Sat'].map((d,i)=>'<span style="flex:1;text-align:center;padding:6px 0;border-radius:8px;'+(i===2?'background:#f4f1f2;color:#0b0a0b;font-weight:600':'color:rgba(244,241,242,.6)')+'">'+d+'</span>').join('')+'</div>'+sh('Live')+'<div class="pad" style="display:grid;gap:10px">'+GAMES.slice(0,2).map(g=>scoreCard(g,1).replace('class="score"','class="score" style="width:auto"')).join('')+'</div>'+sh('Later today')+GAMES.slice(2).map(x=>'<div class="row">'+tm(x.a[0],x.a[1])+tm(x.b[0],x.b[1])+'<div class="tx"><b>'+x.a[2]+' at '+x.b[2]+'</b><span>'+x.lg+' · '+x.ch+'</span></div><span class="t2" style="font-size:13.5px">'+x.st+'</span></div>').join(''),c:MINI_C+tabbar('c','live')});
+S.c.listen=()=>({b:cTop('Listen',['For You','Radio','Podcasts'])+'<div class="pad" style="margin-top:14px;display:flex;gap:14px;align-items:center"><div style="width:110px">'+art(ST[0],'s',1)+'</div><div style="flex:1"><div class="t2" style="font-size:13px">Now playing · Radio</div><div style="font-weight:700;font-size:19px;margin:2px 0">Lakeshore Jazz</div><div class="t2" style="font-size:13.5px">Blue in Green · Miles Davis</div></div></div>'+sh('Your stations','Radio')+rail(ST.slice(1,5).map(o=>sq(o,o.s.split(' · ')[1])).join(''))+sh('New episodes','Podcasts')+PODS.slice(0,3).map(p=>'<div class="row"><div style="width:52px">'+art(p,'s',1)+'</div><div class="tx"><b>'+p.t+'</b><span>'+p.s+'</span></div>'+I('play','f')+'</div>').join('')+sh('Sources')+chips(['Radio Browser','SiriusXM','Music Choice','iHeart','IPTV audio'],-1),c:MINI_C+tabbar('c','listen')});
+S.c.library=()=>({b:cTop('Library',['Saved','Downloads','History'])+chips(['All','Movies','Series','Channels','Stations','Podcasts'])+sh('Recently saved')+[[MOV[0],'Movie','Midnight Ferry'],[null,'Channel','Sports Net 1'],[ST[3],'Station · IPTV audio','Coffeehouse'],[PODS[2],'Podcast','Half Court Press'],[SER[1],'Series','Small Hours'],[ST[0],'Station · Radio Browser','Lakeshore Jazz']].map(x=>'<div class="row">'+(x[0]?'<div style="width:44px">'+art(x[0],x[1]==='Movie'||x[1]==='Series'?'p':'s',1)+'</div>':'<span class="logo" style="--c:#1f5fd6;width:44px;height:30px;font-size:11px">SN1</span>')+'<div class="tx"><b>'+x[2]+'</b><span>'+x[1]+'</span></div>'+I('heart','f')+'</div>').join('').replace(/class="i f"/g,'class="i f" style="color:#e6243b;width:18px"'),c:MINI_C+tabbar('c','library')});
+S.c.settings=()=>({b:cTop('Settings')+'<div class="pad"><div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.09);border-radius:10px;padding:8px 10px" class="t2">'+I('search')+'Search 118 settings</div></div>'+[['Rooms',[['film','Playback','Quality, subtitles, start orientation'],['live','Live TV &amp; Sports','Guide, catch-up, teams, leagues'],['headphones','Listening','Radio sources, podcast refresh, audio'],['down','Library &amp; Downloads','Storage, auto-delete']]],['App',[['grid','Appearance &amp; Navigation','Theme, tab bar, Home'],['bell','Notifications',''],['person','Account &amp; Server','Profile, server, devices'],['lib','Backup &amp; Restore','']]]].map(g=>'<div class="gh" style="font-size:13px;font-weight:600;color:rgba(244,241,242,.5);padding:20px 16px 6px">'+g[0]+'</div><div style="margin:0 16px;border-radius:12px;background:#1a1718">'+g[1].map(x=>'<div class="row" style="padding:9px 14px"><span style="width:30px;height:30px;border-radius:7px;background:#2e2a2c;display:grid;place-items:center">'+I(x[0],'sm')+'</span><div class="tx"><b>'+x[1]+'</b>'+(x[2]?'<span>'+x[2]+'</span>':'')+'</div>'+I('chev','t3')+'</div>').join('')+'</div>').join('')+'<div class="row t2" style="margin-top:10px">Advanced &amp; Diagnostics<span style="margin-left:auto">'+I('chevd')+'</span></div><p class="pad t3" style="font-size:13px">Kyro X 1.0.166 (166)</p>',c:MINI_C+tabbar('c','')});
+S.c.search=()=>({b:'<div class="pad" style="display:flex;gap:8px;align-items:center;padding-top:6px"><div style="flex:1;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.1);border-radius:12px;padding:9px 10px">'+I('search','t2')+'<span>Breaking</span></div><span class="t2">Cancel</span></div><div style="height:10px"></div>'+chips(['All','Watch','Live','Listen','People'])+sh('Top result')+'<div class="row"><div style="width:56px">'+art(SER[4],'p',1)+'</div><div class="tx"><b style="font-size:17px">Breaking Point</b><span>Series · 3 seasons · in your library</span></div><span class="btnp" style="padding:8px 14px;font-size:14px">'+I('play','f')+'S1 E1</span></div>'+sh('Live channels','4')+CH.slice(2,4).map(c=>chRow({...c,now:c.n==='Cinema One'?'24/7 Breaking Point':'Breaking Ground (doc)'})).join('')+sh('Programmes','23')+'<div class="row">'+I('clock','t2')+'<div class="tx"><b>Breaking Point · S2 E4</b><span>Cinema One · 10:00 PM tonight</span></div>'+I('bell','t2')+'</div>'+sh('Podcasts &amp; stations','3')+'<div class="row"><div style="width:44px">'+art(PODS[4],'s',1)+'</div><div class="tx"><b>Breaking News Daily</b><span>Podcast</span></div></div>',c:MINI_C+tabbar('c','')});
+S.c.livewatch=()=>({b:'<div style="display:flex;align-items:center;justify-content:space-between;padding:2px 16px 8px">'+I('chevd')+'<b>Sports Net 1</b>'+I('star')+'</div><div style="position:relative">'+art(CH[0].art,'w',1).replace('class="art"','class="art" style="border-radius:0;aspect-ratio:16/9"')+'<div class="prog" style="left:0;right:0;bottom:0;border-radius:0"><i style="width:72%;background:#e6243b;border-radius:0"></i></div></div><div class="pad" style="padding-top:12px;display:flex;align-items:flex-start;gap:10px"><div style="flex:1"><div style="font-size:19px;font-weight:700;line-height:1.2">College Basketball: Kentucky at Virginia</div><div class="t2" style="font-size:14px;margin-top:2px">8:15–10:15 PM</div></div><span class="live" style="margin-top:4px">LIVE</span></div><div style="display:flex;gap:8px;padding:14px 16px 4px"><span class="chip on">Tonight</span><span class="chip">Yesterday</span><span class="chip">Tue 1</span><span class="chip">'+I('cal')+'</span></div>'+[['10:15','Late Edition','Next',0],['8:15','Kentucky at Virginia','Live now',2],['6:15','Kentucky at Virginia (pregame)','Catch-up · 2 h',1],['6:00','Studio Hour','Catch-up · 15 min',1],['5:00','Sports Desk','Catch-up · 1 h',1],['12:00','No guide data','3 hours',3]].map(x=>'<div class="row" style="'+(x[3]===2?'background:rgba(230,36,59,.12)':'')+'"><span style="width:44px;font-size:14px;font-variant-numeric:tabular-nums" class="'+(x[3]===3?'t3':'t2')+'">'+x[0]+'</span><div class="tx"><b style="'+(x[3]===3?'color:rgba(244,241,242,.45);font-size:14px':'')+'">'+x[1]+'</b><span>'+x[2]+'</span></div>'+(x[3]===2?'<span class="live">LIVE</span>':x[3]===1?'<span class="btns" style="padding:6px 10px;font-size:13px">'+I('play','f')+'Watch</span>':x[3]===0?I('bell','t2'):'')+'</div>').join(''),c:''});
+
+/* ---------- notes ---------- */
+const CON={
+ today:{n:'Today · Build 166',s:'What users see now',p:'Recreated from Build 166 code; screens marked "device capture" are real screenshots. Five tabs, a 15-row sidebar, a ⋯ page menu and per-feature navigation.'},
+ a:{n:'A · Marquee',s:'Cinematic, artwork-led',p:'Artwork leads and chrome recedes. Four content tabs plus Search on true black; crimson only for Play and LIVE.'},
+ b:{n:'B · Tonight',s:'Personal, activity-led',p:'The app is about you, now. One For You feed mixes every media type by what you are likely to do next.'},
+ c:{n:'C · Rooms',s:'Unified organisation · recommended',p:'Four rooms (Watch, Live, Listen, Library) share one structure, tied together by a personal Home.'}};
+const SCREENS=[['home','Home'],['nav','Primary navigation'],['sidebar','Sidebar'],['watch','Movies & Series'],['live','Live TV'],['sports','Sports'],['listen','Radio & Podcasts'],['library','Library'],['settings','Settings']];
+const NOTES={
+ today:{home:['A burgundy gradient sits behind every shelf, so posters and text compete with the background.','Home can hold 11 Kyro shelves plus the server’s sections. Nothing ranks them, so the page grows by feature rather than by what matters now.','Three floating controls (menu, ⋯, search) sit over content; the search button covers shelves while scrolling.'],
+  nav:['Device capture. Bottom chrome stacks three deep: mini-player (1) above a five-tab bar (2), plus floating buttons on other screens.','The tab bar is user-configurable (this one shows Search, Movies, Series, Sports Hub, Podcasts), so no two users share a layout.','Four navigation layers overall: tab bar, sidebar, header ⋯ page menu, and Live TV’s own overlay. Three navigation styles (Classic, Glass Dock, Thumb Fan) to maintain.'],
+  sidebar:['15 peers in one flat list mix media (Movies), activities (Favorites, Downloads) and tools (Calendar, Requests).','Destinations already in the tab bar appear again here.','Server libraries append below, so the list’s length depends on the server.'],
+  watch:['Movies and Series are separate tabs with the same layout; switching type costs a tab.','Recommended / Library / Collections chips are a second navigation row inside each.','Hero, shelves and genre chips all sit in tinted rounded cards.'],
+  live:['Device capture. Tags are letter-spaced small text that read as "L I V E" and "N e w" (1).','Every row has the same play button, so live, catch-up and no-data rows look equal (2).','The programme title truncates in both the header and its row (3); another capture shows full-height "No information" rows. The catch-up timeline itself works well and should stay.'],
+  sports:['Sports Hub is a complete app: its own favorites, search, settings and stream picker.','Live games and the full schedule use two card styles; a stream choice is a sheet after the game tap.','Settings sit in a floating gear, unlike every other feature.'],
+  listen:['Radio alone has three segments and eight Library sections.','Podcasts is a separate destination with its own Library, Discover and Up Next.','Global Search doesn’t search radio or podcasts.'],
+  library:['There is no Library. Saved things live in five places.','Favorites here covers only server media; channels, stations and shows are saved elsewhere.'],
+  settings:['Device capture (cropped below the account row). Values wrap: "1.0.16 / 4 (1" (1).','The floating gear button covers the About row (2).','Every row carries a two-line description, and Advanced mixes Privacy, Diagnostics and About (3). Radio, Podcast, Sports and Live TV each have a separate settings hub.']},
+ a:{home:['One hero at a time: what you are most likely to resume, with one Resume button.','At most three shelves; everything else lives under Watch, Live or Listen.','No background gradients. The artwork supplies the colour.'],
+  nav:['Four tabs: Home, Watch, Live, Listen (1), plus a separate Search button (2), the iOS 26 search-tab pattern.','The mini-player (3) rides on the tab bar and collapses on scroll.','The profile button (4) opens Browse and Settings. Monochrome icons; the selected tab is white, not crimson.'],
+  sidebar:['The sidebar becomes Browse: a quiet index of every destination, opened from the profile button. No icons, grouped by purpose.','Power users keep one-tap access; nobody else has to see it.'],
+  watch:['Movies and Series share one page with a large text switch.','150 pt posters and a featured wide card per genre. Beautiful, but fewer titles per screen.'],
+  live:['Live is pictured as what’s on: wide programme art with a small channel logo.','Risk: IPTV programme art is often missing or low resolution, so this layout needs a strong fallback.'],
+  sports:['One featured game as a scoreboard hero, then a plain list.','Lowest density of the three; slow on a 40-game Saturday.'],
+  listen:['Radio and Podcasts switch at the top; square art at 160 pt.','Now Playing keeps the vinyl and modern player themes.'],
+  library:['An Apple Music-style list: Favorites, Downloads, History, Watchlist, Collections, then Recently saved.','The list order is editable.'],
+  settings:['A plain list with no descriptions and no icons.','Advanced and Diagnostics move under About.']},
+ b:{home:['A greeting and one tonight’s-pick card, then a mixed "pick up" row with each item labelled by type.','"Live for you" surfaces your teams and favourite channels only when they are on.','Order changes with time of day and habit.'],
+  nav:['Three tabs: For You, Live Now, Library (1), plus Search (2).','Browsing by type is a filter (3), not a tab.','The profile button (4) opens You: stats, pinned shortcuts and Settings. Fewest tabs; depends on good recommendations.'],
+  sidebar:['No sidebar. You is a sheet with pinned shortcuts: power users pin Radio, Calendar or a server library.','Browse everything stays one tap deeper.'],
+  watch:['Watch is a filter of For You: because you watched, unfinished series, new episodes.','Full library browsing is one level deeper (Browse all movies).'],
+  live:['Live Now is a personal schedule: your teams, favourites on now, reminders, last night’s catch-up.','The full guide is one tap away rather than the landing page.'],
+  sports:['Your teams first; each game shows its channel and one Watch button.','Leagues you don’t follow are collapsed.'],
+  listen:['The station you usually play at this hour, then new episodes.','Risk: a radio-only listener still lands on a feed that starts with video unless the filter is remembered.'],
+  library:['One grid of everything saved, filtered by type. Downloaded is a filter, not a page.','Watch history and listening history merge.'],
+  settings:['Features you don’t use can be switched off; their tabs, shelves, search results and settings disappear.','The strongest progressive-disclosure idea in the lab, and worth adopting in any direction.']},
+ c:{home:['Up next mixes an episode, a podcast and a movie in one shelf, borrowed from B.','Each room adds at most one shelf. Customize Home becomes a list of rooms rather than 11 switches.','Neutral black ground; crimson marks LIVE, progress and the one primary button.'],
+  nav:['Five tabs: Home, Watch, Live, Listen, Library (1); Search is the separate button (2).','One mini-player for all audio and video (3).','Every room opens with the same segmented control (4), learned once. The profile button (5) holds the grouped sidebar and Settings. The Live TV overlay, ⋯ menu and floating buttons retire.'],
+  sidebar:['Kept for power users, grouped by room, never required. Opens from the profile button or an edge swipe.','Server libraries become Watch filters instead of extra rows.'],
+  watch:['Watch: All · Movies · Series · Collections. Library, genre and sort sit in one Filters sheet.','Plain posters on black; shelves have grey "See all", not crimson.'],
+  live:['Live: Now · Guide · Channels · Sports. Now leads with favourites on air, each with a progress line and next programme.','"Yesterday on your channels" puts catch-up one tap from the room. The guide keeps its current performance model.'],
+  sports:['Sports sits in Live, because people open Sports to watch a game.','Score cards carry the channel and a Watch button; the stream sheet opens only when there is a real choice.'],
+  listen:['Listen: For You · Radio · Podcasts.','Radio Browser, SiriusXM, Music Choice, iHeart and IPTV audio become source filters, not separate places.'],
+  library:['Library: Saved · Downloads · History, with type chips. Every favourite in the app lands here, including channels and stations.','Existing stores stay as they are; Library is a view over them.'],
+  settings:['Settings mirror the rooms, then App settings. A search field finds any of the 118 toggles.','Advanced & Diagnostics folds away. Single-line rows; descriptions only where they help.']}};
+
+/* ---------- studio ---------- */
+const st={k:'c',s:'home',cmp:false};
+try{const v=JSON.parse(localStorage.getItem('kyroLab')||'{}');if(v.k)st.k=v.k;if(v.s)st.s=v.s}catch(e){}
+const save=()=>{try{localStorage.setItem('kyroLab',JSON.stringify({k:st.k,s:st.s}))}catch(e){}};
+function phoneHTML(k,s){
+ const r=(S[k][s]||S[k].home)();
+ let inner;
+ if(r.shot){inner='<div class="body" style="padding:0">'+(r.top?'<div style="height:54px"></div><div class="lt" style="padding-top:0">Settings</div>':'')+'<div style="position:relative"><img class="shot" alt="Build 166 device capture" src="img/'+r.shot+'">'+(r.mk||[]).map(m=>'<span class="mk" style="left:'+m[0]+'%;top:'+m[1]+'%">'+m[2]+'</span>').join('')+'</div></div>'+(r.top?sb:'');}
+ else inner='<div class="body">'+r.b+'</div>'+sb+(r.c||'');
+ return '<div class="k-'+k+'"><div class="phone"><div class="scr">'+inner+'<div class="hb"></div></div></div></div>';
+}
+function mount(el,k,s,w,still){
+ const sc=Math.min(1,w/395);
+ el.style.width=395*sc+'px';el.style.height=832*sc+'px';
+ el.innerHTML=phoneHTML(k,s);
+ el.querySelector('.phone').style.transform='scale('+sc+')';
+ el.onclick=still?null:e=>{const g=e.target.closest('[data-go]');if(!g)return;const to=g.dataset.go;
+  if(to==='search'){el.innerHTML=phoneHTML(k,'search');el.querySelector('.phone').style.transform='scale('+sc+')';return}
+  st.s=to;render()};
+}
+function render(){
+ document.getElementById('cbar').innerHTML=Object.keys(CON).map(k=>'<button class="cbtn" aria-pressed="'+(k===st.k&&!st.cmp)+'" data-k="'+k+'"><b>'+CON[k].n+'</b><span>'+CON[k].s+'</span></button>').join('');
+ document.getElementById('sbar').innerHTML=SCREENS.map(x=>'<button class="sbtn" aria-pressed="'+(x[0]===st.s)+'" data-s="'+x[0]+'">'+x[1]+'</button>').join('')+'<button class="mode" id="mode">'+(st.cmp?'Show one with notes':'Compare all')+'</button>';
+ const stage=document.getElementById('stage');const W=stage.clientWidth||360;
+ if(st.cmp){
+  stage.innerHTML='<div class="cmp">'+Object.keys(CON).map(k=>'<div><p class="cap">'+CON[k].n+'</p><div class="pw" data-k="'+k+'"></div></div>').join('')+'</div>';
+  const w=W>1100?(W-60)/4:W<600?W-8:Math.min(395,(W-40)/2);
+  stage.querySelectorAll('.pw').forEach(el=>mount(el,el.dataset.k,st.s,w));
+ } else {
+  const n=NOTES[st.k][st.s]||[];
+  stage.innerHTML='<div class="stage"><div class="pw" id="pw"></div><div class="notes"><h3>'+CON[st.k].n+' · '+SCREENS.find(x=>x[0]===st.s)[1]+'</h3><p class="phil">'+CON[st.k].p+'</p><ol>'+n.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>'+(st.k==='c'?'<p class="src">Recommended direction.</p>':'')+'</div></div>';
+  mount(document.getElementById('pw'),st.k,st.s,Math.min(395,W>860?395:W-4));
+ }
+ save();
+}
+document.getElementById('cbar').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b){st.k=b.dataset.k;st.cmp=false;render()}});
+document.getElementById('sbar').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){st.s=b.dataset.s;render()}else if(e.target.id==='mode'){st.cmp=!st.cmp;render()}});
+function fromHash(){const m=/^#compare-([a-z]+)$/.exec(location.hash);if(m&&SCREENS.some(x=>x[0]===m[1])){st.cmp=true;st.s=m[1];return true}return false}
+fromHash();
+addEventListener('hashchange',()=>{if(fromHash()){render();document.getElementById('studio').scrollIntoView()}});
+if(!SCREENS.some(x=>x[0]===st.s))st.s='home';
+if(!CON[st.k])st.k='c';
+let rt,lastW=0;const studio=document.getElementById('studio');
+const ro=new ResizeObserver(()=>{const w=studio.clientWidth;if(w===lastW)return;lastW=w;clearTimeout(rt);rt=setTimeout(render,120)});ro.observe(studio);
+
+/* ---------- before / after ---------- */
+const BA=[
+ {h:'Navigation chrome',img:'before-search-empty.jpg',mk:[[50,87.6],[50,94.4],[50,24]],k:'c',s:'nav',n:['Mini-player and floating buttons stack above the tab bar.','Five configurable tabs; this user replaced Home and Live TV.','Search’s empty state is a blank page that leaves out radio and podcasts.'],a:'One tab bar with a search button and one player accessory. Rooms share one segmented control.'},
+ {h:'Search results',img:'before-search-results.jpg',mk:[[12,94.3],[60,49],[50,63],[90,75]],k:'c',s:'search',n:['A floating search button covers the list.','The LIVE TV pill repeats on every row in crimson.','Each row sits in its own tinted rounded card.','"See All" is crimson too, so nothing stands out.'],a:'Scope chips (All · Watch · Live · Listen · People), a top result with one primary action, plain rows, podcasts and stations included.'},
+ {h:'Channel and catch-up',img:'before-livetv-watch.jpg',mk:[[48,55],[93,64.5],[40,39]],k:'c',s:'livewatch',n:['Letter-spaced tags read as "L I V E".','Every row has the same play button.','The title truncates in both the header and its row. (Another capture shows full-height "No information" rows.)'],a:'Day chips replace scrolling; LIVE, catch-up and upcoming rows look different; empty guide time collapses into one line.'},
+ {h:'Settings',img:'before-settings.jpg',mk:[[84,80],[12,89],[45,48]],k:'c',s:'settings',n:['The version value wraps onto two lines.','The floating gear covers the last row.','Two-line descriptions on every row; Advanced mixes unrelated items.'],a:'Grouped by room, a search field across all settings, one-line rows, Advanced folded away.'}];
+document.getElementById('ba').innerHTML=BA.map((x,i)=>'<div class="pair"><h3>'+x.h+'</h3><div class="two"><div><div class="lbl">Build 166 · device capture</div><div class="shotbox"><img class="shot" alt="Build 166 '+x.h+'" src="img/'+x.img+'">'+x.mk.map((m,j)=>'<span class="mk" style="left:'+m[0]+'%;top:'+m[1]+'%">'+(j+1)+'</span>').join('')+'</div></div><div><div class="lbl">Concept C</div><div class="pw bap" data-i="'+i+'"></div></div></div><ol>'+x.n.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ol><p style="font-size:14.5px;margin:8px 0 0"><b>After:</b> '+esc(x.a)+'</p></div>').join('');
+function baMount(){document.querySelectorAll('.bap').forEach(el=>{const x=BA[+el.dataset.i];const w=el.parentElement.clientWidth||180;mount(el,x.k,x.s,w,true)})}
+let baW=0;const baEl=document.getElementById('ba');
+const ro2=new ResizeObserver(()=>{const w=baEl.clientWidth;if(w===baW)return;baW=w;baMount()});ro2.observe(baEl);
+
+/* ---------- concept table ---------- */
+const CT=[['Design philosophy','Artwork leads; chrome recedes. A premium screening room.','The app is about you, now. Predict the next thing.','Clear rooms with one shared structure; calm and predictable.'],
+ ['Information architecture','Content type at the top (Watch, Live, Listen); personal items under the profile.','Activity at the top (For You, Live Now, Library); type is a filter.','Rooms by mode (Watch, Live, Listen) plus Library; Home ties them together.'],
+ ['Primary navigation','4 tabs + Search','3 tabs + Search','5 tabs + Search'],
+ ['Sidebar','Becomes Browse, a quiet grouped index from the profile button','Removed; You sheet with pinned shortcuts','Kept, grouped by room, optional'],
+ ['Home','One hero, Up next, On now, New','Greeting, tonight’s pick, mixed Pick up, Live for you','Up next (mixed), Live now, one shelf per room'],
+ ['Media sections','Movies/Series switch; Live by artwork; Radio/Podcasts switch','Filters of For You; Browse all one level down','Segmented rooms: Watch 4 segments, Live 4, Listen 3, Library 3'],
+ ['Content hierarchy','Very strong, low density','Strong for the top item, weak below','Even and dense; predictable'],
+ ['Benefits','Most premium; easiest to love at first sight','Fastest resume; fewest decisions; Feature switches','Kills duplication; scales to new features; easiest to learn'],
+ ['Drawbacks','Breaks on missing IPTV art; slow for big catalogues','Hard to predict; browsing hidden; poor for radio-only users','Five tabs is the iPhone maximum; less wow on day one'],
+ ['Accessibility','Large type helps; text over art needs scrims; fewer items per screen at large sizes','Mixed feeds are harder with VoiceOver unless each item states its type','Consistent segments and plain rows suit VoiceOver and Dynamic Type best'],
+ ['Discoverability','Low: much lives in Browse','Low for browsing, high for habits','High: every feature has a named room'],
+ ['Implementation','Medium: new visuals, light IA change','High: ranking engine, cross-media history, feed state','Medium-high: shell and Library view; screens mostly reused'],
+ ['Risk to existing features','Low-medium (visual)','High (Home logic, deep links, discovery)','Medium (navigation shell), managed by shipping as a new style']];
+document.getElementById('ctable').innerHTML='<thead><tr><th></th><th>A · Marquee</th><th>B · Tonight</th><th>C · Rooms</th></tr></thead><tbody>'+CT.map(r=>'<tr><td data-l=""><b>'+r[0]+'</b></td><td data-l="A">'+esc(r[1])+'</td><td data-l="B">'+esc(r[2])+'</td><td data-l="C">'+esc(r[3])+'</td></tr>').join('')+'</tbody>';
+
+/* ---------- IA ---------- */
+const TREE=[['Home','Personal, mixed media',['Up next (all media)','Live now','New in Watch','Your stations','Customize: rooms on/off']],
+ ['Watch','Movies & Series',['All · Movies · Series · Collections','Filters: library, genre, sort','Coming Up (Calendar)','Details › Watch Party, Request']],
+ ['Live','Live TV & Sports',['Now: favourites on air, catch-up','Guide with day picker','Channels and categories','Sports: my teams, leagues, scores']],
+ ['Listen','Radio & Podcasts',['For You','Radio: stations, genres, collections','Podcasts: shows, Up Next, playlists','Sources as filters']],
+ ['Library','Everything saved',['Saved: all types, chips','Downloads: video and podcasts','History: watch and listen','Lists (later)']]];
+document.getElementById('tree').innerHTML=TREE.map(c=>'<div class="col"><h4>'+c[0]+'</h4><p>'+c[1]+'</p><ul>'+c[2].map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')+'<div class="side"><div class="col"><h4>Search button</h4><p>Every media type, scope chips, recent searches</p></div><div class="col"><h4>Profile button</h4><p>Switch profile, grouped sidebar, Settings, Requests</p></div><div class="col"><h4>Player accessory</h4><p>One mini-player for video PiP return, radio and podcasts</p></div></div>';
+const MAP=[['Home','Home','For You','Home'],['Movies','Watch','Watch filter › Browse all','Watch › Movies'],['Series','Watch','Watch filter › Browse all','Watch › Series'],['Live TV (Home, Guide, Channels)','Live','Live Now › Full guide','Live › Now, Guide, Channels'],['Live TV Favorites','Library','Library','Library › Saved (chip: Channels)'],['Live TV Search','Search','Search','Search (Live scope)'],['Sports Hub','Live › Sports','Live Now (your teams)','Live › Sports'],['Radio','Listen › Radio','Listen filter','Listen › Radio'],['Podcasts','Listen › Podcasts','Listen filter','Listen › Podcasts'],['For You','Home','For You tab','Home'],['Favorites','Library › Favorites','Library','Library › Saved'],['Search','Search button','Search button','Search button'],['Downloads','Library › Downloads','Library chip','Library › Downloads'],['Calendar','Browse','You › shortcut','Watch › Coming Up'],['Requests','Browse','You › shortcut','Search no-result + Profile'],['Watch Party','Browse','You › shortcut','Title details + Profile'],['Settings','Profile','You','Profile'],['Server library roots','Browse','Browse all','Watch › Filters › Library'],['Radio, Podcast, Sports, Live TV settings','Settings','Settings (per feature)','Settings › Rooms']];
+document.getElementById('maptable').innerHTML='<thead><tr><th>Today</th><th>A · Marquee</th><th>B · Tonight</th><th>C · Rooms</th></tr></thead><tbody>'+MAP.map(r=>'<tr><td data-l="Today"><b>'+esc(r[0])+'</b></td><td data-l="A">'+esc(r[1])+'</td><td data-l="B">'+esc(r[2])+'</td><td data-l="C">'+esc(r[3])+'</td></tr>').join('')+'</tbody>';
+
+/* ---------- design system ---------- */
+const SW=[['#0B0A0B','bg','Page ground; neutral, no tint'],['#161415','surface-1','Grouped rows, score cards'],['#211E1F','surface-2','Chips, secondary buttons'],['#F4F1F2','text','Primary text'],['#F4F1F29E','text-2','Secondary text (62%)'],['#E6243B','crimson','LIVE, progress, primary button'],['#F06A7C','rose','Accent text on dark (links, selected icons in menus)'],['#8C263B','burgundy','Brand moments: splash, onboarding, app icon'],['#3B080F','burgundy-deep','Player backdrop tint, brand fields']];
+document.getElementById('sw').innerHTML=SW.map(x=>'<div style="background:'+x[0]+';'+(x[0].startsWith('#F4')?'color:#0b0a0b':'')+'"><b>'+x[1]+'</b>'+x[0].slice(0,7)+'<br>'+x[2]+'</div>').join('');
+const TY=[['Large Title · 34/41 bold',34,700,'Watch'],['Title 2 · 22/28 bold',22,700,'Kentucky at Virginia'],['Title 3 · 20/25 semibold',20,600,'Continue watching'],['Headline · 17/22 semibold',17,600,'The Northern Line'],['Body · 17/22',17,400,'Season 2, Episode 5'],['Subhead · 15/20',15,400,'Sports Net 1 · Next: Late Edition'],['Footnote · 13/18',13,400,'18 min left'],['Caption 2 · 11/13 bold',11,700,'LIVE']];
+document.getElementById('typ').innerHTML=TY.map(x=>'<div><code>'+x[0]+'</code><span style="font-size:'+x[1]+'px;font-weight:'+x[2]+'">'+x[3]+'</span></div>').join('');
+document.getElementById('sp').innerHTML=[4,8,12,16,20,24,32,44].map(n=>'<div style="background:none;width:auto;height:auto;text-align:center"><div style="--w:'+n+'px"></div><span>'+n+'</span></div>').join('');
+const G=[['Buttons','<span class="btnp">'+I('play','f')+'Resume</span> <span class="btns">'+I('heart')+'</span> <span style="color:#f06a7c;font-weight:600;margin-left:6px">See all</span>'],
+ ['Badges','<span class="live">LIVE</span> <span class="new">NEW</span> <span class="new">CATCH-UP</span> <span class="new">4K</span>'],
+ ['Section header','<div class="sh" style="padding:0">Continue watching<small>See all ›</small></div>'],
+ ['Poster + episode card','<div style="display:flex;gap:10px;align-items:flex-end">'+post(MOV[0]).replace('width:112px','')+wide(CONT[0],'S2 E5 · 18 min left',.62).replace('class="wide"','class="wide" style="width:170px"')+'</div>'],
+ ['Channel row','<div style="margin:0 -16px">'+chRow(CH[0])+'</div>'],
+ ['Score card',scoreCard(GAMES[0],1).replace('width:236px','')],
+ ['Segmented control','<div style="margin:0 -16px">'+seg(['Now','Guide','Channels','Sports'])+'</div>'],
+ ['Empty state','<div style="text-align:center;padding:6px 0"><span class="t2">'+I('heart')+'</span><div style="font-weight:600;margin-top:6px">Nothing saved yet</div><div class="t2" style="font-size:13.5px;margin:2px 0 10px">Tap ♥ on anything to keep it here.</div><span class="btns" style="font-size:14px;padding:8px 14px">Browse Watch</span></div>'],
+ ['Loading skeleton','<div style="display:flex;gap:10px">'+[0,1,2].map(()=>'<div style="width:80px"><div style="aspect-ratio:2/3;border-radius:10px;background:#211e1f"></div><div style="height:10px;width:70%;border-radius:5px;background:#211e1f;margin-top:8px"></div></div>').join('')+'</div>'],
+ ['Sheet','<div style="background:#1a1718;border-radius:20px 20px 0 0;padding:10px 14px 4px"><div style="width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin:0 auto 10px"></div><div style="display:flex;justify-content:space-between"><b>Filters</b><span style="color:#f06a7c;font-weight:600">Done</span></div><div class="t2" style="font-size:13.5px;margin-top:8px">Library · Genre · Sort</div></div>'],
+ ['Popover (player)','<div style="background:rgba(48,45,47,.95);border-radius:12px;padding:6px 0;width:180px;font-size:14px">'+['Auto','1080p · FHD','720p'].map((q,i)=>'<div style="padding:7px 12px;display:flex;justify-content:space-between">'+q+(i===1?'<span style="color:#f06a7c">✓</span>':'')+'</div>').join('')+'</div>'],
+ ['Player bar','<div style="background:#000;border-radius:12px;padding:12px"><div style="height:4px;border-radius:2px;background:rgba(255,255,255,.25)"><i style="display:block;width:72%;height:100%;background:#e6243b;border-radius:2px"></i></div><div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px" class="t2"><span>8:15</span><span class="live">LIVE</span><span>10:15</span></div></div>']];
+document.getElementById('gal').innerHTML=G.map(x=>'<div><h5>'+x[0]+'</h5>'+x[1]+'</div>').join('');
+
+/* ---------- journeys ---------- */
+const J=[['Resume a TV episode','1–2 (scroll to Continue Watching)',1,1,1,1],['Find and watch a live sports game','3–4 (Sports Hub, game, stream sheet)',3.5,3,1.5,2.5],['Switch from Live TV to Radio','4 (close player, menu, Radio, station)',4,3,3,3],['Favorite an IPTV radio station','≈5 (Radio, sources, collection, station, ⋯)',5,4,3,3],['Find a podcast','4 + typing (Search can’t find podcasts)',4,1,1,1],['Browse yesterday’s catch-up','3 + scrolling, one channel at a time',3.5,4,2.5,2],['Find downloaded content','2 video, 4 podcasts (two places)',3,2,2,2],['Change a playback setting','3 (menu, Settings, section)',3,3,3,3]];
+const mx=5;
+document.getElementById('jt').innerHTML='<thead><tr><th>Job</th><th>Today (how)</th><th>Today</th><th>A</th><th>B</th><th>C</th></tr></thead><tbody>'+J.map(r=>{const best=Math.min(r[3],r[4],r[5]);const cell=v=>'<td class="n"><div class="bar'+(v===best&&v<r[2]?' best':'')+'"><i style="width:'+v/mx*60+'px"></i>'+v+'</div></td>';return '<tr><td><b>'+esc(r[0])+'</b></td><td style="color:var(--mut);font-size:13.5px">'+esc(r[1])+'</td>'+cell(r[2]).replace(' best','')+cell(r[3])+cell(r[4])+cell(r[5])+'</tr>'}).join('')+(()=>{const t=i=>J.reduce((a,r)=>a+r[i],0);return '<tr><td><b>Total taps</b></td><td></td><td class="n"><b>'+t(2)+'</b></td><td class="n"><b>'+t(3)+'</b></td><td class="n"><b>'+t(4)+'</b></td><td class="n"><b>'+t(5)+'</b></td></tr><tr><td><b>Top-level choices on first screen</b></td><td style="color:var(--mut);font-size:13.5px">tabs + sidebar rows + header buttons</td><td class="n"><b>23</b></td><td class="n"><b>6</b></td><td class="n"><b>5</b></td><td class="n"><b>7</b></td></tr><tr><td><b>Places that answer "where are my saved things?"</b></td><td></td><td class="n"><b>5</b></td><td class="n"><b>1</b></td><td class="n"><b>1</b></td><td class="n"><b>1</b></td></tr>'})()+'</tbody>';
+const PT=[['First-time user','Overwhelmed','Delighted, then lost in Browse','Guided, but can’t see the catalogue','Clear names; learns one pattern'],['Movie & TV fan','Good','Best','Good if recommendations are right','Very good'],['Live TV & sports fan','Split across two places','Weak with poor IPTV art','Best for own teams','Very good: one Live room'],['Radio listener','Buried in the menu','Good','Weak: video-first feed','Very good: Listen room'],['Podcast listener','Can’t search podcasts','Good','Good','Very good'],['Power user','Most control, most clutter','Browse index works','Pinned shortcuts','Grouped sidebar + filters'],['Wants a few features','Can hide rows only','Fine','Best: feature switches','Good; adopt B’s switches']];
+document.getElementById('pt').innerHTML='<thead><tr><th>Person</th><th>Today</th><th>A · Marquee</th><th>B · Tonight</th><th>C · Rooms</th></tr></thead><tbody>'+PT.map(r=>'<tr><td data-l="Person"><b>'+esc(r[0])+'</b></td><td data-l="Today">'+esc(r[1])+'</td><td data-l="A">'+esc(r[2])+'</td><td data-l="B">'+esc(r[3])+'</td><td data-l="C">'+esc(r[4])+'</td></tr>').join('')+'</tbody>';
+
+render();
+}
+</script>
+
+</html>
