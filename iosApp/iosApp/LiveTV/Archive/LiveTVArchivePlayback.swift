@@ -115,6 +115,30 @@ extension LiveTVService {
         return true
     }
 
+    /// Build 166: the quality selector chose another version of the channel. Live, it tunes that
+    /// version. From the archive, it plays the same programme from the same minute on that version
+    /// (one connection: the old one closes first), and refuses rather than falling back to live
+    /// when the version cannot play it.
+    @discardableResult
+    func switchQuality(to variant: LiveTVQualityVariant, now: Date = .now) -> Bool {
+        guard let playing = playerSession.playbackChannel else { return playFromPlayerPicker(variant.channel) }
+        let request = playerSession.activeArchive
+        let choice = LiveTVQualityVariants.choice(for: variant, playingChannelID: playing.id, archive: request,
+                                                  panelZoneKnown: archive.panelZone(for: variant.channel) != nil, now: now)
+        KyroLifecycleJournal.record("livetv", "quality_switch",
+                                    "to=\(variant.label) archive=\(request != nil) choice=\(String(describing: choice).prefix(24))")
+        switch choice {
+        case .current, .unavailableForArchive: return false
+        case .available:
+            guard let request else { return playFromPlayerPicker(variant.channel) }
+            guard let streamID = variant.channel.streamID else { return false }
+            let position = LiveTVPlaybackPosition.archive(request, enginePosition: playerSession.playbackPosition, now: now)
+            let moved = request.retargeted(channelID: variant.channel.id, streamID: streamID,
+                                           programmeOffset: position.programmeOffset)
+            return startArchive(moved, on: variant.channel)
+        }
+    }
+
     /// Back to the live stream of the channel playing from its archive. One session throughout:
     /// the archive connection closes before the live one opens.
     func returnToLive() {

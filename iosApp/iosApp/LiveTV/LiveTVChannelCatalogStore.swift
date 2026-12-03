@@ -689,6 +689,42 @@ actor LiveTVChannelCatalogStore {
         return result
     }
 
+    /// Build 166: channels whose name holds every word of `words` as a whole token, for the
+    /// quality selector's version lookup. Exact tokens (no prefix expansion) on the name column
+    /// only, bounded, in provider order; the caller applies the strict version rule.
+    func channels(providerID: UUID, nameContainingAll words: [String], limit: Int = 120) -> [LiveTVChannel] {
+        let terms = words.joined(separator: " ").unicodeScalars
+            .split { !CharacterSet.alphanumerics.contains($0) }
+            .map { String(String.UnicodeScalarView($0)).replacingOccurrences(of: "\"", with: "") }
+            .filter { !$0.isEmpty }
+        guard !terms.isEmpty else { return [] }
+        let match = terms.prefix(8).map { "name:\"\($0)\"" }.joined(separator: " AND ")
+        guard let statement = try? prepare("""
+            SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
+            FROM channel_items i JOIN channel_active a
+              ON i.provider=a.provider AND i.generation=a.generation
+            WHERE i.provider=? AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)
+            ORDER BY i.ordinal LIMIT ?
+            """) else { return [] }
+        defer { sqlite3_finalize(statement) }
+        bind(providerID.uuidString, 1, statement)
+        bind(match, 2, statement)
+        sqlite3_bind_int(statement, 3, Int32(min(max(limit, 1), 200)))
+        var result: [LiveTVChannel] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            func value(_ column: Int32) -> String? {
+                sqlite3_column_text(statement, column).map { String(cString: $0) }
+            }
+            guard let id = value(0), let name = value(2), let category = value(3),
+                  let rawURL = value(4), let streamURL = URL(string: rawURL) else { continue }
+            result.append(LiveTVChannel(id: id, guideID: value(1), name: name, streamURL: streamURL,
+                                        logoURL: value(5).flatMap(URL.init(string:)), category: category,
+                                        streamID: sqlite3_column_type(statement, 6) == SQLITE_NULL
+                                            ? nil : Int(sqlite3_column_int64(statement, 6))))
+        }
+        return result
+    }
+
     /// Build 165: one channel's advertised archive in the active generation, or nil.
     func archiveSupport(providerID: UUID, channelID: String) -> LiveTVArchiveSupport? {
         guard channelID.hasPrefix(providerID.uuidString + ":"), let statement = try? prepare("""

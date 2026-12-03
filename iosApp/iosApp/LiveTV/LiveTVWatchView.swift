@@ -266,6 +266,13 @@ struct LiveTVWatchView: View {
         } leading: {
             EmptyView()
         } trailing: {
+            // Build 166: the compact quality popover, separate from audio and subtitle settings.
+            LiveTVQualityMenuButton(service: service, channel: channel,
+                                    detectedLabel: quality.badges.first?.text) { presenting in
+                isShowingPlayerSettings = presenting
+                syncControls()
+                if !presenting { controls.interact() }
+            }
             if let aether = (session.engine as? AetherLiveTVEngine)?.engine {
                 LiveTVBasicControlsButton(engine: aether) { presenting in
                     isShowingPlayerSettings = presenting
@@ -581,7 +588,10 @@ private struct LiveTVWatchProgrammesPane: View {
                 }
                 .scrollIndicators(.hidden)
                 .onChange(of: scrollToNowToken) { _, _ in
-                    guard let target = playingArchive?.programmeID ?? timeline.current?.id else { return }
+                    let playing = playingArchive.flatMap { archive in
+                        timeline.entries.first { $0.id == archive.programmeID || $0.start == archive.programmeStart }?.id
+                    }
+                    guard let target = playing ?? timeline.current?.id else { return }
                     withAnimation(.snappy) { proxy.scrollTo(target, anchor: .center) }
                 }
             }
@@ -605,7 +615,11 @@ private struct LiveTVWatchProgrammesPane: View {
     private func row(_ entry: LiveTVProgrammeTimeline.Entry, timeline: LiveTVProgrammeTimeline, now: Date) -> some View {
         LiveTVWatchTimelineRow(
             entry: entry, now: now,
-            isPlayingArchive: playingArchive?.programmeID == entry.id && playingArchive?.channelID == channel.id,
+            // A version switch keeps the programme but the other channel's listing may carry its
+            // own ID, so the same start on this channel also marks it.
+            isPlayingArchive: playingArchive.map {
+                $0.channelID == channel.id && ($0.programmeID == entry.id || $0.programmeStart == entry.start)
+            } ?? false,
             isLivePlaying: playingArchive == nil && entry.phase == .current,
             isNextUpcoming: entry.id == timeline.next?.id,
             isExpanded: expandedID == entry.id,

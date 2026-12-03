@@ -2343,6 +2343,30 @@ extension LiveTVService {
         return await store.archiveSupport(providerID: providerID, channelID: channel.id)
     }
 
+    /// Build 166: the playing channel's quality versions with each one's own archive, best first.
+    /// Local only: one bounded catalog search (exact name tokens) plus one archive row per version.
+    /// Without the catalog database, the in-memory catalog is scanned off the main actor.
+    func qualityVariants(for channel: LiveTVChannel) async -> [LiveTVQualityVariant] {
+        let name = LiveTVChannelQualityName.parse(channel.name)
+        var candidates: [LiveTVChannel] = []
+        if let providerID = UUID(uuidString: String(channel.id.prefix(36))), !name.baseWords.isEmpty {
+            if let store = await channelStore() {
+                candidates = await store.channels(providerID: providerID, nameContainingAll: name.baseWords)
+            } else {
+                let catalog = channels
+                candidates = await Task.detached(priority: .utility) {
+                    Array(catalog.lazy.filter { LiveTVQualityVariants.isVersion($0, of: channel) }.prefix(16))
+                }.value
+            }
+        }
+        var variants = LiveTVQualityVariants.group(current: channel, candidates: candidates)
+        for index in variants.indices {
+            variants[index].archive = await archive.support(for: variants[index].channel)
+            variants[index].isArchiveKnown = true
+        }
+        return variants
+    }
+
     func storedArchiveSummary(providerID: UUID) async -> LiveTVArchiveSummary? {
         guard let store = await channelStore() else { return nil }
         return await store.archiveSummary(providerID: providerID)
