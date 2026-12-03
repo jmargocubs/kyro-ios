@@ -29,6 +29,10 @@ struct TabTopBarActions: View {
     /// Accounts and Settings, so the header drops More and the avatar menu and ends with the
     /// page menu of the destination on screen instead.
     var kyroPageMenuDestination: KyroGlobalDestination? = nil
+    /// Design Lab, Rooms: Search is a tab there, and the remote shows outside Home only while it
+    /// controls a TV.
+    var kyroShowsSearch = true
+    var kyroShowsIdleRemote = true
     private var isKyroUnifiedHeader: Bool { kyroPageMenuDestination != nil }
     #endif
 
@@ -69,6 +73,14 @@ struct TabTopBarActions: View {
         #endif
     }
 
+    private var showsSearch: Bool {
+        #if os(iOS)
+        kyroShowsSearch
+        #else
+        true
+        #endif
+    }
+
     private var actions: some View {
         // Icons spaced evenly. Order is fixed: Search, Remote (iOS), Profile.
         let layout = axis == .horizontal
@@ -78,14 +90,18 @@ struct TabTopBarActions: View {
             #if os(iOS)
             if !isKyroUnifiedHeader { KyroMoreMenuButton() }
             #endif
-            TopBarIconButton(
-                systemImage: "magnifyingglass",
-                accessibilityLabel: .topBarSearch,
-                action: onSearch
-            )
+            if showsSearch {
+                TopBarIconButton(
+                    systemImage: "magnifyingglass",
+                    accessibilityLabel: .topBarSearch,
+                    action: onSearch
+                )
+            }
             #if os(iOS)
-            SiloControlModeButton(controller: siloControl) {
-                isShowingControlPicker = true
+            if kyroShowsIdleRemote || siloControl.remotePlaybackEngaged {
+                SiloControlModeButton(controller: siloControl) {
+                    isShowingControlPicker = true
+                }
             }
             if let kyroPageMenuDestination {
                 KyroPageMenuButton(destination: kyroPageMenuDestination)

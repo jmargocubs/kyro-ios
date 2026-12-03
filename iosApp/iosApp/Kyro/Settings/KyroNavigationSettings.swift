@@ -41,7 +41,7 @@ struct KyroNavigationSettingsRow: View {
                 title: KyroNavigationSettingsEntry.title,
                 subtitle: KyroNavigationSettingsEntry.subtitle,
                 systemImage: KyroNavigationSettingsEntry.systemImage,
-                value: "\(store.tabDestinations.count) tabs"
+                value: KyroRoomsStore.isActive ? nil : "\(store.tabDestinations.count) tabs"
             )
         }
         .accessibilityIdentifier("kyroSettingsNavigation")
@@ -60,51 +60,8 @@ struct KyroNavigationSettingsView: View {
 
     var body: some View {
         Form {
-            Section("Preview") {
-                HStack(alignment: .top, spacing: 4) {
-                    ForEach(store.tabDestinations) { destination in
-                        VStack(spacing: 5) {
-                            Image(systemName: destination.presentation.icon).font(.title3)
-                            Text(destination.presentation.title).font(.caption2).lineLimit(2)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
-            Section("Primary Destinations") {
-                HStack {
-                    destinationLabel(.home)
-                    Spacer()
-                    Image(systemName: "lock").foregroundStyle(.secondary).accessibilityLabel("Fixed first tab")
-                }
-                ForEach(Array(items.enumerated()), id: \.element) { index, destination in
-                    selectedRow(destination, at: index)
-                }
-            }
-            Section {
-                ForEach(KyroGlobalDestination.moreDestinations(primary: store.tabDestinations)) { destination in
-                    Button {
-                        store.preferences.primaryTabs.add(destination)
-                    } label: {
-                        HStack {
-                            destinationLabel(destination)
-                            Spacer()
-                            Image(systemName: "plus.circle").accessibilityHidden(true)
-                        }
-                    }
-                    .accessibilityLabel("Add \(destination.presentation.title)")
-                    .disabled(items.count >= KyroPrimaryTabs.limit)
-                }
-            } header: { Text("In More") } footer: {
-                Text(items.count == KyroPrimaryTabs.limit
-                     ? "Remove a primary destination before adding another. Removed destinations stay available in More."
-                     : "Add up to four destinations. Home always stays first.")
-            }
-            Section {
-                Button("Reset to Default") { store.preferences.primaryTabs = .standard }
-                    .disabled(store.preferences.primaryTabs == .standard)
-            }
+            // Rooms has fixed tabs. The ones arranged here are kept for the Standard layout.
+            if !KyroRoomsStore.isActive { tabSections }
             // Build 163: the universal sidebar lists every destination; its order is separate.
             Section {
                 NavigationLink {
@@ -121,6 +78,54 @@ struct KyroNavigationSettingsView: View {
         .background(Color.siloBackground.ignoresSafeArea())
         .navigationTitle(KyroNavigationSettingsEntry.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var tabSections: some View {
+        Section("Preview") {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(store.tabDestinations) { destination in
+                    VStack(spacing: 5) {
+                        Image(systemName: destination.presentation.icon).font(.title3)
+                        Text(destination.presentation.title).font(.caption2).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        Section("Primary Destinations") {
+            HStack {
+                destinationLabel(.home)
+                Spacer()
+                Image(systemName: "lock").foregroundStyle(.secondary).accessibilityLabel("Fixed first tab")
+            }
+            ForEach(Array(items.enumerated()), id: \.element) { index, destination in
+                selectedRow(destination, at: index)
+            }
+        }
+        Section {
+            ForEach(KyroGlobalDestination.moreDestinations(primary: store.tabDestinations)) { destination in
+                Button {
+                    store.preferences.primaryTabs.add(destination)
+                } label: {
+                    HStack {
+                        destinationLabel(destination)
+                        Spacer()
+                        Image(systemName: "plus.circle").accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("Add \(destination.presentation.title)")
+                .disabled(items.count >= KyroPrimaryTabs.limit)
+            }
+        } header: { Text("In More") } footer: {
+            Text(items.count == KyroPrimaryTabs.limit
+                 ? "Remove a primary destination before adding another. Removed destinations stay available in More."
+                 : "Add up to four destinations. Home always stays first.")
+        }
+        Section {
+            Button("Reset to Default") { store.preferences.primaryTabs = .standard }
+                .disabled(store.preferences.primaryTabs == .standard)
+        }
     }
 
     private func selectedRow(_ destination: KyroGlobalDestination, at index: Int) -> some View {

@@ -100,6 +100,12 @@ final class KyroSidebarNavigator {
     /// Opens a row. Re-selecting the destination in view leaves its page as it is.
     func open(_ item: KyroSidebarItemID, extra: KyroSidebarExtra?, router: AppRouter,
               navigation: KyroGlobalNavigationStore, owner: String) {
+        if KyroRoomsStore.isActive, let route = Self.roomsPage(for: item, extra: extra) {
+            // Rooms: a page over the room in view, with the system Back, and no relabelled tab.
+            guard router.visiblePushedRoutes.last != route else { return }
+            router.navigate(to: route)
+            return
+        }
         let resolved = KyroSidebarTarget.resolve(item, tabs: navigation.tabDestinations)
         let utility: UtilityRoot?
         switch item {
@@ -124,6 +130,14 @@ final class KyroSidebarNavigator {
             if let slot = change.openSlot { navigation.open(slot) }
             if change.utility != nil { navigation.closeOpenDestination() }
         }
+    }
+
+    /// What the Rooms interface pushes: everything that is neither a room section nor Search.
+    static func roomsPage(for item: KyroSidebarItemID, extra: KyroSidebarExtra?) -> Route? {
+        guard case .destination(let destination) = item else { return extra?.route }
+        if destination == .search { return nil }
+        if let global = destination.global, KyroRoom(containing: global) != nil { return nil }
+        return route(for: destination)
     }
 
     /// Saved stacks belong to one signed-in profile.

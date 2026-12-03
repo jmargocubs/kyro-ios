@@ -139,7 +139,8 @@ struct KyroPodcastBrowser: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    if hosted {
+                    // In Rooms the header's section switcher already says Podcasts.
+                    if hosted, !KyroRoomsStore.isActive {
                         // Build 164: Podcast Settings is in the header's page menu.
                         KyroAudioHeader(title: "Podcasts") { EmptyView() }
                     }

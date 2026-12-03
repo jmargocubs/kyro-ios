@@ -88,7 +88,8 @@ struct KyroRadioView: View {
 
     var body: some View {
         List {
-            if isHostedTab {
+            // In Rooms the header's section switcher already says Radio.
+            if isHostedTab, !KyroRoomsStore.isActive {
                 // Build 164: Radio Settings is in the header's page menu.
                 KyroAudioHeader(title: "Radio") { EmptyView() }
                 .listRowBackground(Color.clear)

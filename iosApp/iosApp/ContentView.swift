@@ -3091,6 +3091,8 @@ struct MainTabView: View {
     @State private var kyroShellScrollStates = KyroShellScrollStates()
     /// Build 163: the universal sidebar's open state and saved order.
     @State private var kyroSidebar = KyroSidebarStore.shared
+    /// Design Lab: the interface choice (standard tabs or Rooms) and hidden features.
+    @State private var kyroRooms = KyroRoomsStore.shared
     private func radioBrowsing() -> KyroRadioBrowsing { .shared }
     private func podcastBrowsing() -> KyroPodcastBrowsing { .shared }
     #endif
@@ -3611,6 +3613,85 @@ struct MainTabView: View {
     }
     #endif
 
+    private var standardTabs: some View {
+        SiloTabBar(
+            items: visibleDestinations,
+            selection: selectedDestinationBinding,
+            title: { temporaryTabLabel(for: $0)?.title ?? $0.title },
+            icon: { temporaryTabLabel(for: $0)?.icon ?? $0.icon },
+            selectedIcon: { temporaryTabLabel(for: $0)?.icon ?? $0.selectedIcon }
+        ) { destination in
+            tabContent(forTab: destination)
+                #if os(iOS)
+                .toolbar(statusColumn == nil && !isSettingsUtilityOpen ? .automatic : .hidden, for: .tabBar)
+                #endif
+        }
+    }
+
+    @ViewBuilder
+    private var rootTabs: some View {
+        #if os(iOS)
+        if usesRooms { roomTabs } else { standardTabs }
+        #else
+        standardTabs
+        #endif
+    }
+
+    #if os(iOS)
+    private var usesRooms: Bool { usesGlobalClassicNavigation && kyroRooms.isActive }
+
+    /// Design Lab: the Rooms tab bar over the same pages, selection and stack as the standard one.
+    private var roomTabs: some View {
+        KyroRoomTabBar(
+            rooms: kyroRooms.preferences.rooms(current: kyroNavigation.selectedDestination),
+            selection: roomSlotBinding
+        ) { room in
+            let section = kyroRooms.preferences.section(for: room, current: kyroNavigation.selectedDestination)
+            destinationContent(for: .global(section))
+                .environment(\.kyroRootScrollKey, KyroSidebarDestination.allCases.first {
+                    $0.global == section
+                }.map(KyroSidebarItemID.destination))
+                // One section is mounted per room, as one open destination is in the standard
+                // shell, so a page that stops its inline player on leaving still does.
+                .id(section)
+                .transition(.identity)
+                .toolbar(statusColumn == nil ? .automatic : .hidden, for: .tabBar)
+        } search: {
+            Group {
+                if let utility = activeUtilityRoot { utilityRootContent(utility) } else { Color.clear }
+            }
+            .toolbar(statusColumn == nil ? .automatic : .hidden, for: .tabBar)
+        }
+    }
+
+    private var roomSlotBinding: Binding<KyroRoomTabBarSlot> {
+        Binding(
+            get: {
+                activeUtilityRoot?.item == .destination(.search) ? .search : .room(kyroRooms.currentRoom)
+            },
+            set: { slot in
+                let navigator = KyroSidebarNavigator.shared
+                switch slot {
+                case .search:
+                    navigator.open(KyroSidebarDestination.search, router: router, navigation: kyroNavigation)
+                case .room(let room):
+                    let section = kyroRooms.preferences.section(for: room, current: kyroNavigation.selectedDestination)
+                    navigator.open(section, router: router, navigation: kyroNavigation)
+                }
+            }
+        )
+    }
+
+    /// The rooms as the folded iPhone Duo's status column lists them.
+    private var roomColumnDestinations: [MainTabDestination] {
+        let current = kyroNavigation.selectedDestination
+        return kyroRooms.preferences.rooms(current: current).map { room in
+            MainTabDestination(id: kyroGlobalDestinationID(kyroRooms.preferences.section(for: room, current: current)),
+                               title: room.title, icon: room.systemImage, selectedIcon: room.selectedSystemImage)
+        }
+    }
+    #endif
+
     /// iPhone + iPad compact width: bottom tab bar, single navigation stack.
     private var tabLayout: some View {
         #if os(iOS)
@@ -3618,18 +3699,7 @@ struct MainTabView: View {
         let _ = KyroPerformanceDiagnostics.count(.shellBody)
         #endif
         return NavigationStack(path: $router.path) {
-            SiloTabBar(
-                items: visibleDestinations,
-                selection: selectedDestinationBinding,
-                title: { temporaryTabLabel(for: $0)?.title ?? $0.title },
-                icon: { temporaryTabLabel(for: $0)?.icon ?? $0.icon },
-                selectedIcon: { temporaryTabLabel(for: $0)?.icon ?? $0.selectedIcon }
-            ) { destination in
-                tabContent(forTab: destination)
-                    #if os(iOS)
-                    .toolbar(statusColumn == nil && !isSettingsUtilityOpen ? .automatic : .hidden, for: .tabBar)
-                    #endif
-            }
+            rootTabs
             #if os(iOS)
             .environment(\.kyroShellHeader, shellHeaderContext)
             // Attach root controls to the stack's direct child. Toolbar
@@ -3681,6 +3751,11 @@ struct MainTabView: View {
             .environment(\.kyroMoreMenu, moreMenuContext)
             #endif
             #if os(iOS)
+            // The new interface starts at Home with nothing pushed.
+            .onChange(of: usesRooms) { _, _ in
+                KyroSidebarNavigator.shared.forgetSavedStacks()
+                router.popToRoot()
+            }
             .onChange(of: sidebarOwner) { _, _ in
                 KyroSidebarNavigator.shared.forgetSavedStacks()
                 kyroNavigation.closeOpenDestination()
@@ -3747,20 +3822,23 @@ struct MainTabView: View {
                 action()
             }
         }
+        let destinations = sidebar.preferences.visible { destination in
+            switch destination {
+            case .downloads: DownloadManager.shared.downloadsEnabled
+            case .requests: RequestsFeatureStore.shared.isEnabled
+            case .watchParty: WatchPartyEntry.isAvailable
+            default: true
+            }
+        }
         let snapshot = KyroSidebarSnapshot(
-            destinations: sidebar.preferences.visible { destination in
-                switch destination {
-                case .downloads: DownloadManager.shared.downloadsEnabled
-                case .requests: RequestsFeatureStore.shared.isEnabled
-                case .watchParty: WatchPartyEntry.isAvailable
-                default: true
-                }
-            },
+            destinations: destinations,
             extras: extras,
             current: navigator.current(router: router, navigation: kyroNavigation),
             profile: KyroSidebarProfile(name: profile?.name ?? "", avatarEmoji: profile?.avatarEmoji,
                                         avatarImageURL: profile?.avatarImageUrl,
-                                        serverName: serverRegistry.activeServer?.displayName, row: profileRow)
+                                        serverName: serverRegistry.activeServer?.displayName, row: profileRow),
+            groups: usesRooms
+                ? KyroRoomSidebarGroup.groups(destinations, isHidden: kyroRooms.preferences.isHidden) : nil
         )
         return KyroSidebarContent(snapshot: snapshot, actions: KyroSidebarActions(
             select: { [router, kyroNavigation] item in
@@ -3782,7 +3860,8 @@ struct MainTabView: View {
             if layout.edge == .trailing { Spacer(minLength: 0) }
             StatusColumnBar(
                 layout: layout,
-                destinations: usesGlobalClassicNavigation ? globalShellDestinations : visibleDestinations,
+                destinations: usesRooms ? roomColumnDestinations
+                    : usesGlobalClassicNavigation ? globalShellDestinations : visibleDestinations,
                 selection: selectedDestinationBinding,
                 topBarActions: TabTopBarActions(
                     onSearch: {

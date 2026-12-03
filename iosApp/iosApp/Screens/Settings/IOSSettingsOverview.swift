@@ -74,7 +74,7 @@ enum IOSSettingsOverviewCategory: String, CaseIterable, Identifiable {
         case .notifications:
             ["notifications", "alerts", "reminders", "quiet hours", "push", "remind me", "new episodes", "game reminders", "final scores", "program reminders"]
         case .appearanceNavigation:
-            ["appearance & navigation", "appearance", "interface", "navigation", "menu", "cards", "posters", "theme music", "theme song", "features", "extra features", "experimental", "audiobooks", "watch party", "home", "shelves", "teams", "leagues"]
+            ["appearance & navigation", "appearance", "layout", "rooms", "interface", "navigation", "menu", "cards", "posters", "theme music", "theme song", "features", "extra features", "experimental", "audiobooks", "watch party", "home", "shelves", "teams", "leagues"]
         case .downloadsStorage:
             ["downloads & storage", "downloads", "offline", "quality", "cleanup", "storage"]
         case .backup:
@@ -221,6 +221,18 @@ struct IOSSettingsOverview: View {
         IOSSettingsOverviewSearch.categories(matching: searchText, downloadsEnabled: downloadsEnabled)
     }
 
+    private var sections: [(title: String, categories: [IOSSettingsOverviewCategory])] {
+        let matching = matchingCategories
+        let groups = KyroRoomsStore.isActive
+            ? KyroRoomsSettingsGroup.allCases.map { group in
+                (title: group.rawValue, categories: group.categories.filter(matching.contains))
+            }
+            : IOSSettingsOverviewGroup.allCases.map { group in
+                (title: group.rawValue, categories: matching.filter { $0.group == group })
+            }
+        return groups.filter { !$0.categories.isEmpty }
+    }
+
     var body: some View {
         List {
             Section {
@@ -245,13 +257,10 @@ struct IOSSettingsOverview: View {
                     .padding(.vertical, 36)
                     .listRowBackground(Color.clear)
             } else {
-                ForEach(IOSSettingsOverviewGroup.allCases, id: \.self) { group in
-                    let categories = matchingCategories.filter { $0.group == group }
-                    if !categories.isEmpty {
-                        Section(group.rawValue) {
-                            ForEach(categories) { category in
-                                settingsRow(for: category).kyroSettingsRowSurface()
-                            }
+                ForEach(sections, id: \.title) { section in
+                    Section(section.title) {
+                        ForEach(section.categories) { category in
+                            settingsRow(for: category).kyroSettingsRowSurface()
                         }
                     }
                 }
@@ -284,6 +293,7 @@ struct IOSSettingsOverview: View {
         switch category {
         case .appearanceNavigation:
             KyroAppAppearancePicker()
+            if KyroUnifiedNavigation.isActive { KyroRoomsSettingsRow() }
             NavigationLink { IOSAppearanceNavigationSettingsView(uiCustomization: uiCustomization) } label: {
                 SettingsOverviewRow(title: category.title, subtitle: "Home, interface, navigation, and optional features", systemImage: "rectangle.3.group.fill")
             }

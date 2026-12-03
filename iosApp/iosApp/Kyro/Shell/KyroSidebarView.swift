@@ -29,6 +29,8 @@ struct KyroSidebarSnapshot: Equatable {
     var extras: [KyroSidebarExtra]
     var current: KyroSidebarItemID
     var profile: KyroSidebarProfile
+    /// Design Lab: rows grouped by room in the Rooms interface; nil lists them as one.
+    var groups: [KyroRoomSidebarGroup]? = nil
 }
 
 /// What the rows do. Rebuilt with each snapshot and never compared.
@@ -221,6 +223,9 @@ private struct KyroSidebarPanel: View, Equatable {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if let groups = snapshot.groups {
+                        roomGroups(groups)
+                    } else {
                     VStack(spacing: 4) {
                         ForEach(snapshot.destinations) { destination in
                             row(.destination(destination), title: destination.title, systemImage: destination.systemImage)
@@ -238,6 +243,7 @@ private struct KyroSidebarPanel: View, Equatable {
                                 row(extra.id, title: extra.title, systemImage: extra.systemImage)
                             }
                         }
+                    }
                     }
                 }
                 .padding(.horizontal, 12)
@@ -321,6 +327,33 @@ private struct KyroSidebarPanel: View, Equatable {
         .padding(.horizontal, 6)
     }
 
+    /// Every destination under its room, with the server's libraries under Watch.
+    private func roomGroups(_ groups: [KyroRoomSidebarGroup]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(groups) { group in
+                let extras = group.holdsLibraries ? snapshot.extras : []
+                if !group.destinations.isEmpty || !extras.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let title = group.title {
+                            Text(title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(KyroModernStyle.secondary)
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, 2)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(group.destinations) { destination in
+                            row(.destination(destination), title: destination.title, systemImage: destination.systemImage)
+                        }
+                        ForEach(extras) { extra in
+                            row(extra.id, title: extra.title, systemImage: extra.systemImage)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func profileButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
@@ -350,7 +383,7 @@ private struct KyroSidebarPanel: View, Equatable {
             }
             .foregroundStyle(isCurrent ? Color.white : Color.white.opacity(0.9))
             .padding(.horizontal, 14)
-            .frame(minHeight: 48)
+            .frame(minHeight: snapshot.groups == nil ? 48 : KyroDesign.minimumTouch)
             .background {
                 if isCurrent {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)

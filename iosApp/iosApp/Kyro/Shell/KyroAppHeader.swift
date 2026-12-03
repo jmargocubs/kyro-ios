@@ -110,6 +110,7 @@ struct KyroAppHeader: View {
     let router: AppRouter
     let scrollStates: KyroShellScrollStates
     let store: KyroGlobalNavigationStore
+    private let rooms = KyroRoomsStore.shared
 
     @Environment(\.statusColumn) private var statusColumn
 
@@ -119,20 +120,36 @@ struct KyroAppHeader: View {
         // Build 164: the page on screen, which may be an open destination over the selected tab.
         let destination = store.visibleDestination
         let state = scrollStates.state(for: destination)
+        // Design Lab: in Rooms the room's sections take the wordmark's place outside Home, and
+        // Search is a tab, so the header drops it.
+        let room = rooms.isActive ? rooms.currentRoom : nil
         HStack(alignment: .center, spacing: 12) {
             // Build 163: the universal sidebar, on every tab's header.
             KyroSidebarMenuButton()
                 .padding(.leading, -10)
                 .padding(.trailing, -6)
-            AppWordmarkView(placement: .compactHeader)
-                .frame(height: SiloTheme.topBarIconHitSize)
+            if let room, room != .home {
+                KyroRoomSectionSwitcher(
+                    sections: rooms.preferences.sections(of: room, current: destination),
+                    current: destination,
+                    select: { KyroSidebarNavigator.shared.open($0, router: router, navigation: store) }
+                )
                 .pageChromeBacking(
                     scrollState: state,
-                    outset: EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+                    outset: EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
                 )
-                .padding(.leading, statusColumn == nil ? 0 : 8)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
+                .padding(.horizontal, -7)
+            } else {
+                AppWordmarkView(placement: .compactHeader)
+                    .frame(height: SiloTheme.topBarIconHitSize)
+                    .pageChromeBacking(
+                        scrollState: state,
+                        outset: EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+                    )
+                    .padding(.leading, statusColumn == nil ? 0 : 8)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+            }
             TabTopBarActions(
                 onSearch: { KyroShellHeader.openSearch(router: router) },
                 onOpenSettings: { KyroShellHeader.openSettings(router: router) },
@@ -142,7 +159,9 @@ struct KyroAppHeader: View {
                 onSwitchProfile: { router.switchProfile() },
                 onSignOut: { router.signOutAndReset() },
                 // Build 164: no More or avatar menu (the sidebar has both); the page's own menu.
-                kyroPageMenuDestination: destination
+                kyroPageMenuDestination: destination,
+                kyroShowsSearch: room == nil,
+                kyroShowsIdleRemote: room == nil || room == .home
             )
         }
         .padding(.horizontal, SiloTheme.padding)

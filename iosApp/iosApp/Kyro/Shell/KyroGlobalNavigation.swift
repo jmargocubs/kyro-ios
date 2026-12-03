@@ -278,8 +278,14 @@ final class KyroGlobalNavigationStore {
     /// The selected tab. Any selection, even of the tab already selected, closes an open
     /// destination, so tapping a tab always shows that tab.
     var selectedDestination: KyroGlobalDestination = .home {
-        didSet { if openDestination != nil { openDestination = nil } }
+        didSet {
+            if openDestination != nil { openDestination = nil }
+            onSelect?(selectedDestination)
+        }
     }
+
+    /// Set by `KyroRoomsStore` to remember the section each room was left on.
+    @ObservationIgnored var onSelect: ((KyroGlobalDestination) -> Void)?
 
     /// Build 164: a destination that is not pinned to the tab bar, shown as a primary page in the
     /// selected tab's place with the tab bar still visible (Radio, Live TV, Sports Hub and the
@@ -318,9 +324,19 @@ final class KyroGlobalNavigationStore {
         }
     }
 
-    /// The five tabs the bar shows now.
+    /// The destinations that count as tabs now: the five on the bar, or every room section in the
+    /// Rooms interface (`KyroRoomsStore`).
     var tabDestinations: [KyroGlobalDestination] {
-        preferences.primaryTabs.all
+        roomDestinations ?? preferences.primaryTabs.all
+    }
+
+    private(set) var roomDestinations: [KyroGlobalDestination]?
+
+    /// Nil returns to the user's own tabs. A selection the new tabs do not hold becomes Home.
+    func setRoomDestinations(_ destinations: [KyroGlobalDestination]?) {
+        guard roomDestinations != destinations else { return }
+        roomDestinations = destinations
+        if !tabDestinations.contains(selectedDestination) { selectedDestination = .home }
     }
 
     /// Selects a destination only if it is one of the visible tabs.
