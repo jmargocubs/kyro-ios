@@ -124,7 +124,7 @@ struct SearchView: View {
         // sits over the field and stays put while the results scroll.
         // Hiding the bar keeps the page as it first opened.
         .toolbar(.hidden, for: .navigationBar)
-        #else
+        #elseif os(macOS)
         .siloPageBackground(feature: true)
         #endif
         .navigationTitle(Text(.searchTitle))
@@ -134,6 +134,10 @@ struct SearchView: View {
         #if os(iOS)
         .modifier(SearchFieldPlacement(query: searchText, usesInlineField: usesInlineSearchField,
                                        focus: $isSearchFieldFocused))
+        // One themed backdrop behind the header, pinned field and results.
+        // Applied inside the placement it covered only the results, so the
+        // header and field band showed the charcoal window behind them.
+        .siloPageBackground(feature: true)
         .onSubmit(of: .search) { isSearchFieldFocused = false }
         .toolbar {
             if isSearchFieldFocused && !usesInlineSearchField {
@@ -864,7 +868,10 @@ private struct SearchFieldPlacement: ViewModifier {
 
     func body(content: Content) -> some View {
         if usesInlineField {
-            VStack(spacing: 0) {
+            // The band is transparent: SearchView's page backdrop, applied
+            // outside this modifier, shows through so it follows the selected
+            // Kyro theme. Results scroll in their own view below the field.
+            content.siloPinnedTopHeader {
                 HStack {
                     field
                     if focus.wrappedValue {
@@ -874,11 +881,6 @@ private struct SearchFieldPlacement: ViewModifier {
                 }
                 .padding(.horizontal, SiloTheme.padding)
                 .padding(.bottom, SiloTheme.smallPadding)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.siloPageCanvas)
-                .accessibilityElement(children: .contain)
-
-                content
             }
         } else {
             content.siloSearchable(text: query, prompt: "Search movies, series, and live TV...")

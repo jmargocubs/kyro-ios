@@ -251,6 +251,23 @@ extension View {
         #endif
     }
 
+    /// Pins `header` in its own band above this scrolling content, for
+    /// utility roots (Search, Calendar) that sit under the native navigation
+    /// bar rather than the Kyro shell header. A top `safeAreaInset` would let
+    /// rows scroll behind a translucent header and could detach during
+    /// keyboard and scroll-restoration transitions. The band is transparent,
+    /// so apply `siloPageBackground` outside this call to keep one themed
+    /// backdrop behind the header and the content.
+    func siloPinnedTopHeader<Header: View>(@ViewBuilder _ header: () -> Header) -> some View {
+        VStack(spacing: 0) {
+            header()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+            self
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
     /// Keeps the native minimizing tab bar on iOS 26 while leaving the fixed
     /// iOS 18 tab bar unchanged. `isEnabled` false keeps it expanded.
     @ViewBuilder
