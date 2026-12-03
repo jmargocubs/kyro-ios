@@ -4,7 +4,8 @@
 // this directory. The extension needs no entitlements (no App Group or
 // keychain access — the host app pushes all content via ActivityKit).
 
-SILO_DOWNLOADS_ACTIVITY_BUNDLE_ID = com.cubbiestream.kyro.DownloadsActivity
+SILO_IOS_BUNDLE_ID = com.cubbiestream.kyro
+SILO_DOWNLOADS_ACTIVITY_BUNDLE_ID = $(SILO_IOS_BUNDLE_ID).DownloadsActivity
 
 PRODUCT_BUNDLE_IDENTIFIER = $(SILO_DOWNLOADS_ACTIVITY_BUNDLE_ID)
 

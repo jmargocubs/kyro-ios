@@ -20,7 +20,11 @@ import UniformTypeIdentifiers
 /// in the iPhone document picker. System fallbacks accommodate providers that report generic types;
 /// the decoder still validates every selected file.
 enum SettingsBackupFileType {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let exportIdentifier = "com.cubbiestream.kyro.rooms.settings-backup"
+    #else
     static let exportIdentifier = "com.cubbiestream.kyro.settings-backup"
+    #endif
     static let fileExtension = "kyrosettings"
 
     /// The type used to export and identify Kyro backup documents.

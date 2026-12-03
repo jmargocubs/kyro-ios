@@ -4,11 +4,11 @@
 <dict>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.com.cubbiestream.kyro</string>
+		<string>$(SILO_APP_GROUP)</string>
 	</array>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)com.cubbiestream.kyro.shared</string>
+		<string>$(AppIdentifierPrefix)$(SILO_KEYCHAIN_ACCESS_GROUP)</string>
 	</array>
 </dict>
 </plist>

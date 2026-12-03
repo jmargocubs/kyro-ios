@@ -57,7 +57,11 @@ extension ApplePushDisplayTargetStore {
 }
 
 enum ApplePushRegistrationWire {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let defaultTopic = "com.cubbiestream.kyro.rooms"
+    #else
     static let defaultTopic = "com.cubbiestream.kyro"
+    #endif
     static let privatePushMode = "private_push"
     static let offPushMode = "off"
 

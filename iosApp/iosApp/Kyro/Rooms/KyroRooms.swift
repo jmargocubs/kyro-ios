@@ -79,11 +79,19 @@ extension KyroGlobalDestination {
 
 /// The interface choice, hidden features, and the section each room was left on.
 struct KyroRoomsPreferences: Equatable, Sendable {
-    var layout: KyroInterfaceLayout = .standard
+    static var defaultLayout: KyroInterfaceLayout {
+        #if KYRO_ROOMS_EXPERIMENTAL
+        .rooms
+        #else
+        .standard
+        #endif
+    }
+
+    var layout: KyroInterfaceLayout = KyroRoomsPreferences.defaultLayout
     private(set) var hidden: Set<KyroGlobalDestination> = []
     private(set) var lastSections: [KyroRoom: KyroGlobalDestination] = [:]
 
-    init(layout: KyroInterfaceLayout = .standard, hidden: Set<KyroGlobalDestination> = []) {
+    init(layout: KyroInterfaceLayout = KyroRoomsPreferences.defaultLayout, hidden: Set<KyroGlobalDestination> = []) {
         self.layout = layout
         self.hidden = hidden.intersection(KyroRoom.optionalSections)
     }
@@ -132,7 +140,7 @@ extension KyroRoomsPreferences: Codable {
         let layout = (try? values.decodeIfPresent(String.self, forKey: .layout)) ?? nil
         let hidden = (try? values.decodeIfPresent([String].self, forKey: .hidden)) ?? nil
         let last = (try? values.decodeIfPresent([String: String].self, forKey: .lastSections)) ?? nil
-        self.init(layout: layout.flatMap(KyroInterfaceLayout.init(rawValue:)) ?? .standard,
+        self.init(layout: layout.flatMap(KyroInterfaceLayout.init(rawValue:)) ?? KyroRoomsPreferences.defaultLayout,
                   hidden: Set((hidden ?? []).compactMap(KyroGlobalDestination.init(rawValue:))))
         for section in (last ?? [:]).values.compactMap(KyroGlobalDestination.init(rawValue:)) { remember(section) }
     }

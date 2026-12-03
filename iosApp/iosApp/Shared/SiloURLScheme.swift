@@ -11,8 +11,13 @@ import Foundation
 /// hold such links (Top Shelf items, delivered notifications, Live
 /// Activities), so that scheme stays registered and is accepted as an alias.
 enum SiloURLScheme {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let current = "kyrorooms"
+    static let legacy = "kyrorooms"
+    #else
     static let current = "kyro"
     static let legacy = "silo"
+    #endif
 
     static func isAppURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }

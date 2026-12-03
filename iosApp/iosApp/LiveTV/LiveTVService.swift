@@ -2148,7 +2148,11 @@ protocol LiveTVSecretStore {
 
 @MainActor
 struct KeychainLiveTVSecretStore: LiveTVSecretStore {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    private let keychain = SharedKeychain(service: "com.cubbiestream.kyro.rooms.livetv")
+    #else
     private let keychain = SharedKeychain(service: "com.cubbiestream.kyro.livetv")
+    #endif
 
     func read(account: String) -> String? { keychain.get(account) }
     func save(_ value: String, account: String) -> Bool { keychain.set(value, for: account) }

@@ -242,7 +242,11 @@ final class KyroPodcastNotificationRouter {
 /// iOS decides when, or whether, this runs. Kyro asks no more often than the
 /// refresh setting and never polls while in the background.
 enum KyroPodcastBackgroundRefresh {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let identifier = "com.cubbiestream.kyro.rooms.podcasts-refresh"
+    #else
     static let identifier = "com.cubbiestream.kyro.podcasts-refresh"
+    #endif
 
     /// Called before launch finishes, as BGTaskScheduler requires.
     static func register() {

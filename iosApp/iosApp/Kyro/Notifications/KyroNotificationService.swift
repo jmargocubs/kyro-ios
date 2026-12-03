@@ -749,7 +749,11 @@ final class KyroNotifications {
 
 /// iOS decides when, or whether, this runs. Never real time.
 enum KyroNotificationBackgroundRefresh {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let identifier = "com.cubbiestream.kyro.rooms.notifications-refresh"
+    #else
     static let identifier = "com.cubbiestream.kyro.notifications-refresh"
+    #endif
 
     static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in

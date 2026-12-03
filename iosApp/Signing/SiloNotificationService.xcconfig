@@ -3,8 +3,11 @@
 // can override any of these by dropping a `Local.xcconfig` into this
 // directory.
 
-SILO_NOTIFICATION_SERVICE_BUNDLE_ID = com.cubbiestream.kyro.NotificationService
+SILO_IOS_BUNDLE_ID = com.cubbiestream.kyro
+SILO_NOTIFICATION_SERVICE_BUNDLE_ID = $(SILO_IOS_BUNDLE_ID).NotificationService
 SILO_NOTIFICATION_SERVICE_ENTITLEMENTS = NotificationService/NotificationService.entitlements
+SILO_APP_GROUP = group.com.cubbiestream.kyro
+SILO_KEYCHAIN_ACCESS_GROUP = com.cubbiestream.kyro.shared
 
 PRODUCT_BUNDLE_IDENTIFIER = $(SILO_NOTIFICATION_SERVICE_BUNDLE_ID)
 CODE_SIGN_ENTITLEMENTS = $(SILO_NOTIFICATION_SERVICE_ENTITLEMENTS)

@@ -16,7 +16,19 @@ import Security
 enum SharedStorage {
     /// Must match the `com.apple.security.application-groups` entitlement
     /// on both the main app and the extension.
-    static let appGroup = "group.com.cubbiestream.kyro"
+    static let appGroup: String = {
+        if let configured = Bundle.main.object(forInfoDictionaryKey: "SiloAppGroup") as? String {
+            let trimmed = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !trimmed.contains("$(") {
+                return trimmed
+            }
+        }
+        #if KYRO_ROOMS_EXPERIMENTAL
+        return "group.com.cubbiestream.kyro.rooms"
+        #else
+        return "group.com.cubbiestream.kyro"
+        #endif
+    }()
 
     /// Must match the `keychain-access-groups` entitlement on both sides.
     /// Resolved from a build-expanded Info.plist value so personal-team
@@ -24,6 +36,15 @@ enum SharedStorage {
     static let keychainAccessGroup = RuntimeConfiguration.sharedKeychainAccessGroup
 
     /// Shared Keychain service name. Same on both sides.
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let keychainService = "com.cubbiestream.kyro.rooms"
+
+    /// Every Keychain account the apps own starts with this prefix.
+    static let keychainAccountPrefix = "com.cubbiestream.kyro.rooms."
+
+    static let legacyKeychainService = "com.cubbiestream.kyro.rooms.legacy"
+    static let legacyKeychainAccountPrefix = "com.cubbiestream.kyro.rooms.legacy."
+    #else
     static let keychainService = "com.cubbiestream.kyro"
 
     /// Every Keychain account the apps own starts with this prefix.
@@ -37,6 +58,7 @@ enum SharedStorage {
     /// migrates it.
     static let legacyKeychainService = "com.continuum.app"
     static let legacyKeychainAccountPrefix = "com.continuum."
+    #endif
 
     /// The account that held `account` under the legacy service.
     static func legacyKeychainAccount(for account: String) -> String {
@@ -129,7 +151,11 @@ enum SharedStorage {
 }
 
 enum SideloadKeychainFallbackPolicy {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    private static let canonicalAccessGroup = "com.cubbiestream.kyro.rooms.shared"
+    #else
     private static let canonicalAccessGroup = "com.cubbiestream.kyro.shared"
+    #endif
 
     static func isEnabled(buildChannel: String, isPreIOS26: Bool) -> Bool {
         buildChannel == "sideload" && isPreIOS26

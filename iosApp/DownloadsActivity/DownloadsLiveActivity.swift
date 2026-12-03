@@ -14,7 +14,11 @@ struct SiloDownloadsActivityBundle: WidgetBundle {
 /// Island treatments. Tapping anywhere deep-links to the Downloads tab via
 /// the `kyro://downloads` route the app already handles.
 struct DownloadsLiveActivity: Widget {
+    #if KYRO_ROOMS_EXPERIMENTAL
+    private static let deepLink = URL(string: "kyrorooms://downloads")
+    #else
     private static let deepLink = URL(string: "kyro://downloads")
+    #endif
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadActivityAttributes.self) { context in

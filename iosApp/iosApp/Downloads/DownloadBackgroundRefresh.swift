@@ -13,12 +13,17 @@ enum DownloadBackgroundRefresh {
     /// Must stay listed in `BGTaskSchedulerPermittedIdentifiers`
     /// (iosApp/Info.plist); the scheduler rejects submissions for
     /// identifiers outside that allowlist.
+    #if KYRO_ROOMS_EXPERIMENTAL
+    static let taskIdentifier = "com.cubbiestream.kyro.rooms.downloads-refresh"
+    static let legacyTaskIdentifier = "com.cubbiestream.kyro.rooms.downloads-refresh.legacy"
+    #else
     static let taskIdentifier = "com.cubbiestream.kyro.downloads-refresh"
 
     /// The identifier builds before the continuum → silo rename submitted.
     /// A request they left pending survives the update, so it stays
     /// permitted and handled until the first launch cancels it.
     static let legacyTaskIdentifier = "com.continuum.play.downloads-refresh"
+    #endif
 
     /// A floor, not a promise — iOS picks the real cadence from usage
     /// patterns. Hours-scale matches the monitoring feature: new episodes
