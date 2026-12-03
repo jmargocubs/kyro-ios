@@ -10,7 +10,7 @@ struct KyroHomeCustomizationView: View {
 
     /// Silo's sections as Home last loaded them.
     private var sections: [KyroHomeSiloSection] { host.siloSections }
-    private var entries: [KyroHomeEntry] { host.arrangement.allEntries(for: sections) }
+    private var entries: [KyroHomeEntry] { host.presented.allEntries(for: sections) }
     private var titles: [String: String] {
         Dictionary(sections.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
     }
@@ -44,7 +44,9 @@ struct KyroHomeCustomizationView: View {
                 Button("Reset to Default Arrangement", role: .destructive) { host.resetArrangement() }
                     .disabled(host.arrangement.isDefault)
             } footer: {
-                Text("Default: Continue Watching, Next Up, then Sports Today, Recently Watched Live TV, Favorite Live TV Channels, My Teams, My Leagues and Upcoming Sports, then the rest of your server's rows.")
+                Text(KyroRoomsStore.isActive
+                     ? "Default: Continue Watching and Next Up, Continue Listening, your teams and today's games, favorite channels and stations, new episodes, then the rest of your server's rows. Empty shelves stay hidden."
+                     : "Default: Continue Watching, Next Up, then Sports Today, Recently Watched Live TV, Favorite Live TV Channels, My Teams, My Leagues and Upcoming Sports, then the rest of your server's rows.")
             }
 
             sportsFavoritesSections
@@ -98,7 +100,7 @@ struct KyroHomeCustomizationView: View {
             HStack(spacing: 12) {
                 Image(systemName: "server.rack").foregroundStyle(.secondary).frame(width: 24)
                 Toggle(titles[id].flatMap { $0.isEmpty ? nil : $0 } ?? "Unavailable Silo shelf", isOn: Binding(
-                    get: { !host.arrangement.hiddenSilo.contains(id) },
+                    get: { !host.presented.hiddenSilo.contains(id) },
                     set: { shown in host.update { $0.setHiddenSilo(id, !shown) } }))
                 Text("Silo").font(.caption2).foregroundStyle(.tertiary)
                 if editMode?.wrappedValue != .active { moveButtons(entry) }
@@ -111,7 +113,7 @@ struct KyroHomeCustomizationView: View {
                 Image(systemName: shelf.isPodcast ? "headphones" : shelf.isRadio ? "radio" : shelf.isLiveTV ? "dot.radiowaves.left.and.right" : "sportscourt")
                     .foregroundStyle(KyroTheme.accentInk).frame(width: 24)
                 Toggle(shelf.title, isOn: Binding(
-                    get: { !host.arrangement.isHidden(shelf) },
+                    get: { !host.presented.isHidden(shelf) },
                     set: { shown in host.update { $0.setHidden(shelf, !shown) } }))
                 Text("Kyro").font(.caption2).foregroundStyle(.tertiary)
                 if editMode?.wrappedValue != .active {

@@ -281,6 +281,40 @@ struct RecommendationsView: View {
     /// there are no recommendations (or they failed to load).
     @ViewBuilder
     private var pageContent: some View {
+        #if os(iOS)
+        if KyroRoomsStore.isActive { roomsContent } else { standardContent }
+        #else
+        standardContent
+        #endif
+    }
+
+    #if os(iOS)
+    /// Design Lab: Watch opens on the user's lists and libraries in every state, so it is never an
+    /// empty page when the server has nothing to recommend.
+    private var roomsContent: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: KyroDesign.Space.shelf) {
+                KyroWatchLanding()
+                if viewModel.sections.isEmpty {
+                    if let error = viewModel.error {
+                        ErrorView(state: error, onRetry: { Task { await viewModel.loadRecommendations() } })
+                            .frame(minHeight: 240)
+                    } else if viewModel.isLoading {
+                        PosterRowsSkeleton()
+                    }
+                }
+                ForEach(viewModel.sections) { recommendationRow($0) }
+            }
+            .padding(.top, SiloTheme.smallPadding)
+            .padding(.bottom, HomeFeedMetrics.bottomRunway)
+        }
+        .kyroRememberRootScroll()
+        .reportsPageChromeScroll()
+    }
+    #endif
+
+    @ViewBuilder
+    private var standardContent: some View {
         if !viewModel.sections.isEmpty {
             content
         } else {
@@ -329,19 +363,7 @@ struct RecommendationsView: View {
                 shortcutsRow
                     .padding(.horizontal, SiloTheme.padding)
 
-                ForEach(viewModel.sections) { section in
-                    SectionRow(
-                        section: section,
-                        onItemTap: { destinationContentId, item in
-                            router.navigate(
-                                to: .itemDetail(
-                                    destinationContentId: destinationContentId,
-                                    sectionItem: item
-                                )
-                            )
-                        }
-                    )
-                }
+                ForEach(viewModel.sections) { recommendationRow($0) }
             }
             .padding(.bottom, SiloTheme.largePadding)
         }
@@ -349,6 +371,20 @@ struct RecommendationsView: View {
         .kyroRememberRootScroll()
         #endif
         .reportsPageChromeScroll()
+    }
+
+    private func recommendationRow(_ section: ResolvedSection) -> some View {
+        SectionRow(
+            section: section,
+            onItemTap: { destinationContentId, item in
+                router.navigate(
+                    to: .itemDetail(
+                        destinationContentId: destinationContentId,
+                        sectionItem: item
+                    )
+                )
+            }
+        )
     }
 
     /// Shown when the server has no recommendation sections: rather than an

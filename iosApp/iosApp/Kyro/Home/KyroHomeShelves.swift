@@ -107,10 +107,26 @@ final class KyroHomeShelfHost {
         arrangement = KyroHomeArrangementStore.load(scope: scope, from: defaults)
     }
 
+    /// The arrangement as the current layout shows it. Home and Customize Home both use it.
+    var presented: KyroHomeArrangement { KyroRoomsStore.isActive ? arrangement.forRooms : arrangement }
+
+    /// The rows Home draws, without shelves of features hidden in Rooms.
+    func entries(for sections: [KyroHomeSiloSection]) -> [KyroHomeEntry] {
+        let showsWatch = KyroRoom.watch.sections.contains(where: KyroRoomsStore.shows)
+        return presented.entries(for: sections).filter { entry in
+            switch entry {
+            case .kyro(let shelf): KyroRoomsStore.shows(shelf.destination)
+            case .silo: showsWatch
+            }
+        }
+    }
+
     func update(_ change: (inout KyroHomeArrangement) -> Void) {
-        var updated = arrangement
+        let current = presented
+        var updated = current
         change(&updated)
-        guard updated != arrangement else { return }
+        guard updated != current else { return }
+        if KyroRoomsStore.isActive { updated.isRoomsCustomized = true }
         arrangement = updated
         KyroHomeArrangementStore.save(updated, scope: scope, to: defaults)
     }
@@ -120,7 +136,9 @@ final class KyroHomeShelfHost {
         KyroHomeArrangementStore.save(arrangement, scope: scope, to: defaults)
     }
 
-    private func isEnabled(_ shelf: KyroHomeShelf) -> Bool { !arrangement.isHidden(shelf) }
+    private func isEnabled(_ shelf: KyroHomeShelf) -> Bool {
+        !presented.isHidden(shelf) && KyroRoomsStore.shows(shelf.destination)
+    }
     var needsTodaySports: Bool { isEnabled(.sportsToday) || isEnabled(.upcomingSports) }
     var needsPodcastCache: Bool { isEnabled(.latestPodcasts) || isEnabled(.continuePodcasts) }
     var needsFollowedSports: Bool {
@@ -480,8 +498,11 @@ struct KyroHomeShelfRow: View {
 
     @ViewBuilder
     private func gameRail(_ games: [KyroSportsGame], host: KyroHomeShelfHost) -> some View {
-        let showQuickAdd = KyroHomeQuickAdd.isAvailable(for: shelf, hidden: host.arrangement.hidden)
-        if KyroHomeQuickAdd.drawsRail(gameCount: games.count, shelf: shelf, hidden: host.arrangement.hidden) {
+        let hidden = host.presented.hidden
+        let showQuickAdd = KyroHomeQuickAdd.isAvailable(for: shelf, hidden: hidden)
+        // Rooms shows no shelf that holds only its Add card; Customize Home adds teams and leagues.
+        if KyroHomeQuickAdd.drawsRail(gameCount: games.count, shelf: shelf, hidden: hidden),
+           !games.isEmpty || !KyroRoomsStore.isActive {
             KyroHomeRail(title: shelf.title, sizing: .tallestCard) {
                 ForEach(games) { game in
                     Button { host.event = KyroSportsEventSelection(game: game) } label: {

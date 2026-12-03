@@ -382,7 +382,7 @@ struct HomeView: View {
                                   onManageServers: { router.navigate(to: .serverList) })
                     } else if viewModel.isLoading {
                         PosterRowsSkeleton()
-                    } else if kyroShelfHost.arrangement.entries(for: []).isEmpty {
+                    } else if kyroShelfHost.entries(for: []).isEmpty {
                         EmptyStateView(icon: "rectangle.stack", title: "All Home shelves are hidden",
                             subtitle: "Choose Customize Home to show a shelf.")
                     } else {
@@ -393,7 +393,7 @@ struct HomeView: View {
                 }
                 .frame(minHeight: 280)
                 KyroHomeCustomizeButton()
-                ForEach(kyroShelfHost.arrangement.entries(for: []), id: \.self) { entry in
+                ForEach(kyroShelfHost.entries(for: []), id: \.self) { entry in
                     if case .kyro(let shelf) = entry { KyroHomeShelfRow(shelf: shelf) }
                 }
             }
@@ -432,11 +432,19 @@ struct HomeView: View {
                 // unchanged and keep the server's relative order.
                 KyroHomeCustomizeButton()
                 let byID = Dictionary(sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                let entries = kyroShelfHost.arrangement.entries(for: kyroSections)
+                let entries = kyroShelfHost.entries(for: kyroSections)
                 if entries.isEmpty {
                     EmptyStateView(icon: "rectangle.stack", title: "All Home shelves are hidden",
                                    subtitle: "Choose Customize Home to show a shelf.")
                         .frame(minHeight: 280)
+                }
+                if let hero = heroSection(entries: entries, byID: byID), let item = hero.items.first {
+                    KyroHomeHero(
+                        item: item,
+                        headerRunway: topRunwaySpacing(topSafeAreaInset: 0),
+                        onRemoveFromContinueWatching: HomeDismissal(item) == nil ? nil : { dismissContinueWatching(item) },
+                        onSetWatched: { await setWatched(item, played: $0) }
+                    )
                 }
                 let leadID = entries.lazy.compactMap { entry -> String? in
                     if case .silo(let id) = entry { return id }
@@ -445,7 +453,7 @@ struct HomeView: View {
                 ForEach(entries, id: \.self) { entry in
                     switch entry {
                     case .silo(let id):
-                        if let section = byID[id] {
+                        if let section = rowSection(id, entries: entries, byID: byID) {
                             feedSection(section, leadsPage: section.id == leadID)
                                 .onAppear { warmRows(after: section) }
                         }
@@ -474,6 +482,23 @@ struct HomeView: View {
         viewModel.sections.map {
             KyroHomeSiloSection(id: $0.id, type: $0.sectionType, title: $0.displayTitle(in: locale))
         }
+    }
+    #endif
+
+    #if os(iOS)
+    /// Rooms opens on what to resume, large. Only while Continue Watching leads Home, so a Home
+    /// the user arranged another way stays theirs.
+    private func heroSection(entries: [KyroHomeEntry], byID: [String: ResolvedSection]) -> ResolvedSection? {
+        guard KyroRoomsStore.isActive, case .silo(let id)? = entries.first, let section = byID[id],
+              HomeFeed.isResume(section), let item = section.items.first, !item.isAudiobook else { return nil }
+        return section
+    }
+
+    /// The row's section, without the title the hero already shows.
+    private func rowSection(_ id: String, entries: [KyroHomeEntry], byID: [String: ResolvedSection]) -> ResolvedSection? {
+        guard let section = byID[id] else { return nil }
+        guard heroSection(entries: entries, byID: byID)?.id == id else { return section }
+        return section.items.count > 1 ? section.replacingItems(Array(section.items.dropFirst())) : nil
     }
     #endif
 
@@ -520,7 +545,7 @@ struct HomeView: View {
     private func warmRows(after section: ResolvedSection) {
         #if os(iOS)
         let byID = Dictionary(feedSections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let visible = kyroShelfHost.arrangement.entries(for: kyroSections).compactMap { entry -> ResolvedSection? in
+        let visible = kyroShelfHost.entries(for: kyroSections).compactMap { entry -> ResolvedSection? in
             guard case .silo(let id) = entry else { return nil }
             return byID[id]
         }

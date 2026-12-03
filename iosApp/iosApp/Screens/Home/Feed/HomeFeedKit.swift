@@ -199,7 +199,7 @@ private struct OptionalAccessibilityAction: ViewModifier {
 /// in — and `HomeViewModel`'s dismiss/watched mutations become unreachable.
 /// Same action set and ordering as `MediaCard`: watched toggle, personal
 /// lists, then the destructive removal.
-private struct HomeCardMenu: ViewModifier {
+struct HomeCardMenu: ViewModifier {
     let item: SectionItem
     let onRemoveFromContinueWatching: (() -> Void)?
     let onSetWatched: ((Bool) async -> Bool)?
