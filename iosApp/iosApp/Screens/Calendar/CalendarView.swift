@@ -109,20 +109,21 @@ struct CalendarView: View {
             #if os(iOS)
             .kyroRememberRootScroll()
             #endif
-            .siloScrollEdgeEffect()
-            // Build 165: the week card was a top safe-area inset, so the
-            // agenda scrolled behind its translucent glass and showed through
-            // it. In its own header band the entries start below the card.
+            // The week card sits in its own band above this scroll view, so
+            // no bar overlaps the agenda and it needs no soft top edge; rows
+            // clip at the band's lower edge instead of sliding under glass.
             .siloPinnedTopHeader {
                 phoneWeekStrip(proxy: proxy)
             }
         }
     }
 
-    /// Pinned glass card holding the top-bar actions and week strip, in a
-    /// header band above the agenda's scroll view. The scroll view starts
-    /// below the card, so `scrollTo(_, anchor: .top)` lands a tapped day's
-    /// shelf just below it.
+    /// Pinned glass card with only calendar controls: month, Today, the week
+    /// strip (previous/next week, day selection and per-day counts). Global
+    /// navigation (Search, remote, More, profile) lives in the app's own
+    /// chrome; the leading toggle only appears where the iPad sidebar is
+    /// collapsed. The scroll view starts below the card, so
+    /// `scrollTo(_, anchor: .top)` lands a tapped day's shelf just below it.
     private func phoneWeekStrip(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
@@ -131,6 +132,8 @@ struct CalendarView: View {
                 Text(viewModel.week.monthLabel)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.siloOnSurface)
+
+                Spacer(minLength: 8)
 
                 if !viewModel.isCurrentWeek {
                     Button(.calendarToday) { returnToToday(proxy: proxy) }
@@ -142,19 +145,10 @@ struct CalendarView: View {
                         .siloGlass(in: .capsule)
                         .accessibilityLabel(Text(.calendarJumpToToday))
                 }
-
-                Spacer(minLength: 8)
-
-                TabTopBarActions(
-                    onSearch: { openUtility(.search) },
-                    onOpenSettings: { openUtility(.settings) },
-                    onOpenRequests: { openUtility(.requestsHub) },
-                    onSwitchProfile: {
-                        router.switchProfile()
-                    },
-                    onSignOut: { router.signOutAndReset() }
-                )
             }
+            // Same height with or without Today, so paging weeks never
+            // nudges the strip or the agenda below it.
+            .frame(minHeight: 30)
             .clearsWindowControls()
 
             CalendarWeekStrip(
@@ -180,18 +174,6 @@ struct CalendarView: View {
         .padding(.top, SiloTheme.smallPadding)
         .padding(.bottom, SiloTheme.smallPadding)
         .frame(maxWidth: .infinity)
-    }
-
-    @MainActor
-    private func openUtility(_ route: Route) {
-        #if os(iOS)
-        if KyroUnifiedNavigation.isActive,
-           case .destination(let destination)? = KyroSidebarNavigator.item(for: route) {
-            KyroSidebarNavigator.shared.open(destination, router: router, navigation: .shared)
-            return
-        }
-        #endif
-        router.navigate(to: route)
     }
 
     /// "Today" returns to the current week *and* scrolls to today's shelf —

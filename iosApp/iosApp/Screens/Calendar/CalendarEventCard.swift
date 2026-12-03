@@ -248,7 +248,7 @@ private struct CalendarCardCaption: View {
             Text(event.title)
                 .font(.siloCardTitle)
                 .foregroundColor(isFocused ? .siloOnSurface : .siloOnSurface.opacity(0.85))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2, reservesSpace: reservesTitleLines)
 
             if let subtitle {
                 Text(subtitle)
@@ -258,6 +258,14 @@ private struct CalendarCardCaption: View {
             }
         }
         .frame(width: cardWidth, alignment: .leading)
+    }
+
+    /// iPhone shelves align cards by their top edge, so a one-line title
+    /// needs no reserved second line; reserving it left a blank line between
+    /// the title and the episode line. Centre-aligned rails (iPad, tvOS)
+    /// still reserve it so artwork stays level.
+    private var reservesTitleLines: Bool {
+        !HorizontalMediaRailLayout.isPhone
     }
 
     /// "S5 · E14 · Ozymandias" for episodes, "Season 2" for premieres,

@@ -14,6 +14,7 @@ enum KyroBuild165HostChecks {
     static func main() throws {
         try searchFieldLayout()
         try utilityRootThemeAndHeaders()
+        try calendarFinalLayout()
         try radioFavoritesClassification()
         try versionMarkers()
         print("Build 165 search layout and radio favorites: \(count) checks passed.")
@@ -95,6 +96,38 @@ enum KyroBuild165HostChecks {
               "Settings keeps its intentional hidden tab bar")
         check(content.contains("ToolbarItem(placement: .topBarLeading) { KyroSidebarMenuButton() }"),
               "utility roots keep the sidebar button")
+    }
+
+    /// Build 165 Calendar final pass: the empty large-title row, the global
+    /// actions inside the week card, and the reserved blank caption line.
+    private static func calendarFinalLayout() throws {
+        let content = try source("ContentView.swift")
+        check(content.contains(".navigationBarTitleDisplayMode(\n                activeUtilityRoot?.item == .destination(.calendar) ? .inline : .automatic\n            )"),
+              "the shell gives the Calendar utility root an inline bar, with no empty large-title row")
+
+        let calendar = try source("Screens/Calendar/CalendarView.swift")
+        let card = calendar.components(separatedBy: "private func phoneWeekStrip").last?
+            .components(separatedBy: "/// \"Today\" returns to the current week").first ?? ""
+        check(!card.contains("TabTopBarActions") && !calendar.contains("openUtility")
+              && !card.contains("switchProfile") && !card.contains("signOutAndReset"),
+              "the week card drops the global More, Search, remote and profile actions")
+        check(card.contains("viewModel.week.monthLabel") && card.contains("returnToToday(proxy: proxy)")
+              && card.contains("CalendarWeekStrip(") && card.contains("eventCount: { viewModel.events(on: $0).count }"),
+              "the card keeps month, Today, week paging, day selection and counts")
+        check(card.contains("SidebarToggleButton()"), "the collapsed iPad sidebar keeps its toggle")
+        check(card.contains(".frame(minHeight: 30)"), "showing Today does not change the card height")
+
+        let phone = calendar.components(separatedBy: "private var phoneContent: some View").last?
+            .components(separatedBy: "private func phoneWeekStrip").first ?? ""
+        check(!phone.contains(".siloScrollEdgeEffect()") && phone.contains(".siloPinnedTopHeader {"),
+              "the agenda sits below the card with no soft top edge left from the old inset")
+        check(calendar.contains("proxy.scrollTo(day, anchor: .top)") && calendar.contains("proxy.scrollTo(today, anchor: .top)"),
+              "day selection and Today still scroll the chosen shelf to the top")
+
+        let eventCard = try source("Screens/Calendar/CalendarEventCard.swift")
+        check(eventCard.contains(".lineLimit(2, reservesSpace: reservesTitleLines)")
+              && eventCard.contains("!HorizontalMediaRailLayout.isPhone"),
+              "iPhone captions keep the episode line right under a one-line title; iPad and tvOS still reserve")
     }
 
     private static func radioFavoritesClassification() throws {

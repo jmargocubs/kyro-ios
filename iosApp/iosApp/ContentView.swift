@@ -3631,6 +3631,14 @@ struct MainTabView: View {
             // preferences from pages inside a Tab can lose to the hidden bar
             // requested by the pinned page underneath them.
             .toolbar(activeUtilityRoot == nil ? .automatic : .visible, for: .navigationBar)
+            // Calendar's own inline request sits inside a Tab and never reaches
+            // this stack, so the bar kept the root's large-title mode: an empty
+            // large-title row above the week card, plus large-title tracking of
+            // the agenda's scroll view. Set it here. Other roots keep .automatic
+            // (unchanged); Search's approved Build 165 layout is not touched.
+            .navigationBarTitleDisplayMode(
+                activeUtilityRoot?.item == .destination(.calendar) ? .inline : .automatic
+            )
             .toolbar {
                 if let utility = activeUtilityRoot, router.path.isEmpty {
                     ToolbarItem(placement: .topBarLeading) { KyroSidebarMenuButton() }
