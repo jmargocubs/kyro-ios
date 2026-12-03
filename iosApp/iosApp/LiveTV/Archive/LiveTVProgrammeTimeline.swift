@@ -158,18 +158,80 @@ struct LiveTVProgrammeTimeline: Equatable, Sendable {
         }
     }
 
-    static func dayTitle(_ day: Date, today: Date, calendar: Calendar = .current) -> String {
+    static func dayTitle(_ day: Date, today: Date, calendar: Calendar = .current, longDates: Bool = false) -> String {
         if day == today { return "Today" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: today), day == yesterday { return "Yesterday" }
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: today), day == tomorrow { return "Tomorrow" }
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("EEE d")
+        formatter.locale = calendar.locale ?? .current
+        // "Tuesday, December 1" on the portrait timeline; "Tue 1" on the landscape day tabs.
+        formatter.setLocalizedDateFormatFromTemplate(longDates ? "EEEEMMMMd" : "EEE d")
         return formatter.string(from: day)
     }
 
+    /// Build 166: the portrait watch screen's timeline. One list, newest first: a few upcoming
+    /// programmes, the one on now, then earlier ones back through the archive, grouped under
+    /// Tomorrow / Today / Yesterday / dated headers in the viewer's calendar. No date tabs.
+    ///
+    /// Upcoming programmes are capped at `maximumUpcoming` (the nearest ones) so the programme on
+    /// now stays near the top; everything earlier is kept, already bounded by `make`.
+    func portraitSections(now: Date, calendar: Calendar = .current, maximumUpcoming: Int = 3) -> [Day] {
+        let upcoming = entries.filter { $0.phase == .upcoming }.prefix(max(0, maximumUpcoming))
+        let rest = entries.filter { $0.phase != .upcoming }
+        let ordered = (Array(upcoming) + rest).sorted { $0.start > $1.start }
+        let today = calendar.startOfDay(for: now)
+        var days: [Day] = []
+        for entry in ordered {
+            let day = calendar.startOfDay(for: entry.start)
+            if let last = days.last, last.id == day {
+                days[days.count - 1] = Day(id: day, title: last.title, entries: last.entries + [entry])
+            } else {
+                days.append(Day(id: day, title: Self.dayTitle(day, today: today, calendar: calendar, longDates: true),
+                                entries: [entry]))
+            }
+        }
+        return days
+    }
+
+    /// Whether the timeline offers any archive playback at all, so a channel without catch-up
+    /// shows its schedule without play controls or a misleading "earlier programmes" promise.
+    var offersArchive: Bool { entries.contains { $0.isPlayable } }
+
     private static func key(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970.rounded()) }
+}
+
+/// Build 166: the line under the portrait player. Live: the guide's programme on now (never a
+/// provider placeholder or a guess) or just the channel. Archive: the requested programme, which
+/// keeps its own identity even while a different programme airs live.
+struct LiveTVWatchNowPlaying: Equatable, Sendable {
+    let title: String
+    /// "US: ESPN FHD · 8:15 – 10:15 PM", or the channel's category when nothing is listed.
+    let subtitle: String
+    let isLive: Bool
+    /// "CATCH-UP" or "START OVER" while the archive plays.
+    let tag: String?
+
+    static func make(channelName: String, category: String, archive: LiveTVArchiveRequest?,
+                     live: LiveTVNowPlayingInfo?) -> Self {
+        if let archive {
+            return Self(title: archive.programmeTitle,
+                        subtitle: "\(channelName) · \(window(archive.programmeStart, archive.programmeEnd))",
+                        isLive: false, tag: archive.kind == .startOver ? "START OVER" : "CATCH-UP")
+        }
+        if let live {
+            return Self(title: live.title, subtitle: "\(channelName) · \(window(live.start, live.end))",
+                        isLive: true, tag: nil)
+        }
+        let trimmed = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Self(title: channelName, subtitle: trimmed.isEmpty ? "Live TV" : trimmed, isLive: true, tag: nil)
+    }
+
+    /// "8:15 – 10:15 PM" style, in the viewer's zone.
+    static func window(_ start: Date, _ end: Date) -> String {
+        "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
+    }
 }
 
 /// The player overlay's programme line: what is on, its window, what follows, and the share

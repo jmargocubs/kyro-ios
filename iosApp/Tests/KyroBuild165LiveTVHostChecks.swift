@@ -407,8 +407,9 @@ enum KyroBuild165LiveTVHostChecks {
         let watch = try String(contentsOfFile: "iosApp/LiveTV/LiveTVWatchView.swift", encoding: .utf8)
         let player = try String(contentsOfFile: "iosApp/LiveTV/LiveTVPlayerView.swift", encoding: .utf8)
         check(strip.contains(".disabled(!entry.isPlayable)"), "unplayable cards are not buttons")
-        check(watch.contains("} else if let current, current.isPlayable {"), "Start Over appears only where it can play")
-        check(watch.contains("if support.isPlaybackImplemented {"), "an M3U archive is named, not offered")
+        // Build 166 moved the portrait timeline into LiveTVWatchProgrammesPane; same contracts.
+        check(watch.contains("} else if isCurrent, entry.isPlayable {"), "Start Over appears only where it can play")
+        check(watch.contains("!support.isPlaybackImplemented {"), "an M3U archive is named, not offered")
         check(player.contains("if !isShowingPanel {") && player.contains("LiveTVProgrammeStrip("),
               "the strip replaces the overlay over the playing picture; the player is not dismissed")
         check(player.contains("private var programmePanelAvailable: Bool { service != nil }"),

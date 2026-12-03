@@ -4,11 +4,14 @@ import SwiftUI
 
 /// The portrait watch screen, opened by choosing a channel in the guide on iPhone.
 ///
-/// A 16:9 frame pinned at the top hosts the one Live TV session's engine surface. Below it, the
-/// Details tab describes what is airing and the Guide tab is the regular guide, scrolling on its
-/// own while the stream plays. A guide tap retunes the same session in place. Full Screen hands
-/// the stream to the existing full-screen player, and Picture in Picture goes through the same
-/// presentation as that player, so no second engine, session or audio claim exists.
+/// Build 166 (references IMG_8880–8883): a compact header (close, channel, Channels, favorite),
+/// the 16:9 frame hosting the one Live TV session's engine surface, the programme playing with
+/// LIVE / Return to Live, and the programme timeline underneath, newest first, where an earlier
+/// programme plays from the provider's archive in one tap without leaving the screen. The header's
+/// Channels control swaps the timeline for the regular guide; a guide tap retunes the same session
+/// in place. Full Screen hands the stream to the existing full-screen player, and Picture in
+/// Picture goes through the same presentation as that player, so no second engine, session or
+/// audio claim exists.
 struct LiveTVWatchView: View {
     @Bindable var service: LiveTVService
 
@@ -32,7 +35,10 @@ struct LiveTVWatchView: View {
     /// True only after the nested full-screen Aether surface has bound. Until then the portrait
     /// surface remains mounted, preventing the previously observed empty-frame handoff.
     @State private var fullscreenSurfaceMounted = false
-    @Namespace private var tabIndicator
+    /// Build 166: catch-up capability and the archive's listings behind the timeline.
+    @State private var timelineModel = LiveTVProgrammeTimelineModel()
+    /// Build 166: bumped by LIVE so the timeline scrolls back to what is playing.
+    @State private var scrollToNowToken = 0
 
     private var presentation: LiveTVPresentation { service.presentation }
     private var session: LiveTVPlayerSession { service.playerSession }
@@ -45,8 +51,15 @@ struct LiveTVWatchView: View {
     var body: some View {
         let _ = KyroPerformanceDiagnostics.event("Watch body", .watchBody)
         VStack(spacing: 0) {
+            header
             playerFrame
-            tabBar
+            if let channel {
+                LiveTVWatchNowPlayingRow(service: service, channel: channel, playingArchive: playingArchive) {
+                    select(.details)
+                    scrollToNowToken &+= 1
+                }
+                Divider().opacity(0.5)
+            }
             tabContent
         }
         .liveTVPageBackground()
@@ -126,6 +139,7 @@ struct LiveTVWatchView: View {
             pictureInPicture.stopForReturnToPresentedPlayer(owner: session)
         }
         .onDisappear {
+            timelineModel.cancel()
             // A full-screen cover may make SwiftUI report this view as disappeared before its
             // player activates. Keep the landscape permission during that one-surface handoff.
             if !presentation.isWatchExpanded { orientationCoordinator.watchScreenDidDisappear() }
@@ -221,20 +235,15 @@ struct LiveTVWatchView: View {
             .animation(.easeInOut(duration: 0.2), value: controls.isVisible)
     }
 
-    /// Close at the leading corner, Picture in Picture and Full Screen at the trailing one, and the
-    /// transport control in the middle. The channel's name is in Details and highlighted in the
-    /// Guide, so nothing is written over the picture.
+    /// Settings, Picture in Picture and Full Screen at the trailing corner and the transport
+    /// control in the middle. Close lives in the header above the picture (Build 166), and the
+    /// programme is named on the line below it, so nothing is written over the picture.
     private func controlsOverlay(_ channel: LiveTVChannel) -> some View {
         LiveTVInlineControlsOverlay(transport: LiveTVTransportControl(state: session.state)) {
             controls.interact()
             session.togglePlayback()
         } leading: {
-            LiveTVInlineIconButton(symbol: "xmark", label: "Stop Live TV", identifier: "liveTVWatchClose") {
-                controls.cancel()
-                session.stop()
-                dismiss()
-            }
-            .accessibilityHint("Stops \(channel.name) and closes the player")
+            EmptyView()
         } trailing: {
             if let aether = (session.engine as? AetherLiveTVEngine)?.engine {
                 LiveTVBasicControlsButton(engine: aether) { presenting in
@@ -267,45 +276,68 @@ struct LiveTVWatchView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: Tabs
+    // MARK: Header and lower pane
 
-    private var tabBar: some View {
+    /// The reference's compact header: close at the leading edge, the channel's name centred,
+    /// Channels (the guide) and favorite at the trailing edge.
+    private var header: some View {
         HStack(spacing: 0) {
-            ForEach(LiveTVWatchTab.allCases) { item in
-                Button {
-                    // No animation transaction: Details and the Guide are both transparent and
-                    // full height, so animating the swap cross-faded one list through the other
-                    // (Build 50 recording, 3:28.6 and 3:30.0). Only the indicator animates.
-                    select(item)
-                } label: {
-                    VStack(spacing: 8) {
-                        Text(item.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(tab == item ? LiveTVAccent.primaryText : Color.siloSecondaryText)
-                        ZStack {
-                            Capsule().fill(Color.clear).frame(height: 3)
-                            if tab == item {
-                                Capsule()
-                                    .fill(LiveTVAccent.primaryText)
-                                    .frame(height: 3)
-                                    .matchedGeometryEffect(id: "indicator", in: tabIndicator)
-                            }
-                        }
-                    }
-                    .padding(.top, 12)
-                    .frame(maxWidth: .infinity)
+            Button(action: close) {
+                Image(systemName: "chevron.down")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.siloOnSurface)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .accessibilityHint(channel.map { "Stops \($0.name) and closes the player" } ?? "Closes the player")
+            .accessibilityIdentifier("liveTVWatchClose")
+            Spacer(minLength: 0)
+            Button {
+                select(tab == .guide ? .details : .guide)
+            } label: {
+                Image(systemName: tab == .guide ? "list.bullet.below.rectangle" : "square.grid.2x2")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(tab == .guide ? LiveTVAccent.primaryText : Color.siloOnSurface)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tab == .guide ? "Programmes" : "Channels")
+            .accessibilityHint(tab == .guide ? "Shows this channel's programmes" : "Shows the guide to switch channel")
+            .accessibilityIdentifier("liveTVWatchTab.\(tab == .guide ? LiveTVWatchTab.details.rawValue : LiveTVWatchTab.guide.rawValue)")
+            if let channel {
+                let isFavorite = service.isFavorite(channel)
+                Button {
+                    service.toggleFavorite(channel)
+                } label: {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(isFavorite ? LiveTVAccent.ember : Color.siloOnSurface)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
-                .accessibilityIdentifier("liveTVWatchTab.\(item.rawValue)")
+                .accessibilityLabel(isFavorite ? "Remove \(channel.name) from Favorites" : "Add \(channel.name) to Favorites")
+                .accessibilityIdentifier("liveTVWatchFavorite")
             }
         }
+        .padding(.horizontal, 6)
+        .frame(height: 48)
+        .overlay {
+            Text(channel?.name ?? "")
+                .font(.headline)
+                .foregroundStyle(Color.siloOnSurface)
+                .lineLimit(1)
+                .padding(.horizontal, 104)
+                .accessibilityAddTraits(.isHeader)
+        }
         .background(LiveTVSurface.canvas)
-        .overlay(alignment: .bottom) { Divider() }
-        .animation(.snappy(duration: 0.25), value: tab)
     }
 
+    /// The timeline, or the guide once Channels has been opened. The guide mounts on first use
+    /// and then stays, so its scroll position, filters and search survive switching back.
     private var tabContent: some View {
         ZStack {
             if hasOpenedGuide {
@@ -316,16 +348,17 @@ struct LiveTVWatchView: View {
                     .accessibilityHidden(tab != .guide)
             }
             if tab == .details, let channel {
-                LiveTVWatchDetailsView(
-                    service: service, channel: channel,
-                    qualityBadges: quality.badges,
-                    canPictureInPicture: pictureInPicture.isSupported && pictureInPicture.hasSource,
-                    isPictureInPicturePossible: pictureInPicture.isPossible,
-                    onFullScreen: expand,
-                    onPictureInPicture: { pictureInPicture.toggle() })
+                LiveTVWatchProgrammesPane(service: service, channel: channel, model: timelineModel,
+                                          playingArchive: playingArchive, scrollToNowToken: scrollToNowToken)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The catch-up or Start Over request playing on the channel shown, if any.
+    private var playingArchive: LiveTVArchiveRequest? {
+        guard let archive = session.activeArchive, archive.channelID == channel?.id else { return nil }
+        return archive
     }
 
     // MARK: Actions
@@ -345,6 +378,13 @@ struct LiveTVWatchView: View {
             lastChannel = selected
         }
         controls.interact()
+    }
+
+    /// Close stops the channel, as the Build 165 corner control did.
+    private func close() {
+        controls.cancel()
+        session.stop()
+        dismiss()
     }
 
     private func expand() {
@@ -402,305 +442,372 @@ private struct LiveTVWatchGuideTab: View, Equatable {
     }
 }
 
-/// The Details tab: the channel, what is airing with its progress, two compact actions and what
-/// follows, all from the guide data Live TV already holds. The Guide has its own tab, so Details
-/// does not repeat it.
-private struct LiveTVWatchDetailsView: View {
-    @Bindable var service: LiveTVService
+/// Build 166: the line under the portrait player, after the reference: what is playing, the
+/// channel and its window, and LIVE. LIVE is red while live; from the archive it is the Return to
+/// Live control.
+private struct LiveTVWatchNowPlayingRow: View {
+    let service: LiveTVService
     let channel: LiveTVChannel
-    /// Qualities the engine detected in the playing stream; empty until it reports them.
-    let qualityBadges: [LiveTVQualityBadge]
-    let canPictureInPicture: Bool
-    let isPictureInPicturePossible: Bool
-    let onFullScreen: () -> Void
-    let onPictureInPicture: () -> Void
-    @State private var isSummaryExpanded = false
-    /// Build 165: catch-up capability and the archive's listings for the timeline.
-    @State private var timelineModel = LiveTVProgrammeTimelineModel()
-
-    /// The catch-up or Start Over request playing on this channel, if any.
-    private var playingArchive: LiveTVArchiveRequest? {
-        guard let archive = service.playerSession.activeArchive, archive.channelID == channel.id else { return nil }
-        return archive
-    }
+    let playingArchive: LiveTVArchiveRequest?
+    let onLive: () -> Void
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let now = context.date
-            let details = LiveTVWatchDetails.make(
-                channel: channel,
-                programs: service.guidePrograms(
-                    for: channel, overlapping: DateInterval(start: now, duration: LiveTVWatchDetails.lookahead)),
-                fallback: service.programPair(for: channel, at: now),
-                now: now)
-            let timeline = timelineModel.timeline(for: channel, service: service, now: now)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header(details)
-                    nowAiring(details, now: now)
-                    actions(current: timeline.current)
-                    if !details.upcoming.isEmpty { upNext(details.upcoming, now: now) }
-                    catchUp(timeline, now: now)
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .onChange(of: channel.id) { isSummaryExpanded = false }
-        .task(id: channel.id) { timelineModel.load(channel, service: service) }
-        .onDisappear { timelineModel.cancel() }
-        .accessibilityIdentifier("liveTVWatchDetails")
-    }
-
-    private func header(_ details: LiveTVWatchDetails) -> some View {
-        let isFavorite = service.isFavorite(channel)
-        return HStack(spacing: 12) {
-            LiveTVChannelLogo(channel: channel, size: CGSize(width: 48, height: 38))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(details.channelName)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(Color.siloOnSurface)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    // Build 165: playing from the archive is not live.
-                    Text(playingArchive.map { $0.kind == .startOver ? "START OVER" : "CATCH-UP" } ?? "LIVE")
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(playingArchive == nil ? LiveTVAccent.live : LiveTVAccent.primary,
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    if let category = details.channelCategory {
-                        Text(category)
-                            .font(.caption)
+            let model = LiveTVWatchNowPlaying.make(
+                channelName: channel.name, category: channel.category, archive: playingArchive,
+                live: LiveTVNowPlayingInfo.make(
+                    programs: service.guidePrograms(for: channel, overlapping: DateInterval(start: now, duration: 6 * 60 * 60)),
+                    fallback: service.isGuideStale ? LiveTVProgramPair(current: nil, next: nil) : service.programPair(for: channel, at: now),
+                    now: now, isPlaceholder: LiveTVEventChannel.isPlaceholderTitle))
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.title)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Color.siloOnSurface)
+                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        if let tag = model.tag {
+                            Text(tag)
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(LiveTVAccent.primary, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
+                        Text(model.subtitle)
+                            .font(.subheadline)
                             .foregroundStyle(Color.siloSecondaryText)
                             .lineLimit(1)
                     }
-                    LiveTVQualityBadgeRow(badges: qualityBadges)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 8)
+                liveControl(isLive: model.isLive)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .accessibilityIdentifier("liveTVWatchNowPlaying")
+    }
+
+    /// The reference's LIVE capsule: a red dot while live (it scrolls the timeline back to now),
+    /// a grey dot while the archive plays (it returns to live).
+    private func liveControl(isLive: Bool) -> some View {
+        Button {
+            if !isLive { service.returnToLive() }
+            onLive()
+        } label: {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(isLive ? LiveTVAccent.live : Color.white.opacity(0.45))
+                    .frame(width: 8, height: 8)
+                Text("LIVE")
+                    .font(.footnote.weight(.bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Color.siloOnSurface)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(LiveTVSurface.row, in: Capsule())
+            .overlay { Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isLive ? "Live" : "Return to Live")
+        .accessibilityHint(isLive ? "Shows what is on now" : "Leaves the archive and plays the channel live")
+        .accessibilityIdentifier("liveTVWatchReturnToLive")
+    }
+}
+
+/// Build 166: the portrait programme timeline (reference IMG_8880/8881). One newest-first list
+/// grouped by day: a few upcoming programmes, the one on now, then earlier ones through the
+/// provider's archive. The player above stays visible while this scrolls. Listings come from the
+/// guide plus, for an Xtream channel with an archive, the panel's own list (one cached request);
+/// rows are lazy, and the list is rebuilt only on the minute clock.
+private struct LiveTVWatchProgrammesPane: View {
+    let service: LiveTVService
+    let channel: LiveTVChannel
+    let model: LiveTVProgrammeTimelineModel
+    let playingArchive: LiveTVArchiveRequest?
+    /// Changes when LIVE asks the list to scroll back to now.
+    let scrollToNowToken: Int
+    @State private var expandedID: String?
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let now = context.date
+            let timeline = model.timeline(for: channel, service: service, now: now)
+            let sections = timeline.portraitSections(now: now)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(sections) { day in
+                            dayHeader(day.title)
+                                .id(day.id)
+                            ForEach(day.entries) { entry in
+                                row(entry, timeline: timeline, now: now)
+                                    .id(entry.id)
+                            }
+                        }
+                        footer(timeline)
+                    }
+                    .padding(.bottom, 24)
+                }
+                .scrollIndicators(.hidden)
+                .onChange(of: scrollToNowToken) { _, _ in
+                    guard let target = playingArchive?.programmeID ?? timeline.current?.id else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(target, anchor: .center) }
                 }
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button {
-                service.toggleFavorite(channel)
-            } label: {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(isFavorite ? LiveTVAccent.ember : Color.siloOnSurface)
-                    .frame(width: 36, height: 36)
+        }
+        .task(id: channel.id) { model.load(channel, service: service) }
+        .onChange(of: channel.id) { expandedID = nil }
+        .accessibilityIdentifier("liveTVWatchTimeline")
+    }
+
+    private func dayHeader(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.footnote.weight(.semibold))
+            .tracking(1.2)
+            .foregroundStyle(Color.siloSecondaryText)
+            .padding(.leading, LiveTVTimelineMetrics.railX + 22)
+            .padding(.top, 18)
+            .padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ entry: LiveTVProgrammeTimeline.Entry, timeline: LiveTVProgrammeTimeline, now: Date) -> some View {
+        LiveTVWatchTimelineRow(
+            entry: entry, now: now,
+            isPlayingArchive: playingArchive?.programmeID == entry.id && playingArchive?.channelID == channel.id,
+            isLivePlaying: playingArchive == nil && entry.phase == .current,
+            isNextUpcoming: entry.id == timeline.next?.id,
+            isExpanded: expandedID == entry.id,
+            session: service.playerSession,
+            onToggleDetails: {
+                withAnimation(.snappy(duration: 0.2)) { expandedID = expandedID == entry.id ? nil : entry.id }
+            },
+            onPlay: { service.playFromArchive(entry, on: channel) })
+    }
+
+    /// What the list cannot show, said plainly: still loading, nothing listed, or no catch-up on
+    /// this channel (so there are no play controls to look for).
+    @ViewBuilder
+    private func footer(_ timeline: LiveTVProgrammeTimeline) -> some View {
+        let note: String? = if timeline.entries.isEmpty {
+            service.isGuideLoading || service.isGuideChannelLoading(channel) || model.isLoadingArchive
+                ? nil : "No programme information for this channel."
+        } else if model.isLoadingArchive, model.support?.source == .xtream {
+            nil
+        } else if let support = model.support, !support.isPlaybackImplemented {
+            "This playlist marks the channel as having catch-up. Kyro plays catch-up from Xtream accounts only."
+        } else if model.support == nil, model.channelID == channel.id, !model.isLoadingArchive {
+            "Catch-up isn't available on this channel."
+        } else if model.archiveListingFailed {
+            "The provider's programme list didn't load. Earlier programmes from the guide are shown."
+        } else {
+            nil
+        }
+        if model.isLoadingArchive, model.support?.source == .xtream || timeline.entries.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(timeline.entries.isEmpty ? "Loading programmes…" : "Loading earlier programmes…")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.siloSecondaryText)
+            }
+            .padding(.leading, LiveTVTimelineMetrics.railX + 22)
+            .padding(.vertical, 14)
+        } else if let note {
+            Text(note)
+                .font(.subheadline)
+                .foregroundStyle(Color.siloSecondaryText)
+                .padding(.leading, LiveTVTimelineMetrics.railX + 22)
+                .padding(.trailing, 16)
+                .padding(.vertical, 14)
+        }
+    }
+}
+
+/// One timeline row: start time, the rail with its marker, the title, and the trailing control.
+/// The programme on now is bold with a white marker and START (where the archive can restart it);
+/// the archive programme playing is red with its playback position; earlier programmes the
+/// archive holds carry a play button; upcoming ones are quieter and never playable.
+private struct LiveTVWatchTimelineRow: View {
+    let entry: LiveTVProgrammeTimeline.Entry
+    let now: Date
+    let isPlayingArchive: Bool
+    let isLivePlaying: Bool
+    let isNextUpcoming: Bool
+    let isExpanded: Bool
+    let session: LiveTVPlayerSession
+    let onToggleDetails: () -> Void
+    let onPlay: () -> Void
+
+    private var isCurrent: Bool { entry.phase == .current }
+    private var isUpcoming: Bool { entry.phase == .upcoming }
+    private var isEmphasised: Bool { isCurrent || isPlayingArchive }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text(entry.start, format: .dateTime.hour().minute())
+                .font(isEmphasised ? .subheadline.weight(.semibold) : .subheadline)
+                .monospacedDigit()
+                .foregroundStyle(isEmphasised ? Color.siloOnSurface : Color.siloSecondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: LiveTVTimelineMetrics.railX - 8, alignment: .trailing)
+                .padding(.top, 3)
+            rail
+            VStack(alignment: .leading, spacing: 6) {
+                Button(action: onToggleDetails) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(entry.title)
+                            .font(isEmphasised ? .headline : .body)
+                            .foregroundStyle(titleColor)
+                            .lineLimit(isExpanded ? nil : 1)
+                            .multilineTextAlignment(.leading)
+                        if isPlayingArchive {
+                            LiveTVWatchArchiveRowProgress(session: session)
+                        } else if isCurrent {
+                            LiveTVTimelineBar(value: LiveTVWatchDetails.progress(start: entry.start, end: entry.end, now: now),
+                                              tint: Color.siloOnSurface.opacity(0.7))
+                        }
+                        if isExpanded { details }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(isExpanded ? "Hides the description" : "Shows the time and description")
+            }
+            .padding(.leading, 8)
+            trailingControl
+                .padding(.trailing, 12)
+        }
+        .padding(.vertical, isEmphasised ? 12 : 10)
+        .opacity(isUpcoming ? 0.75 : 1)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(isPlayingArchive ? "liveTVWatchTimelinePlaying" : (isCurrent ? "liveTVWatchTimelineNow" : "liveTVWatchTimelineRow"))
+    }
+
+    private var titleColor: Color {
+        if isPlayingArchive { return LiveTVAccent.live }
+        if entry.phase == .past && !entry.isPlayable { return Color.siloSecondaryText }
+        return Color.siloOnSurface
+    }
+
+    private var rail: some View {
+        ZStack(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1.5)
+            Circle()
+                .fill(isPlayingArchive ? LiveTVAccent.live : (isCurrent ? Color.siloOnSurface : Color.white.opacity(0.35)))
+                .frame(width: isEmphasised ? 12 : 7, height: isEmphasised ? 12 : 7)
+                .padding(.top, isEmphasised ? 6 : 8)
+        }
+        .frame(width: 16)
+        .padding(.horizontal, 3)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        Text("\(LiveTVWatchNowPlaying.window(entry.start, entry.end)) · \(LiveTVWatchDetails.durationText(start: entry.start, end: entry.end))")
+            .font(.caption)
+            .foregroundStyle(Color.siloSecondaryText)
+        if let subtitle = entry.subtitle {
+            Text(subtitle).font(.subheadline).foregroundStyle(Color.siloSecondaryText)
+        }
+        if let summary = entry.summary {
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(Color.siloOnSurface.opacity(0.88))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if entry.phase == .past, !entry.isPlayable, let reason = entry.availability.reason {
+            Text(reason).font(.caption).foregroundStyle(Color.siloSecondaryText)
+        }
+    }
+
+    @ViewBuilder
+    private var trailingControl: some View {
+        if isPlayingArchive {
+            Image(systemName: "play.fill")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(LiveTVAccent.live, in: Circle())
+                .frame(width: 44, height: 44)
+                .accessibilityLabel("Playing")
+        } else if isCurrent, entry.isPlayable {
+            Button(action: onPlay) {
+                Label("START", systemImage: "backward.end.fill")
+                    .font(.footnote.weight(.bold))
+                    .tracking(0.6)
+                    .foregroundStyle(Color.siloOnSurface)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(LiveTVSurface.row, in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Start Over")
+            .accessibilityHint("Plays \(entry.title) from its start")
+            .accessibilityIdentifier("liveTVWatchStartOver")
+        } else if entry.phase == .past, entry.isPlayable {
+            Button(action: onPlay) {
+                Image(systemName: "play.fill")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.siloOnSurface)
+                    .frame(width: 34, height: 34)
                     .background(LiveTVSurface.row, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isFavorite ? "Remove \(channel.name) from Favorites" : "Add \(channel.name) to Favorites")
-            .accessibilityIdentifier("liveTVWatchFavorite")
-        }
-    }
-
-    @ViewBuilder
-    private func nowAiring(_ details: LiveTVWatchDetails, now: Date) -> some View {
-        if let current = details.current {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("ON NOW")
-                    .font(.caption2.weight(.bold))
-                    .tracking(0.6)
-                    .foregroundStyle(LiveTVAccent.primaryText)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(current.title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(Color.siloOnSurface)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let subtitle = current.subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(Color.siloSecondaryText)
-                    }
-                }
-                progress(current, value: details.progress ?? 0, now: now)
-                let tags = [current.episode, current.category].compactMap { $0 }
-                if !tags.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(Color.siloSecondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.siloSurfaceElevated, in: Capsule())
-                        }
-                    }
-                }
-                if let summary = current.summary {
-                    Text(summary)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.siloOnSurface.opacity(0.9))
-                        .lineLimit(isSummaryExpanded ? nil : 3)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onTapGesture { withAnimation(.snappy(duration: 0.2)) { isSummaryExpanded.toggle() } }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityHint(isSummaryExpanded ? "Shows less" : "Shows the full description")
-                }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(LiveTVSurface.row, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .accessibilityIdentifier("liveTVWatchNowAiring")
-        } else {
-            Label(service.isGuideLoading || service.isGuideChannelLoading(channel)
-                  ? "Loading guide…" : "No guide information for this channel",
-                  systemImage: "calendar.badge.exclamationmark")
-                .font(.subheadline)
+            .accessibilityLabel("Play \(entry.title)")
+            .accessibilityHint("Plays this programme from the provider's archive")
+        } else if isNextUpcoming {
+            Text(LiveTVWatchDetails.startsInText(start: entry.start, now: now))
+                .font(.caption)
                 .foregroundStyle(Color.siloSecondaryText)
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(LiveTVSurface.row, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-    }
-
-    /// A slim bar between the programme's start and end, with the time left beside it.
-    private func progress(_ current: LiveTVWatchDetails.Airing, value: Double, now: Date) -> some View {
-        VStack(spacing: 5) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule()
-                        .fill(LiveTVAccent.primaryText)
-                        .frame(width: max(4, proxy.size.width * value))
-                }
-            }
-            .frame(height: 4)
-            HStack {
-                Text(current.start, format: .dateTime.hour().minute())
-                Spacer(minLength: 8)
-                Text(LiveTVWatchDetails.remainingText(end: current.end, now: now))
-                    .foregroundStyle(Color.siloOnSurface)
-                Spacer(minLength: 8)
-                Text(current.end, format: .dateTime.hour().minute())
-            }
-            .font(.caption.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(Color.siloSecondaryText)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Programme progress")
-        .accessibilityValue("\(Int((value * 100).rounded())) percent, \(LiveTVWatchDetails.remainingText(end: current.end, now: now))")
-    }
-
-    /// Full Screen and Picture in Picture as small capsules: reachable when the player's own
-    /// controls are hidden, without a row of large tiles. Favorite sits in the header.
-    private func actions(current: LiveTVProgrammeTimeline.Entry?) -> some View {
-        HStack(spacing: 8) {
-            // Build 165: Start Over only where the archive can play the programme on now; Return
-            // to Live whenever the archive is playing.
-            if playingArchive != nil {
-                LiveTVInlinePillButton(title: "Return to Live", symbol: "dot.radiowaves.left.and.right",
-                                       identifier: "liveTVWatchReturnToLive") { service.returnToLive() }
-            } else if let current, current.isPlayable {
-                LiveTVInlinePillButton(title: "Start Over", symbol: "backward.end.fill",
-                                       identifier: "liveTVWatchDetailsStartOver") {
-                    service.playFromArchive(current, on: channel)
-                }
-            }
-            LiveTVInlinePillButton(title: "Full Screen", symbol: "arrow.up.left.and.arrow.down.right",
-                                   identifier: "liveTVWatchDetailsFullScreen", action: onFullScreen)
-            if canPictureInPicture {
-                LiveTVInlinePillButton(title: "Picture in Picture", symbol: "pip.enter",
-                                       identifier: "liveTVWatchDetailsPictureInPicture", action: onPictureInPicture)
-                    .disabled(!isPictureInPicturePossible)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// Build 165 (Reference B): the programme on now and earlier ones, newest first, with a play
-    /// control where the provider's archive has them. Shown only for a channel that advertises
-    /// catch-up; a playlist-only (M3U) archive is named but not offered, since Kyro cannot yet
-    /// validate its URL templates.
-    @ViewBuilder
-    private func catchUp(_ timeline: LiveTVProgrammeTimeline, now: Date) -> some View {
-        if let support = timelineModel.support {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("CATCH-UP")
-                        .font(.caption2.weight(.bold))
-                        .tracking(0.6)
-                        .foregroundStyle(Color.siloSecondaryText)
-                    Spacer(minLength: 8)
-                    if let days = support.days {
-                        Text(days == 1 ? "1 day" : "\(days) days")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color.siloSecondaryText)
-                    }
-                }
-                .padding(.leading, 2)
-                if support.isPlaybackImplemented {
-                    LiveTVProgrammeTimelineList(service: service, channel: channel, model: timelineModel,
-                                                playingArchive: playingArchive, timeline: timeline, now: now)
-                } else {
-                    Text("This playlist marks the channel as having catch-up. Kyro plays catch-up from Xtream accounts only.")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.siloSecondaryText)
-                        .padding(.vertical, 8)
-                }
-            }
-            .accessibilityIdentifier("liveTVWatchCatchUp")
-        }
-    }
-
-    private func upNext(_ airings: [LiveTVWatchDetails.Airing], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("UP NEXT")
-                .font(.caption2.weight(.bold))
-                .tracking(0.6)
-                .foregroundStyle(Color.siloSecondaryText)
-                .padding(.leading, 2)
-            VStack(spacing: 0) {
-                ForEach(Array(airings.enumerated()), id: \.element.id) { index, airing in
-                    upNextRow(airing, isNext: index == 0, now: now)
-                    if index < airings.count - 1 { Divider().padding(.leading, 24 + CGFloat(LiveTVWatchDetails.upNextTimeColumnWidth)) }
-                }
-            }
-            .background(LiveTVSurface.row, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .accessibilityIdentifier("liveTVWatchUpNext")
-    }
-
-    private func upNextRow(_ airing: LiveTVWatchDetails.Airing, isNext: Bool, now: Date) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            // One line at its natural width: "11:00 PM" must not break before the AM/PM.
-            Text(airing.start, format: .dateTime.hour().minute())
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(isNext ? LiveTVAccent.primaryText : Color.siloOnSurface)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(minWidth: CGFloat(LiveTVWatchDetails.upNextTimeColumnWidth), alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(airing.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface)
-                    .lineLimit(1)
-                if let subtitle = airing.subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(Color.siloSecondaryText)
-                        .lineLimit(1)
-                }
-                Text(isNext
-                     ? "\(LiveTVWatchDetails.startsInText(start: airing.start, now: now)) · \(LiveTVWatchDetails.durationText(start: airing.start, end: airing.end))"
-                     : LiveTVWatchDetails.durationText(start: airing.start, end: airing.end))
-                    .font(.caption)
-                    .foregroundStyle(Color.siloSecondaryText)
-            }
-            Spacer(minLength: 0)
+                .frame(minHeight: 32)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The playing archive row's position bar, refreshed once a second on its own so the rest of
+/// the list does not redraw.
+private struct LiveTVWatchArchiveRowProgress: View {
+    let session: LiveTVPlayerSession
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let value = session.activeArchive.map {
+                LiveTVPlaybackPosition.archive($0, enginePosition: session.playbackPosition, now: context.date).progress
+            } ?? 0
+            LiveTVTimelineBar(value: value, tint: LiveTVAccent.live)
+        }
+    }
+}
+
+/// A slim progress capsule under a timeline title.
+private struct LiveTVTimelineBar: View {
+    let value: Double
+    let tint: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.14))
+                Capsule().fill(tint).frame(width: max(4, proxy.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(width: 150, height: 4)
+        .accessibilityHidden(true)
     }
 }
 #endif
