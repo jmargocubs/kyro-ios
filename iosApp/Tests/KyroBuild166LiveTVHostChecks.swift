@@ -1,0 +1,381 @@
+#if KYRO_LIVETV166_HOST_TESTS
+import Foundation
+
+/// Build 166 Live TV: provider findings recorded as counts (Stage 1), the portrait timeline's
+/// ordering, grouping and eligibility (Stage 2), one-tap continuity (Stage 3), quality versions
+/// and switching rules (Stage 4), the popover and full-screen contracts (Stage 5) and bounded
+/// lookups (Stage 6). Real parsers, the real SQLite catalog and fixed clocks. No simulator, no
+/// network, no provider account.
+@main @MainActor
+enum KyroBuild166LiveTVHostChecks {
+    private static var count = 0
+    static func check(_ valid: Bool, _ message: String) {
+        precondition(valid, message)
+        count += 1
+    }
+
+    static func main() async throws {
+        listingStats()
+        timelineSections()
+        nowPlayingLine()
+        continuity()
+        qualityNames()
+        qualityGrouping()
+        qualityChoices()
+        try await catalogVersions()
+        try sourceContracts()
+        print("Build 166 Live TV: \(count) checks passed.")
+    }
+
+    static func utc(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    static var newYork: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        calendar.locale = Locale(identifier: "en_US")
+        return calendar
+    }
+
+    static func program(_ start: Date, minutes: Int, _ title: String, guide: String = "espn.us") -> EPGProgram {
+        EPGProgram(channelID: guide, start: start, end: start.addingTimeInterval(TimeInterval(minutes * 60)), title: title)
+    }
+
+    static func listing(_ program: EPGProgram, archive: Bool?, offset: Int? = -5 * 3600) -> XtreamArchiveListing {
+        XtreamArchiveListing(program: program, hasArchive: archive, observedOffsetSeconds: offset)
+    }
+
+    // MARK: Stage 1
+
+    private static func listingStats() {
+        // 2026-12-03 02:00 UTC = 21:00 New York (Dec 2).
+        let now = utc(2026, 12, 3, 2, 0)
+        let zone = TimeZone(identifier: "America/New_York")!
+        var listings: [XtreamArchiveListing] = []
+        for hour in 1...60 {  // one programme an hour, back 60 hours
+            let start = now.addingTimeInterval(TimeInterval(-hour * 3600))
+            listings.append(listing(program(start, minutes: 60, "P\(hour)"), archive: hour <= 10 ? true : (hour <= 50 ? false : nil)))
+        }
+        listings.append(listing(program(now.addingTimeInterval(-600), minutes: 60, "Now"), archive: nil))
+        listings.append(listing(program(now.addingTimeInterval(3000), minutes: 30, "Next"), archive: nil))
+        let support = LiveTVArchiveSupport(source: .xtream, days: 2)
+        let stats = LiveTVArchiveListingStats.make(listings, support: support, zone: zone, now: now)
+        check(stats.total == 62 && stats.past == 60 && stats.upcoming == 1, "past, current and upcoming are counted apart")
+        check(stats.pastFlagged == 10 && stats.pastUnflagged == 40 && stats.pastUnknown == 10,
+              "flagged, unflagged and unmarked programmes are counted, as the device's 51/10 answer needs")
+        check(stats.pastInsideRetention == 47, "programmes inside the 2-day window less the 15-minute margin")
+        check(stats.oldestFlaggedHours == 10 && stats.oldestListedHours == 60, "oldest flagged and listed ages, in hours")
+        check(stats.offsetsAgree == true, "listing times agree with the panel clock in New York")
+        let wrong = LiveTVArchiveListingStats.make(listings, support: support, zone: TimeZone(identifier: "Europe/London")!, now: now)
+        check(wrong.offsetsAgree == false, "a listing clock that disagrees with the account clock is reported")
+        check(LiveTVArchiveListingStats.make(listings, support: support, zone: nil, now: now).offsetsAgree == nil,
+              "without a panel zone agreement is unknown, not assumed")
+        let detail = stats.journalDetail
+        check(detail.contains("flagged=10") && detail.contains("offsets_agree=true") && !detail.contains("P1"),
+              "the journal line carries counts only, never titles")
+    }
+
+    // MARK: Stage 2
+
+    private static func timelineSections() {
+        // 23:30 New York on Wednesday 2 December 2026.
+        let now = utc(2026, 12, 3, 4, 30)
+        let calendar = newYork
+        let support = LiveTVArchiveSupport(source: .xtream, days: 2)
+        var guide: [EPGProgram] = []
+        var archive: [XtreamArchiveListing] = []
+        // Hourly programmes at quarter past, from 60 hours ago to 8 hours ahead; the current one
+        // started 23:15, so the next three start after midnight.
+        var start = now.addingTimeInterval(-60 * 3600 - 15 * 60)
+        while start < now.addingTimeInterval(8 * 3600) {
+            let p = program(start, minutes: 60, "P \(Int(start.timeIntervalSince1970))")
+            if start < now.addingTimeInterval(-6 * 3600) { archive.append(listing(p, archive: true)) } else { guide.append(p) }
+            start = start.addingTimeInterval(3600)
+        }
+        let timeline = LiveTVProgrammeTimeline.make(guide: guide, archive: archive, support: support,
+                                                    panelZoneKnown: true, now: now)
+        let sections = timeline.portraitSections(now: now, calendar: calendar)
+        let flat = sections.flatMap(\.entries)
+        check(zip(flat, flat.dropFirst()).allSatisfy { $0.start > $1.start }, "one list, newest first")
+        check(flat.filter { $0.phase == .upcoming }.count == 3, "upcoming capped at the nearest three")
+        check(flat.prefix(4).last?.phase == .current, "the programme on now sits right under them")
+        check(sections.map(\.title) == ["Tomorrow", "Today", "Yesterday", "Monday, November 30"],
+              "Tomorrow / Today / Yesterday / long dates, in the viewer's calendar: \(sections.map(\.title))")
+        check(sections.allSatisfy { day in day.entries.allSatisfy { calendar.startOfDay(for: $0.start) == day.id } },
+              "every row sits under its own day")
+        check(Set(flat.map(\.id)).count == flat.count, "no programme appears twice")
+        let past = flat.filter { $0.phase == .past }
+        check(past.filter(\.isPlayable).allSatisfy { $0.start >= now.addingTimeInterval(-(2 * 86400 - 900)) },
+              "only programmes inside the retention window are playable")
+        check(past.last?.availability == .outsideRetention && past.contains(where: \.isPlayable),
+              "the oldest programmes, beyond the window, are listed but not offered")
+        check(past.filter { $0.start > now.addingTimeInterval(-6 * 3600) }.allSatisfy(\.isPlayable),
+              "recent guide programmes are playable on an archived channel")
+        check(timeline.offersArchive, "an archived channel offers its archive")
+
+        // A channel without an archive keeps its schedule and offers nothing to play.
+        let plain = LiveTVProgrammeTimeline.make(guide: guide, archive: [], support: nil, panelZoneKnown: true, now: now)
+        let plainFlat = plain.portraitSections(now: now, calendar: calendar).flatMap(\.entries)
+        check(!plain.offersArchive && plainFlat.allSatisfy { !$0.isPlayable } && plainFlat.contains { $0.phase == .current }
+              && plainFlat.contains { $0.phase == .upcoming }, "no catch-up: schedule kept, no play controls")
+        // The panel's per-programme flag wins: a programme it says is gone is not offered.
+        let flagged = LiveTVProgrammeTimeline.make(
+            guide: [], archive: [listing(program(now.addingTimeInterval(-3 * 3600), minutes: 60, "Gone"), archive: false),
+                                 listing(program(now.addingTimeInterval(-2 * 3600), minutes: 60, "Kept"), archive: true)],
+            support: support, panelZoneKnown: true, now: now)
+        check(flagged.entries.first { $0.title == "Gone" }?.availability == .providerSaysUnavailable
+              && flagged.entries.first { $0.title == "Kept" }?.isPlayable == true, "has_archive 0 is never offered")
+        // Unknown panel zone: nothing is offered, so no guessed timestamps are ever requested.
+        let unknownZone = LiveTVProgrammeTimeline.make(guide: guide, archive: archive, support: support,
+                                                       panelZoneKnown: false, now: now)
+        check(!unknownZone.offersArchive, "an unknown provider zone offers nothing")
+        // Missing programmes are not invented: a gap stays a gap.
+        let gap = LiveTVProgrammeTimeline.make(
+            guide: [program(now.addingTimeInterval(-5 * 3600), minutes: 60, "A"), program(now.addingTimeInterval(-1800), minutes: 60, "B")],
+            archive: [], support: support, panelZoneKnown: true, now: now)
+        check(gap.entries.map(\.title) == ["A", "B"], "no placeholder rows fill a gap in the listings")
+        check(LiveTVProgrammeTimeline.dayTitle(calendar.startOfDay(for: utc(2026, 11, 30, 18, 0)),
+                                               today: calendar.startOfDay(for: now), calendar: calendar) == "Mon 30",
+              "the landscape strip's short day tabs are unchanged")
+    }
+
+    private static func nowPlayingLine() {
+        let start = utc(2026, 12, 3, 1, 15)
+        let request = LiveTVArchiveRequest(kind: .catchup, channelID: "p:9", streamID: 9, programmeID: "espn.us:1",
+                                           programmeTitle: "College Basketball: Alabama at Miami",
+                                           programmeStart: start, programmeEnd: start.addingTimeInterval(7200))
+        let live = LiveTVNowPlayingInfo(title: "SportsCenter", start: start.addingTimeInterval(7200),
+                                        end: start.addingTimeInterval(10800), nextTitle: nil, progress: 0.1,
+                                        elapsed: 360, duration: 3600)
+        let archived = LiveTVWatchNowPlaying.make(channelName: "US: ESPN FHD", category: "Sports", archive: request, live: live)
+        check(archived.title == "College Basketball: Alabama at Miami" && !archived.isLive && archived.tag == "CATCH-UP"
+              && archived.subtitle.hasPrefix("US: ESPN FHD · "), "the archive programme keeps its own identity under the player")
+        let onAir = LiveTVWatchNowPlaying.make(channelName: "US: ESPN FHD", category: "Sports", archive: nil, live: live)
+        check(onAir.title == "SportsCenter" && onAir.isLive && onAir.tag == nil, "live shows the programme on now")
+        let bare = LiveTVWatchNowPlaying.make(channelName: "US: ESPN FHD", category: " ", archive: nil, live: nil)
+        check(bare.title == "US: ESPN FHD" && bare.subtitle == "Live TV", "no listing: the channel, never a guess")
+        let over = LiveTVWatchNowPlaying.make(channelName: "C", category: "", archive: LiveTVArchiveRequest(
+            kind: .startOver, channelID: "p:9", streamID: 9, programmeID: "x", programmeTitle: "T",
+            programmeStart: start, programmeEnd: start.addingTimeInterval(60)), live: nil)
+        check(over.tag == "START OVER", "Start Over is labelled as such")
+    }
+
+    // MARK: Stage 3
+
+    private static func continuity() {
+        let request = LiveTVArchiveRequest(kind: .catchup, channelID: "p:9", streamID: 9, programmeID: "x",
+                                           programmeTitle: "T", programmeStart: utc(2026, 12, 2, 18, 0),
+                                           programmeEnd: utc(2026, 12, 2, 19, 0))
+        func keeps(_ presented: String, _ active: String?, _ archive: LiveTVArchiveRequest?, _ state: LiveTVPlaybackState) -> Bool {
+            LiveTVArchiveContinuity.keepsArchive(presentedChannelID: presented, activeChannelID: active,
+                                                 activeArchive: archive, state: state)
+        }
+        check(keeps("p:9", "p:9", request, .playing), "full screen over the playing archive keeps it")
+        check(keeps("p:9", "p:9", request, .paused) && keeps("p:9", "p:9", request, .buffering),
+              "a paused or buffering archive is kept too")
+        check(keeps("p:9", "p:9", request, .failed), "a failed archive stays, with Retry and Watch Live")
+        check(!keeps("p:9", "p:9", request, .stopped), "a stopped session starts the channel")
+        check(!keeps("p:9", "p:9", nil, .playing), "live is left to the session's own no-op")
+        check(!keeps("p:7", "p:9", request, .playing), "another channel presented is a real tune")
+    }
+
+    // MARK: Stage 4
+
+    private static func qualityNames() {
+        let fhd = LiveTVChannelQualityName.parse("US: ESPN FHD")
+        check(fhd.key == "us: espn" && fhd.tier == .fhd && fhd.isTagged && fhd.label == "FHD", "US: ESPN FHD")
+        check(LiveTVChannelQualityName.parse("US: ESPN 4K").tier == .uhd && LiveTVChannelQualityName.parse("US: ESPN UHD").label == "4K",
+              "4K and UHD are one tier")
+        let plain = LiveTVChannelQualityName.parse("US: ESPN")
+        check(plain.key == "us: espn" && plain.tier == .standard && !plain.isTagged && plain.label == "Standard",
+              "an untagged channel reads as Standard")
+        check(LiveTVChannelQualityName.parse("US: ESPN HD").tier == .hd && LiveTVChannelQualityName.parse("US: ESPN SD").tier == .standard,
+              "HD and SD tags")
+        let hevc = LiveTVChannelQualityName.parse("US: ESPN FHD HEVC")
+        check(hevc.key == "us: espn" && hevc.label == "FHD HEVC", "extra tags are kept in the label")
+        check(LiveTVChannelQualityName.parse("US: ESPN (FHD)").tier == .fhd && LiveTVChannelQualityName.parse("US: ESPN | FHD").key == "us: espn",
+              "bracketed and separated tags")
+        check(LiveTVChannelQualityName.parse("HD Movies Plus").key == "hd movies plus", "a quality word inside a name stays")
+        check(LiveTVChannelQualityName.parse("ESPN 2").key == "espn 2", "a channel number is identity, not quality")
+        check(LiveTVChannelQualityName.parse("4K").key == "4k", "a one-word name is never emptied")
+        check(LiveTVChannelQualityName.parse("US: ESPN ᴴᴰ").tier == .hd && LiveTVChannelQualityName.parse("US: ESPN ᴿᴬᵂ").label == "Standard RAW",
+              "superscript tags some providers use")
+    }
+
+    static let provider = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+    static func channel(_ n: Int, _ name: String, category: String = "US| Sports", guide: String? = "espn.us",
+                        archive: LiveTVArchiveSupport? = nil, provider: UUID = provider) -> LiveTVChannel {
+        LiveTVChannel(id: "\(provider.uuidString):\(n)", guideID: guide, name: name,
+                      streamURL: URL(string: "http://iptv.example/live/u/p/\(n).ts")!, logoURL: nil,
+                      category: category, streamID: n, archive: archive)
+    }
+
+    private static func qualityGrouping() {
+        let current = channel(1, "US: ESPN FHD")
+        let candidates = [
+            channel(2, "US: ESPN 4K", category: "US| 4K", guide: nil),       // quality category
+            channel(3, "US: ESPN"),                                          // same category
+            channel(4, "US: ESPN 2"),                                        // a different channel
+            channel(5, "US: ESPN Deportes FHD"),                             // a different channel
+            channel(6, "CA: ESPN FHD"),                                      // another region
+            channel(7, "US: ESPN HD", category: "US| Entertainment", guide: "espn.us"),  // same guide ID
+            channel(8, "US: ESPN SD", category: "US| Entertainment", guide: "other"),     // unrelated category and guide
+            channel(9, "US: ESPN FHD", category: "US| Sports"),              // duplicate label
+            channel(10, "US: ESPN FHD", provider: UUID()),                   // another provider
+            channel(11, "US: ESPN")                                          // second Standard
+        ]
+        let variants = LiveTVQualityVariants.group(current: current, candidates: candidates)
+        check(variants.map(\.label) == ["4K", "FHD", "HD", "Standard"], "best first: \(variants.map(\.label))")
+        check(variants.map(\.channel.id) == [candidates[0].id, current.id, candidates[5].id, candidates[1].id],
+              "exactly the versions: quality category, same guide ID, same category; first of a label wins")
+        check(variants.contains { $0.channel.id == current.id }, "the playing channel is always listed")
+        check(!LiveTVQualityVariants.isVersion(channel(12, "US: ESPN"), of: channel(13, "US: ESPN")),
+              "two untagged channels with one name are not quality versions")
+        check(LiveTVQualityVariants.group(current: channel(14, "Local News"), candidates: []).count == 1,
+              "a channel without versions lists only itself")
+        check(LiveTVQualityVariants.isQualityCategory("US| 4K UHD") && !LiveTVQualityVariants.isQualityCategory("US| Sports"),
+              "quality categories are recognised by whole words")
+    }
+
+    private static func qualityChoices() {
+        let now = utc(2026, 12, 3, 2, 0)
+        let request = LiveTVArchiveRequest(kind: .catchup, channelID: "\(provider.uuidString):1", streamID: 1,
+                                           programmeID: "espn.us:1", programmeTitle: "Game",
+                                           programmeStart: now.addingTimeInterval(-5 * 3600), programmeEnd: now.addingTimeInterval(-3 * 3600))
+        func variant(_ n: Int, _ name: String, _ support: LiveTVArchiveSupport?, known: Bool = true) -> LiveTVQualityVariant {
+            LiveTVQualityVariant(channel: channel(n, name), name: .parse(name), archive: support, isArchiveKnown: known)
+        }
+        let fhd = variant(1, "US: ESPN FHD", .xtream(archive: 1, durationDays: 2))
+        let uhd = variant(2, "US: ESPN 4K", nil)
+        let sd = variant(3, "US: ESPN", .xtream(archive: 1, durationDays: 2))
+        let short = variant(4, "US: ESPN HD", LiveTVArchiveSupport(source: .xtream, days: 0))
+        let unknown = variant(5, "US: ESPN SD", nil, known: false)
+        check(fhd.replayText == "2 days of replay" && uhd.replayText == "No replay"
+              && unknown.replayText == "Replay availability unknown" && short.replayText == "Replay availability unknown",
+              "each version's own replay, as the reference shows it")
+        check(variant(6, "X FHD", .xtream(archive: 1, durationDays: 1)).replayText == "1 day of replay", "singular day")
+        check(variant(7, "X FHD", .m3u(attributes: ["catchup": "default", "catchup-days": "3"], header: [:])).replayText
+              == "Replay not supported for this playlist", "an M3U archive is named, not promised")
+        let playing = fhd.channel.id
+        func choice(_ v: LiveTVQualityVariant, _ archive: LiveTVArchiveRequest?, zone: Bool = true) -> LiveTVQualityVariants.Choice {
+            LiveTVQualityVariants.choice(for: v, playingChannelID: playing, archive: archive, panelZoneKnown: zone, now: now)
+        }
+        check(choice(fhd, nil) == .current && choice(fhd, request) == .current, "the playing version is current")
+        check(choice(uhd, nil) == .available && choice(unknown, nil) == .available, "live: every version can be tuned")
+        check(choice(sd, request) == .available, "archive: a version with the same retention plays the programme")
+        if case .unavailableForArchive(let reason) = choice(uhd, request) {
+            check(reason == "No replay for this programme", "archive: a version without an archive says so")
+        } else { check(false, "a version without an archive cannot take the programme") }
+        if case .unavailableForArchive = choice(unknown, request) {} else { check(false, "unknown replay is not chosen for an archive") }
+        if case .unavailableForArchive = choice(sd, request, zone: false) {} else { check(false, "no panel zone, no archive switch") }
+        let old = LiveTVArchiveRequest(kind: .catchup, channelID: playing, streamID: 1, programmeID: "o", programmeTitle: "Old",
+                                       programmeStart: now.addingTimeInterval(-47.9 * 3600), programmeEnd: now.addingTimeInterval(-47 * 3600))
+        check(choice(variant(8, "US: ESPN HD", .xtream(archive: 1, durationDays: 7)), old) == .available
+              && choice(sd, old) != .available, "retention is judged per version")
+
+        // Archive request construction on the other version: same programme, same minute.
+        let moved = request.retargeted(channelID: sd.channel.id, streamID: 3, programmeOffset: 1_234)
+        check(moved.channelID == sd.channel.id && moved.streamID == 3 && moved.programmeID == request.programmeID
+              && moved.programmeTitle == request.programmeTitle && moved.programmeStart == request.programmeStart
+              && moved.kind == request.kind && moved.startOffset == 1_200, "the programme keeps its identity, to the minute")
+        check(request.retargeted(channelID: "x", streamID: 3, programmeOffset: 99_999).startOffset == 7_140
+              && request.retargeted(channelID: "x", streamID: 3, programmeOffset: -5).startOffset == 0, "kept inside the programme")
+        let zone = TimeZone(identifier: "America/New_York")!
+        let url = try! XtreamArchiveURLBuilder.url(server: "http://panel.example:8080", username: "u", password: "p",
+                                                   request: moved, zone: zone, format: .path)
+        check(url.absoluteString == "http://panel.example:8080/timeshift/u/p/100/2026-12-02:16-20/3.ts",
+              "the moved request asks the version's stream from the same minute, in the panel's zone: \(url.absoluteString)")
+    }
+
+    // MARK: Stage 6, real catalog
+
+    private static func catalogVersions() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("kyro166-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try LiveTVChannelCatalogStore(directory: directory)
+        var channels: [LiveTVChannel] = []
+        for n in 0..<20_000 { channels.append(channel(1000 + n, "US: Channel \(n) FHD", category: "US| Cat \(n % 40)", guide: "g\(n)")) }
+        channels += [
+            channel(1, "US: ESPN FHD", archive: .xtream(archive: 1, durationDays: 2)),
+            channel(2, "US: ESPN 4K", category: "US| 4K", guide: nil),
+            channel(3, "US: ESPN", archive: .xtream(archive: 1, durationDays: 2)),
+            channel(4, "US: ESPN 2 FHD"),
+            channel(5, "US: ESPNews"),
+            channel(6, "US: ESPN Deportes")
+        ]
+        _ = try await LiveTVChannelCatalogImporter.replace(channels, providerID: provider, in: store)
+        let started = Date()
+        let found = await store.channels(providerID: provider, nameContainingAll: ["US:", "ESPN"])
+        let elapsed = Date().timeIntervalSince(started) * 1000
+        print(String(format: "  version lookup in 20,006 channels: %.2f ms, %d candidates", elapsed, found.count))
+        let versionArchive = await store.archiveSupport(providerID: provider, channelID: "\(provider.uuidString):3")
+        let noArchive = await store.archiveSupport(providerID: provider, channelID: "\(provider.uuidString):2")
+        let otherProvider = await store.channels(providerID: UUID(), nameContainingAll: ["ESPN"])
+        let punctuation = await store.channels(providerID: provider, nameContainingAll: [":", "|"])
+        let quoted = await store.channels(providerID: provider, nameContainingAll: ["\"ESPN\" OR \"US"])
+        let bounded = await store.channels(providerID: provider, nameContainingAll: ["US:"], limit: 10_000)
+        check(Set(found.map(\.name)) == ["US: ESPN FHD", "US: ESPN 4K", "US: ESPN", "US: ESPN 2 FHD", "US: ESPN Deportes"],
+              "exact name tokens: ESPNews is not an ESPN match, the rest are candidates only")
+        check(elapsed < 50, "the lookup is an indexed full-text query")
+        let current = found.first { $0.name == "US: ESPN FHD" }!
+        let variants = LiveTVQualityVariants.group(current: current, candidates: found)
+        check(variants.map(\.label) == ["4K", "FHD", "Standard"], "the strict rule keeps only the versions")
+        check(variants[2].channel.id.hasSuffix(":3") && versionArchive?.days == 2 && variants[0].channel.id.hasSuffix(":2")
+              && noArchive == nil, "each version's archive is its own catalog row")
+        check(otherProvider.isEmpty, "provider-scoped")
+        check(punctuation.isEmpty, "punctuation alone matches nothing")
+        check(quoted.isEmpty, "quotes and OR in a name are plain words: no injected query matches everything")
+        check(bounded.count == 200, "results are bounded")
+    }
+
+    // MARK: Stage 5 and wiring contracts
+
+    private static func sourceContracts() throws {
+        func source(_ path: String) throws -> String { try String(contentsOfFile: path, encoding: .utf8) }
+        let selector = try source("iosApp/LiveTV/LiveTVQualitySelector.swift")
+        let watch = try source("iosApp/LiveTV/LiveTVWatchView.swift")
+        let player = try source("iosApp/LiveTV/LiveTVPlayerView.swift")
+        let service = try source("iosApp/LiveTV/LiveTVService.swift")
+        let playback = try source("iosApp/LiveTV/Archive/LiveTVArchivePlayback.swift")
+        let center = try source("iosApp/LiveTV/Archive/LiveTVArchiveCenter.swift")
+
+        check(selector.contains(".popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds)")
+              && selector.contains(".presentationCompactAdaptation(.popover)"),
+              "quality opens a popover anchored to its control, kept a popover on iPhone")
+        check(!selector.contains(".sheet(") && !selector.contains("fullScreenCover"), "never a sheet for quality")
+        check(selector.contains("isPresented = false\n") && selector.contains("service.switchQuality(to: variant)"),
+              "choosing a version dismisses the popover and switches")
+        check(selector.contains(".disabled(unavailable != nil)"), "versions that cannot play the archive cannot be chosen")
+        check(selector.contains("Color(white: 0.13)") && selector.contains("LiveTVAccent.primaryText"),
+              "a compact dark surface with Kyro's accent checkmark")
+        check(watch.contains("LiveTVQualityMenuButton(service: service, channel: channel,")
+              && watch.contains("LiveTVBasicControlsButton(engine: aether) {"),
+              "portrait: quality and the settings control are separate")
+        check(player.contains("style: .fullScreen") && player.contains("onSwitched: { channel = $0 }")
+              && !player.contains("qualityLabel: quality.badges"),
+              "full screen: the same popover in the bottom row; settings no longer carry the quality label")
+        check(watch.contains("LiveTVWatchNowPlayingRow") && watch.contains("LiveTVWatchProgrammesPane")
+              && !watch.contains("LiveTVWatchDetailsView") && !watch.contains("private var tabBar"),
+              "portrait: header, player, now-playing line and timeline; no Details tab")
+        check(watch.contains("Button(\"Watch Live\")") && watch.contains("service.returnToLive()"),
+              "a failed archive offers Watch Live on the watch screen")
+        check(watch.contains("if let archive = playingArchive, session.state != .failed {")
+              && watch.contains("LiveTVWatchArchiveChrome"), "skips and the scrubbable bar only while the archive plays")
+        check(watch.contains("refusedID = service.playFromArchive(entry, on: channel) ? nil : entry.id"),
+              "one tap plays the programme in place and a refusal is shown")
+        check(service.contains("LiveTVArchiveContinuity.keepsArchive(presentedChannelID: channel.id"),
+              "full screen and PiP restore keep the archive")
+        check(playback.contains("case .current, .unavailableForArchive: return false")
+              && playback.contains("request.retargeted(channelID: variant.channel.id"),
+              "an archive switch keeps the programme or refuses; never silently live")
+        check(center.contains("LiveTVArchiveListingStats.make(") && center.contains("archive_zone_mismatch")
+              && center.contains("archive_first_frame"), "Stage 1 device diagnostics are recorded")
+        check(!center.contains("absoluteString") && !playback.contains("absoluteString"), "no URLs in the journal")
+        check(watch.contains("TimelineView(.periodic(from: .now, by: 1))") && watch.contains("LazyVStack"),
+              "the list is lazy and only the playing row ticks every second")
+    }
+}
+#endif
