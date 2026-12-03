@@ -16,11 +16,9 @@ enum KyroDesign {
         static let shelf = HomeFeedMetrics.sectionSpacing
     }
 
-    /// Three sizes: logos and thumbnails, cards and artwork, sheets and full-width panels.
+    /// Cards and artwork.
     enum Radius {
-        static let small: CGFloat = 8
         static let card: CGFloat = 14
-        static let panel: CGFloat = 20
     }
 
     /// Every control is at least this tall.

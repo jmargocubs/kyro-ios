@@ -376,31 +376,52 @@ struct HomeView: View {
     private var homeWithoutServerRows: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: HomeFeedMetrics.sectionSpacing) {
-                Group {
-                    if let error = viewModel.error {
-                        ErrorView(state: error, onRetry: { Task { await viewModel.loadSections() } },
-                                  onManageServers: { router.navigate(to: .serverList) })
-                    } else if viewModel.isLoading {
-                        PosterRowsSkeleton()
-                    } else if kyroShelfHost.entries(for: []).isEmpty {
-                        EmptyStateView(icon: "rectangle.stack", title: "All Home shelves are hidden",
-                            subtitle: "Choose Customize Home to show a shelf.")
-                    } else {
-                        EmptyStateView(icon: "play.rectangle.on.rectangle",
-                            title: AppLanguage.string(.homeEmpty, locale: locale),
-                            subtitle: AppLanguage.string(.homeEmptyBody, locale: locale))
-                    }
+                // Rooms: what the user has comes first, so a Home without a server still opens on
+                // their channels, podcasts and stations. While loading, the server's rows keep their place.
+                let statusFirst = !KyroRoomsStore.isActive || viewModel.isLoading
+                if statusFirst {
+                    serverStatus
+                    KyroHomeCustomizeButton()
                 }
-                .frame(minHeight: 280)
-                KyroHomeCustomizeButton()
                 ForEach(kyroShelfHost.entries(for: []), id: \.self) { entry in
                     if case .kyro(let shelf) = entry { KyroHomeShelfRow(shelf: shelf) }
                 }
+                if !statusFirst { roomsServerStatus }
             }
             .padding(.top, topRunwaySpacing(topSafeAreaInset: 0))
             .padding(.bottom, HomeFeedMetrics.bottomRunway)
         }
         .reportsPageChromeScroll(to: activeChromeScrollState)
+    }
+
+    private var serverStatus: some View {
+        Group {
+            if let error = viewModel.error {
+                ErrorView(state: error, onRetry: { Task { await viewModel.loadSections() } },
+                          onManageServers: { router.navigate(to: .serverList) })
+            } else if viewModel.isLoading {
+                PosterRowsSkeleton()
+            } else if kyroShelfHost.entries(for: []).isEmpty {
+                EmptyStateView(icon: "rectangle.stack", title: "All Home shelves are hidden",
+                    subtitle: "Choose Customize Home to show a shelf.")
+            } else {
+                EmptyStateView(icon: "play.rectangle.on.rectangle",
+                    title: AppLanguage.string(.homeEmpty, locale: locale),
+                    subtitle: AppLanguage.string(.homeEmptyBody, locale: locale))
+            }
+        }
+        .frame(minHeight: 280)
+    }
+
+    /// Someone who hid Watch is not told about the server, only that Home is still empty.
+    @ViewBuilder private var roomsServerStatus: some View {
+        if KyroRoom.watch.sections.contains(where: KyroRoomsStore.shows) {
+            serverStatus
+        } else if !kyroShelfHost.diagnostics().contains(where: { $0.status == .shown }) {
+            EmptyStateView(icon: "house", title: "Nothing here yet",
+                           subtitle: "What you play and follow appears here.")
+                .frame(minHeight: 280)
+        }
     }
 
     private var scrollContent: some View {

@@ -226,24 +226,24 @@ private struct KyroSidebarPanel: View, Equatable {
                     if let groups = snapshot.groups {
                         roomGroups(groups)
                     } else {
-                    VStack(spacing: 4) {
-                        ForEach(snapshot.destinations) { destination in
-                            row(.destination(destination), title: destination.title, systemImage: destination.systemImage)
-                        }
-                    }
-                    if !snapshot.extras.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Libraries")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(KyroModernStyle.secondary)
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 14)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(snapshot.extras) { extra in
-                                row(extra.id, title: extra.title, systemImage: extra.systemImage)
+                        VStack(spacing: 4) {
+                            ForEach(snapshot.destinations) { destination in
+                                row(.destination(destination), title: destination.title, systemImage: destination.systemImage)
                             }
                         }
-                    }
+                        if !snapshot.extras.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Libraries")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(KyroModernStyle.secondary)
+                                    .textCase(.uppercase)
+                                    .padding(.horizontal, 14)
+                                    .accessibilityAddTraits(.isHeader)
+                                ForEach(snapshot.extras) { extra in
+                                    row(extra.id, title: extra.title, systemImage: extra.systemImage)
+                                }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
