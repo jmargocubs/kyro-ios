@@ -226,13 +226,34 @@ struct LiveTVWatchView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(LiveTVAccent.primary)
-                .accessibilityHint("Reconnects this channel")
+                .accessibilityHint(playingArchive == nil ? "Reconnects this channel" : "Requests this programme again")
+            }
+            // Build 166: a catch-up failure never strands the viewer on a dead archive.
+            if playingArchive != nil {
+                Button("Watch Live") {
+                    controls.interact()
+                    service.returnToLive()
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+                .accessibilityHint("Plays the channel live")
+                .accessibilityIdentifier("liveTVWatchFailureWatchLive")
             }
         }
         controlsOverlay(channel)
             .opacity(controls.isVisible ? 1 : 0)
             .allowsHitTesting(controls.isVisible)
             .animation(.easeInOut(duration: 0.2), value: controls.isVisible)
+        // Build 166: archive playback adds its position, 10-second skips and a scrubbable bar.
+        // Live playback never shows them.
+        if let archive = playingArchive, session.state != .failed {
+            LiveTVWatchArchiveChrome(service: service, request: archive, isVisible: controls.isVisible) {
+                controls.interact()
+            }
+            .opacity(controls.isVisible ? 1 : 0)
+            .allowsHitTesting(controls.isVisible)
+            .animation(.easeInOut(duration: 0.2), value: controls.isVisible)
+        }
     }
 
     /// Settings, Picture in Picture and Full Screen at the trailing corner and the transport
@@ -534,6 +555,9 @@ private struct LiveTVWatchProgrammesPane: View {
     /// Changes when LIVE asks the list to scroll back to now.
     let scrollToNowToken: Int
     @State private var expandedID: String?
+    /// The programme whose archive request could not even be addressed (no panel clock, or every
+    /// URL form failed in the last 30 minutes), so its row can say so instead of doing nothing.
+    @State private var refusedID: String?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -585,11 +609,16 @@ private struct LiveTVWatchProgrammesPane: View {
             isLivePlaying: playingArchive == nil && entry.phase == .current,
             isNextUpcoming: entry.id == timeline.next?.id,
             isExpanded: expandedID == entry.id,
+            wasRefused: refusedID == entry.id,
             session: service.playerSession,
             onToggleDetails: {
                 withAnimation(.snappy(duration: 0.2)) { expandedID = expandedID == entry.id ? nil : entry.id }
             },
-            onPlay: { service.playFromArchive(entry, on: channel) })
+            onPlay: {
+                // One tap: the same session leaves live (or the previous programme) and plays this
+                // one here; the player, title and timeline marker follow the session.
+                refusedID = service.playFromArchive(entry, on: channel) ? nil : entry.id
+            })
     }
 
     /// What the list cannot show, said plainly: still loading, nothing listed, or no catch-up on
@@ -641,6 +670,7 @@ private struct LiveTVWatchTimelineRow: View {
     let isLivePlaying: Bool
     let isNextUpcoming: Bool
     let isExpanded: Bool
+    let wasRefused: Bool
     let session: LiveTVPlayerSession
     let onToggleDetails: () -> Void
     let onPlay: () -> Void
@@ -648,6 +678,7 @@ private struct LiveTVWatchTimelineRow: View {
     private var isCurrent: Bool { entry.phase == .current }
     private var isUpcoming: Bool { entry.phase == .upcoming }
     private var isEmphasised: Bool { isCurrent || isPlayingArchive }
+    private var tapPlays: Bool { entry.phase == .past && entry.isPlayable && !isPlayingArchive }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -661,7 +692,9 @@ private struct LiveTVWatchTimelineRow: View {
                 .padding(.top, 3)
             rail
             VStack(alignment: .leading, spacing: 6) {
-                Button(action: onToggleDetails) {
+                // Build 166: tapping an earlier programme the archive holds plays it; any other
+                // row (and Details in a playable row's menu) shows its time and description.
+                Button(action: tapPlays ? onPlay : onToggleDetails) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(entry.title)
                             .font(isEmphasised ? .headline : .body)
@@ -674,13 +707,26 @@ private struct LiveTVWatchTimelineRow: View {
                             LiveTVTimelineBar(value: LiveTVWatchDetails.progress(start: entry.start, end: entry.end, now: now),
                                               tint: Color.siloOnSurface.opacity(0.7))
                         }
+                        if wasRefused {
+                            Text("Catch-up couldn't be requested right now. Try again in a few minutes.")
+                                .font(.caption)
+                                .foregroundStyle(LiveTVAccent.live)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if isExpanded { details }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(isExpanded ? "Hides the description" : "Shows the time and description")
+                .contextMenu {
+                    if tapPlays {
+                        Button(isExpanded ? "Hide Details" : "Details", systemImage: "info.circle", action: onToggleDetails)
+                    }
+                }
+                .accessibilityHint(tapPlays ? "Plays this programme from the provider's archive"
+                                   : (isExpanded ? "Hides the description" : "Shows the time and description"))
+                .accessibilityAction(named: isExpanded ? "Hide Details" : "Details", onToggleDetails)
             }
             .padding(.leading, 8)
             trailingControl
@@ -775,6 +821,64 @@ private struct LiveTVWatchTimelineRow: View {
                 .foregroundStyle(Color.siloSecondaryText)
                 .lineLimit(1)
                 .frame(minHeight: 32)
+        }
+    }
+}
+
+/// Build 166: archive playback in the portrait player (IMG_8882): the position and length at the
+/// top-left, 10-second skips around Pause, and a scrubbable bar along the bottom. Ticks once a
+/// second only while the controls show. Seeks inside what the engine holds stay in place; others
+/// re-request from that minute (`LiveTVService.seekArchive`).
+private struct LiveTVWatchArchiveChrome: View {
+    let service: LiveTVService
+    let request: LiveTVArchiveRequest
+    let isVisible: Bool
+    let onInteract: () -> Void
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !isVisible)) { context in
+            let position = LiveTVPlaybackPosition.archive(request, enginePosition: service.playerSession.playbackPosition,
+                                                          now: context.date)
+            ZStack {
+                LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom)
+                    .allowsHitTesting(false)
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(position.behindLiveText
+                             ?? "\(LiveTVNowPlayingInfo.clock(position.programmeOffset)) / \(LiveTVNowPlayingInfo.clock(position.programmeDuration))")
+                            .font(.footnote.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .environment(\.colorScheme, .dark)
+                            .accessibilityLabel("Position \(LiveTVNowPlayingInfo.clock(position.programmeOffset)) of \(LiveTVNowPlayingInfo.clock(position.programmeDuration))")
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, LiveTVInlineChromeMetrics.edgeInset)
+                    .padding(.top, LiveTVInlineChromeMetrics.edgeInset + 2)
+                    Spacer(minLength: 0)
+                    LiveTVProgrammeProgressBar(position: position) { offset in
+                        onInteract()
+                        Task { await service.seekArchive(toProgrammeOffset: offset) }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 2)
+                }
+                HStack(spacing: 96) {
+                    skip(-10, symbol: "gobackward.10", label: "Back 10 seconds")
+                    skip(10, symbol: "goforward.10", label: "Forward 10 seconds")
+                }
+            }
+        }
+        .accessibilityIdentifier("liveTVWatchArchiveChrome")
+    }
+
+    private func skip(_ delta: TimeInterval, symbol: String, label: String) -> some View {
+        LiveTVInlineIconButton(symbol: symbol, label: label, identifier: delta < 0 ? "liveTVWatchSkipBack" : "liveTVWatchSkipForward") {
+            onInteract()
+            Task { await service.skipArchive(by: delta) }
         }
     }
 }

@@ -1294,6 +1294,15 @@ final class LiveTVService {
     /// player request boundary rather than treating presentation as playback initialization.
     func playPresentedChannel(_ channel: LiveTVChannel) {
         let trace = pendingStartupTraces.removeValue(forKey: channel.id)
+        // Build 166: full screen or a Picture in Picture restore over this channel's archive keeps
+        // the programme and its position instead of retuning to live.
+        if LiveTVArchiveContinuity.keepsArchive(presentedChannelID: channel.id,
+                                                activeChannelID: playerSession.activeChannelID,
+                                                activeArchive: playerSession.activeArchive,
+                                                state: playerSession.state) {
+            trace?.finish(.incomplete)
+            return
+        }
         playerSession.play(channel, startupTrace: trace)
     }
 

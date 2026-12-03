@@ -74,6 +74,19 @@ enum LiveTVArchiveEndAction: Equatable, Sendable {
     static func resolve(_ request: LiveTVArchiveRequest) -> Self { .returnToLive }
 }
 
+/// Build 166: a player surface that opens over a channel (full screen from the watch screen, the
+/// cover re-presented by a Picture in Picture restore) asks the session to play it. Live, that is
+/// a no-op for the playing channel. From the archive it was a retune to live, which dropped the
+/// programme and position the viewer was watching. The archive now stays unless it is stopped.
+enum LiveTVArchiveContinuity {
+    static func keepsArchive(presentedChannelID: String, activeChannelID: String?,
+                             activeArchive: LiveTVArchiveRequest?, state: LiveTVPlaybackState) -> Bool {
+        guard let activeArchive, activeChannelID == presentedChannelID,
+              activeArchive.channelID == presentedChannelID else { return false }
+        return state != .stopped
+    }
+}
+
 #if os(iOS)
 // MARK: Service orchestration
 
