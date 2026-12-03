@@ -5,7 +5,8 @@ folder holds its interactive prototype, the research behind it, and the two dire
 it borrows from (Marquee's artwork, Tonight's personal Home and feature switches).
 
 The app implementation lives in `iosApp/iosApp/Kyro/Rooms/` on this branch. It is an
-opt-in interface: Settings › Appearance & Navigation › Interface.
+opt-in interface: Settings › Layout. `docs/kyro-development/ROOMS-IMPLEMENTATION.md` covers what was built,
+what moved, and what still needs a device.
 
 ## Files and preview
 
