@@ -844,6 +844,15 @@ struct LiveTVPlayerView: View {
         ) {
             leadingChromeButton
         } topTrailing: {
+            // Build 166: audio, subtitles and picture keep their own control, up here; quality
+            // moved to the bottom row as a compact popover.
+            if let aether = (session.engine as? AetherLiveTVEngine)?.engine {
+                LiveTVBasicControlsButton(engine: aether) { presenting in
+                    isShowingPlayerSettings = presenting
+                    syncControls()
+                    if !presenting { controls.interact() }
+                }
+            }
             ForEach(layout.bottomActions.filter { $0 == .pictureInPicture || $0 == .rotate }, id: \.self) { action in
                 bottomAction(action, isCompact: true)
             }
@@ -867,13 +876,18 @@ struct LiveTVPlayerView: View {
                 bottomAction(action, isCompact: false)
             }
         } bottomTrailing: {
-            if let aether = (session.engine as? AetherLiveTVEngine)?.engine {
-                LiveTVBasicControlsButton(engine: aether, qualityLabel: quality.badges.first?.text) { presenting in
-                    isShowingPlayerSettings = presenting
-                    syncControls()
-                    // Closing settings brings the controls back for a full idle period.
-                    if !presenting { controls.interact() }
-                }
+            // Build 166: the reference's "FHD ⌃": the channel's provider versions in a compact
+            // popover anchored here, with each version's replay. The same control as portrait.
+            if let service {
+                LiveTVQualityMenuButton(service: service, channel: channel,
+                                        detectedLabel: quality.badges.first?.text, style: .fullScreen,
+                                        onPresentationChanged: { presenting in
+                                            isShowingPlayerSettings = presenting
+                                            syncControls()
+                                            // Closing it brings the controls back for a full idle period.
+                                            if !presenting { controls.interact() }
+                                        },
+                                        onSwitched: { channel = $0 })
             }
             ForEach(layout.bottomActions.filter { $0 == .channels }, id: \.self) { action in
                 bottomAction(action, isCompact: true)
