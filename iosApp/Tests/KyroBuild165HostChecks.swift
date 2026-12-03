@@ -98,12 +98,14 @@ enum KyroBuild165HostChecks {
               "utility roots keep the sidebar button")
     }
 
-    /// Build 165 Calendar final pass: the empty large-title row, the global
-    /// actions inside the week card, and the reserved blank caption line.
+    /// Build 165 Calendar & Requests utility-root pass: the empty large-title
+    /// row, the global actions inside the week card, and the reserved blank
+    /// caption line.
     private static func calendarFinalLayout() throws {
         let content = try source("ContentView.swift")
-        check(content.contains(".navigationBarTitleDisplayMode(\n                activeUtilityRoot?.item == .destination(.calendar) ? .inline : .automatic\n            )"),
-              "the shell gives the Calendar utility root an inline bar, with no empty large-title row")
+        check(content.contains("private var usesInlineUtilityNavigationBar: Bool {\n        activeUtilityRoot?.item == .destination(.calendar)\n            || activeUtilityRoot?.item == .destination(.requests)\n    }")
+              && content.contains(".navigationBarTitleDisplayMode(\n                usesInlineUtilityNavigationBar ? .inline : .automatic\n            )"),
+              "the shell gives Calendar and Requests utility roots an inline bar, with no empty large-title row")
 
         let calendar = try source("Screens/Calendar/CalendarView.swift")
         let card = calendar.components(separatedBy: "private func phoneWeekStrip").last?
