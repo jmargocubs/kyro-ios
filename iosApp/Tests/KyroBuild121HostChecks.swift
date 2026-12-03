@@ -396,7 +396,7 @@ enum KyroBuild121HostChecks {
         check(theme.contains("static let live = Color(hex: \"#F50B4F\")"), "LIVE keeps its semantic color")
 
         let home = try source("iosApp/iosApp/Screens/Home/HomeView.swift")
-        check(home.contains("kyroShelfHost.arrangement.entries(for: kyroSections)") && !home.contains("KyroHomeShelves()"),
+        check(home.contains("kyroShelfHost.entries(for: kyroSections)") && !home.contains("KyroHomeShelves()"),
               "shelves are placed inside the feed, not appended after it")
         check(home.contains("KyroHomeCustomizeButton()") && home.contains("kyroShelfHost.setSiloSections(sections"), "Customize Home at the top of Home, sharing scoped Home sections")
         let shelves = try source("iosApp/iosApp/Kyro/Home/KyroHomeShelves.swift")
