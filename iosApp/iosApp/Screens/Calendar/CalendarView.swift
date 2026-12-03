@@ -92,7 +92,7 @@ struct CalendarView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // The scope control scrolls away; only the week card
-                    // (the safe-area inset below) stays pinned.
+                    // (the pinned header below) stays put.
                     CalendarFilterBar(
                         selected: viewModel.filter,
                         onSelect: { viewModel.select(filter: $0) }
@@ -109,16 +109,20 @@ struct CalendarView: View {
             #if os(iOS)
             .kyroRememberRootScroll()
             #endif
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .siloScrollEdgeEffect()
+            // Build 165: the week card was a top safe-area inset, so the
+            // agenda scrolled behind its translucent glass and showed through
+            // it. In its own header band the entries start below the card.
+            .siloPinnedTopHeader {
                 phoneWeekStrip(proxy: proxy)
             }
-            .siloScrollEdgeEffect()
         }
     }
 
-    /// Pinned glass card holding the top-bar actions and week strip; content
-    /// scrolls under it. The top safe-area inset offsets `scrollTo`, so a
-    /// tapped day's shelf lands just below the card.
+    /// Pinned glass card holding the top-bar actions and week strip, in a
+    /// header band above the agenda's scroll view. The scroll view starts
+    /// below the card, so `scrollTo(_, anchor: .top)` lands a tapped day's
+    /// shelf just below it.
     private func phoneWeekStrip(proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
