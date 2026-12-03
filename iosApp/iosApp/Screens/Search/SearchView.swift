@@ -22,6 +22,8 @@ struct SearchView: View {
     @Environment(\.locale) private var locale
     #if os(iOS)
     @FocusState private var isSearchFieldFocused: Bool
+    /// Design Lab: sports, podcasts or radio alone, in Rooms.
+    @State private var roomsScope: KyroRoomsSearchScope?
     @State private var sidebar = KyroSidebarStore.shared
     #endif
     private let usesTVTopMenuInset: Bool
@@ -161,6 +163,9 @@ struct SearchView: View {
         .task(id: seededQuery?.id) {
             guard let seed = seededQuery else { return }
             selectedFilter = .all
+            #if os(iOS)
+            roomsScope = nil
+            #endif
             searchText.wrappedValue = seed.query
             seededQuery = nil
         }
@@ -239,6 +244,26 @@ struct SearchView: View {
     @ViewBuilder
     private var filterControl: some View {
         #if os(iOS)
+        if KyroRoomsStore.isActive {
+            KyroRoomsSearchFilters(filter: $selectedFilter, scope: $roomsScope)
+        } else {
+            filterMenu
+        }
+        #else
+        Picker("Search filter", selection: $selectedFilter) {
+            ForEach(UnifiedSearchFilter.allCases) { filter in
+                Text(filter.title).tag(filter)
+            }
+        }
+        .pickerStyle(.segmented)
+#if os(tvOS)
+        .siloFormWidth(tvFilterWidth)
+#endif
+        #endif
+    }
+
+    #if os(iOS)
+    private var filterMenu: some View {
         Menu {
             ForEach(UnifiedSearchFilter.allCases) { filter in
                 Button {
@@ -273,17 +298,23 @@ struct SearchView: View {
         .accessibilityLabel("Search filter")
         .accessibilityValue(selectedFilter.title)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #else
-        Picker("Search filter", selection: $selectedFilter) {
-            ForEach(UnifiedSearchFilter.allCases) { filter in
-                Text(filter.title).tag(filter)
-            }
-        }
-        .pickerStyle(.segmented)
-#if os(tvOS)
-        .siloFormWidth(tvFilterWidth)
-#endif
+    }
+    #endif
+
+    /// Which of the two unified sections show. Rooms leaves out hidden features, and both while a
+    /// filter of its own is on.
+    private func shows(_ filter: UnifiedSearchFilter) -> Bool {
+        #if os(iOS)
+        if roomsScope != nil || !KyroRoomsSearchFilters.shows(filter) { return false }
         #endif
+        return filter == .moviesAndTV ? selectedFilter.showsMoviesAndTV : selectedFilter.showsLiveTV
+    }
+
+    private var emptySubtitle: String {
+        #if os(iOS)
+        if KyroRoomsStore.isActive { return "Movies, series, people, channels, games, podcasts and radio" }
+        #endif
+        return "Find movies, series, people, and live TV"
     }
 
     @ViewBuilder
@@ -294,16 +325,19 @@ struct SearchView: View {
                 EmptyStateView(
                     icon: "magnifyingglass",
                     title: "Search \(AppBrand.name)",
-                    subtitle: "Find movies, series, people, and live TV"
+                    subtitle: emptySubtitle
                 )
             }
         } else {
             VStack(alignment: .leading, spacing: SiloTheme.padding) {
-                if selectedFilter.showsMoviesAndTV { moviesAndTVSection }
-                if selectedFilter.showsLiveTV { liveTVSection }
+                if shows(.moviesAndTV) { moviesAndTVSection }
+                if shows(.liveTV) { liveTVSection }
                 #if os(iOS)
                 // Without a provider the channel section already says so; programs stay out of the way.
-                if showsPrograms, selectedFilter.showsLiveTV, !liveTVService.providers.isEmpty { programSection }
+                if showsPrograms, shows(.liveTV), !liveTVService.providers.isEmpty { programSection }
+                if KyroRoomsStore.isActive, selectedFilter == .all {
+                    KyroRoomsSearchResults(query: viewModel.query, scope: roomsScope)
+                }
                 #endif
             }
         }
@@ -892,7 +926,7 @@ private struct SearchFieldPlacement: ViewModifier {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("Search movies, series, and live TV...", text: query)
+            TextField(KyroRoomsStore.isActive ? "Search everything" : "Search movies, series, and live TV...", text: query)
                 .focused(focus)
                 .submitLabel(.search)
                 .accessibilityIdentifier("globalSearchField")

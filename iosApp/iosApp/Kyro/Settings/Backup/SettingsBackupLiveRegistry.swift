@@ -150,6 +150,8 @@ enum SettingsBackupLiveRegistry {
             read: { d.readWatchPartyEnabled() }, write: { d.writeWatchPartyEnabled($0) }))
 
         settings.append(KyroPrimaryTabsBackup.setting(store: d.navigation))
+        settings.append(KyroRoomsBackup.setting(store: d.defaults === UserDefaults.standard
+            ? .shared : KyroRoomsStore(defaults: d.defaults, navigation: d.navigation, isSupported: false)))
         settings.append(boolSetting(
             "navigation.showAudiobooks", .navigation, "Show audiobooks",
             read: { d.appNavigation.showAudiobooks },

@@ -165,6 +165,18 @@ final class KyroHomeShelfHost {
         if !Task.isCancelled { iptvRadioFavorites = stations }
     }
 
+    /// Opens Sports Hub and plays the game there.
+    func watch(_ game: KyroSportsGame, router: AppRouter) {
+        if KyroUnifiedNavigation.isActive {
+            // Build 164: Sports Hub opens as a root, pinned or not.
+            KyroSidebarNavigator.shared.open(KyroGlobalDestination.sports, router: router, navigation: .shared)
+            router.popToRoot()
+        } else {
+            router.navigate(to: .secondaryDestination(.sports))
+        }
+        liveTV.playSportsEvent(game)
+    }
+
     // MARK: Content
 
     func games(for shelf: KyroHomeShelf) -> [KyroSportsGame] {
@@ -460,14 +472,7 @@ struct KyroHomeShelfHostModifier: ViewModifier {
             .sheet(item: Binding(get: { host.event }, set: { host.event = $0 }), onDismiss: {
                 guard let game = host.pendingWatch else { return }
                 host.pendingWatch = nil
-                if KyroUnifiedNavigation.isActive {
-                    // Build 164: Sports Hub opens as a root, pinned or not.
-                    KyroSidebarNavigator.shared.open(KyroGlobalDestination.sports, router: router, navigation: .shared)
-                    router.popToRoot()
-                } else {
-                    router.navigate(to: .secondaryDestination(.sports))
-                }
-                host.liveTV.playSportsEvent(game)
+                host.watch(game, router: router)
             }) { selection in
                 KyroHomeEventPreview(game: selection.game, detailStore: detailStore,
                     watch: { host.pendingWatch = selection.game; host.event = nil })
@@ -722,7 +727,7 @@ extension KyroHomeRail where Probe == EmptyView {
 
 /// The original event details and playback policy. Matching is event-specific;
 /// browsing Home never replaces the Sports Hub's shared Live Now evidence.
-private struct KyroHomeEventPreview: View {
+struct KyroHomeEventPreview: View {
     let game: KyroSportsGame
     let detailStore: KyroSportsEventDetailStore
     let watch: () -> Void
