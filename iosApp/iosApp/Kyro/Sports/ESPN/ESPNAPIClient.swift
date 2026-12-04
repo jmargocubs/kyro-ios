@@ -17,10 +17,14 @@ struct URLSessionESPNTransport: ESPNTransport {
             guard let http = response as? HTTPURLResponse else {
                 throw KyroSportsDataError.malformedResponse
             }
+            if !(200...299).contains(http.statusCode), http.statusCode != 304 {
+                KyroLifecycleJournal.recordSportsFailure(request, "status=\(http.statusCode) server=\(http.value(forHTTPHeaderField: "Server") ?? "?")")
+            }
             return (data, http)
         } catch is CancellationError {
             throw KyroSportsDataError.cancelled
         } catch let error as URLError {
+            if error.code != .cancelled { KyroLifecycleJournal.recordSportsFailure(request, "urlerror=\(error.code.rawValue)") }
             switch error.code {
             case .cancelled: throw KyroSportsDataError.cancelled
             case .timedOut: throw KyroSportsDataError.timedOut
@@ -31,6 +35,7 @@ struct URLSessionESPNTransport: ESPNTransport {
             }
         }
     }
+
 }
 
 /// What a cached scoreboard says about how soon it can change. Computed once

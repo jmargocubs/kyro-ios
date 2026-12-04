@@ -303,7 +303,9 @@ final class SettingsBackupApplier {
         } else {
             try setting.write(change.previous)
         }
-        guard setting.read().map({ setting.equivalent($0, change.previous) }) == true else {
+        let verified = setting.isReversed?(change.previous, change.result)
+            ?? (setting.read().map({ setting.equivalent($0, change.previous) }) == true)
+        guard verified else {
             throw RestoreWriteFailure(reason: "")
         }
     }

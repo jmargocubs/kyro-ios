@@ -31,33 +31,17 @@ enum KyroPodcastBackup {
                     guard let value = decode($0) else { return $0 }
                     return mergedLibrary(library.snapshot(), with: value).map(libraryValue) ?? $0
                 }, reverse: { previous, applied in
-                    var state = library.snapshot()
-                    guard let before = decode(previous), let after = decode(applied),
-                          let current = decode(libraryValue(state)) else { throw InvalidValue() }
-                    let added = Set(after.shows.map(\.id)).subtracting(before.shows.map(\.id))
-                    let listened = Set(state.history.map(\.episode.showID))
-                    // Imported subscriptions have the portable ID as their
-                    // local ID. Never remove a preexisting private alias.
-                    state.shows.removeAll { show in
-                        guard added.contains(show.id), show.portableFeed == show.feed,
-                              after.shows.contains(where: { $0.id == show.id && $0.title == show.title }),
-                              !listened.contains(show.id) else { return false }
-                        let prefix = show.id + ":"
-                        return !current.progress.contains { $0.key.hasPrefix(prefix) && $0.value != after.progress[$0.key] }
+                    guard let target = rollbackTarget(library.snapshot(), previous: previous, applied: applied) else {
+                        throw InvalidValue()
                     }
-                    let aliases = localIDs(shows: library.shows)
-                    for key in after.progress.keys {
-                        guard let local = localEpisode(key, aliases: aliases) else { continue }
-                        if before.progress[key] != after.progress[key], current.progress[key] == after.progress[key] {
-                            state.progress[local] = before.progress[key]
-                        }
-                        if after.saved.contains(key), !before.saved.contains(key) { state.saved.remove(local) }
-                    }
-                    for id in after.favorites.subtracting(before.favorites) {
-                        guard let local = aliases[id] else { continue }
-                        state.favoriteShows.remove(local)
-                    }
-                    library.commitPortableRestore(state)
+                    library.commitPortableRestore(target)
+                }, isReversed: { previous, applied in
+                    // Read back what was saved: it must match memory and hold
+                    // nothing that another rollback pass would still remove.
+                    let stored = library.persistedSnapshot()
+                    guard same(stored, library.snapshot()),
+                          let again = rollbackTarget(stored, previous: previous, applied: applied) else { return false }
+                    return same(stored, again)
                 }, label: { "\(decode($0)?.shows.count ?? 0) public subscriptions" }),
             // Build 161: listening status (caught up, marked played or
             // unplayed, follow choice). Public feeds only; no titles.
@@ -116,6 +100,49 @@ enum KyroPodcastBackup {
                     KyroHomeArrangementStore.save(arrangement, scope: scope(), to: defaults)
                 }, label: { "\(shelfValue($0)?.count ?? 0) enabled" })
         ]
+    }
+
+    /// `current` without what the restore added. Anything the listener has
+    /// used since (history, a changed position, a save, favorite or queued
+    /// episode) stays, with its subscription.
+    private static func rollbackTarget(_ current: KyroPodcastLibrary.State, previous: BackupValue,
+                                       applied: BackupValue) -> KyroPodcastLibrary.State? {
+        guard let before = decode(previous), let after = decode(applied) else { return nil }
+        // The backup holds whole seconds; the player may hold fractions.
+        func portable(_ p: PodcastProgress) -> PodcastProgress {
+            .init(position: Double(Int(p.position)), duration: Double(Int(p.duration)), played: p.played)
+        }
+        var state = current
+        let added = Set(after.shows.map(\.id)).subtracting(before.shows.map(\.id))
+        let listened = Set(current.history.map(\.episode.showID))
+        let queued = Set(current.queue.entries.map(\.episode.showID))
+        // Imported subscriptions have the portable ID as their local ID. A
+        // refreshed title or redirected feed does not change that identity.
+        state.shows.removeAll { show in
+            guard added.contains(show.id),
+                  show.portableFeed.map({ PodcastAddress.fingerprint($0.absoluteString) }) == show.id,
+                  !listened.contains(show.id), !queued.contains(show.id) else { return false }
+            let prefix = show.id + ":"
+            return !current.progress.contains { $0.key.hasPrefix(prefix) && after.progress[$0.key] != portable($0.value) }
+                && !current.saved.contains { $0.hasPrefix(prefix) && !after.saved.contains($0) }
+                && (!current.favoriteShows.contains(show.id) || after.favorites.contains(show.id))
+        }
+        let aliases = localIDs(shows: current.shows)
+        for key in after.progress.keys {
+            guard let local = localEpisode(key, aliases: aliases) else { continue }
+            if before.progress[key] != after.progress[key], current.progress[local].map(portable) == after.progress[key] {
+                state.progress[local] = before.progress[key]
+            }
+            if after.saved.contains(key), !before.saved.contains(key) { state.saved.remove(local) }
+        }
+        for id in after.favorites.subtracting(before.favorites) {
+            if let local = aliases[id] { state.favoriteShows.remove(local) }
+        }
+        return state
+    }
+
+    private static func same(_ a: KyroPodcastLibrary.State, _ b: KyroPodcastLibrary.State) -> Bool {
+        a.shows == b.shows && a.progress == b.progress && a.saved == b.saved && a.favoriteShows == b.favoriteShows
     }
 
     private static func listeningValue(_ ledger: PodcastListeningLedger, shows: [PodcastShow]) -> BackupValue {

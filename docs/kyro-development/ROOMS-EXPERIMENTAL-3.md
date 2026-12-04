@@ -123,3 +123,39 @@ require server, Android, Roku or Web changes.
 - Tag `kyro-rooms-ios-v1.0.166-build3-exp3`
 - Catalog listing `Kyro X Rooms — Build 3`; feather-apps commit `7d447d68`
 - Download: https://github.com/jmargocubs/Kyro/releases/download/kyro-rooms-ios-v1.0.166-build3-exp3/Kyro-X-Rooms-iOS-v1.0.166-Build3-Unsigned.ipa
+
+
+## After Experimental 3 device testing
+
+### Rollback that could never finish
+
+The phone's journal was an Experimental 2 `rollbackIncomplete` point: one
+original subscription before the restore, 19 incoming. Rollback kept shows
+listened to since (correct), then required the library to equal the one-show
+original, so it always failed. `podcasts.publicLibrary` now verifies the saved
+library holds nothing another rollback pass would remove. Later history,
+positions, saves, favorites and queued episodes keep their subscription.
+A feed-refreshed title no longer protects an otherwise untouched import.
+No journal migration is needed. A replay of copies of the phone's journal and
+library cleared it, kept 9 subscriptions, 10 progress and 10 history rows, and
+re-imported. The phone itself was not changed.
+
+Re-importing lets the backup's progress overwrite newer local progress for the
+same episode (unchanged merge behavior).
+
+### Sports: unresolved
+
+Directory and scoreboard requests to `site.api.espn.com` fail on the phone; NFL
+survives through Sleeper. The on-screen "Scores are unavailable right now"
+means a non-2xx status, which no build recorded. Rooms' URL cache has no ESPN
+response. Stable Kyro X on the same phone has them, last dated December 2, so
+it is not a same-day control. Mac probes return 200, including through
+URLSession with a Rooms-like User-Agent. Directory code is identical to stable.
+No cause is established and no request behavior changed.
+
+Failed requests now write `sports request_failed status=… server=… host/path`
+(or `urlerror=…`) to the lifecycle journal, without query strings.
+
+### Home detail transitions
+
+No new reproducible defect; unchanged.

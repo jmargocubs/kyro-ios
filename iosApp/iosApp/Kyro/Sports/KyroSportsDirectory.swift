@@ -140,9 +140,18 @@ final class KyroSportsDirectory {
     struct Cache: Codable { let date: Date; let entries: [KyroSportsDirectoryEntry] }
     init(defaults: UserDefaults = .standard,
          fetch: @escaping @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse) = { request in
-             let (data, response) = try await URLSession.shared.data(for: request)
-             guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-             return (data, http)
+             do {
+                 let (data, response) = try await URLSession.shared.data(for: request)
+                 guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                 if http.statusCode != 200 {
+                     KyroLifecycleJournal.recordSportsFailure(request,
+                         "status=\(http.statusCode) server=\(http.value(forHTTPHeaderField: "Server") ?? "?")")
+                 }
+                 return (data, http)
+             } catch let error as URLError {
+                 KyroLifecycleJournal.recordSportsFailure(request, "urlerror=\(error.code.rawValue)")
+                 throw error
+             }
          }) {
         self.defaults = defaults
         self.fetch = fetch

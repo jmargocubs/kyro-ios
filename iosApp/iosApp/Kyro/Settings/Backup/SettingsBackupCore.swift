@@ -228,6 +228,9 @@ struct BackupSetting {
     let equivalent: @MainActor (BackupValue, BackupValue) -> Bool
     /// Reverses the portable delta without serializing device-only data.
     let reverse: (@MainActor (BackupValue, BackupValue) throws -> Void)?
+    /// Verifies a `reverse` that deliberately keeps later user activity, so the
+    /// store need not equal its earlier value again. Nil requires equality.
+    let isReversed: (@MainActor (BackupValue, BackupValue) -> Bool)?
     /// Non-nil when this device cannot use the setting; the text says why.
     let unsupportedReason: @MainActor () -> String?
     let label: @MainActor (BackupValue) -> String
@@ -243,6 +246,7 @@ struct BackupSetting {
         expected: @escaping @MainActor (BackupValue) -> BackupValue = { $0 },
         equivalent: @escaping @MainActor (BackupValue, BackupValue) -> Bool = { $0 == $1 },
         reverse: (@MainActor (BackupValue, BackupValue) throws -> Void)? = nil,
+        isReversed: (@MainActor (BackupValue, BackupValue) -> Bool)? = nil,
         unsupportedReason: @escaping @MainActor () -> String? = { nil },
         label: @escaping @MainActor (BackupValue) -> String = { $0.plainText }
     ) {
@@ -256,6 +260,7 @@ struct BackupSetting {
         self.expected = expected
         self.equivalent = equivalent
         self.reverse = reverse
+        self.isReversed = isReversed
         self.unsupportedReason = unsupportedReason
         self.label = label
     }

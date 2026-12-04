@@ -18,5 +18,6 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_ROOMS_HOST_TESTS -parse-as-library
   "$ROOT"/Sports/Sleeper/Sleeper{APIClient,Mapping,SportsProvider,WireModels}.swift \
   "$ROOT"/Sports/Soccer/KyroSoccerCompetitionRegistry.swift \
   "$ROOT"/Sports/Providers/KyroSportsProvider.swift \
+  iosApp/iosApp/Shared/KyroLifecycleJournal.swift \
   iosApp/iosApp/LiveTV/KyroPerformanceDiagnostics.swift
 "$OUTPUT/rooms"

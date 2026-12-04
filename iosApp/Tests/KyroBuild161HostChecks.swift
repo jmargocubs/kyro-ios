@@ -435,6 +435,8 @@ enum KyroBuild161HostChecks {
         check(restarted.shows == destination.shows && restarted.progress == destination.progress,
               "interrupted restore returns subscriptions and progress")
 
+        try interruptedAfterListening(base: base)
+
         let failure = BackupSetting(id: "podcasts.testFailure", group: .podcasts, title: "Fault injection",
                                     validate: { _ in true }, read: { .bool(false) }, write: { _ in })
         let faultRegistry = SettingsBackupRegistry(settings: restartedRegistry.settings + [failure], deviceIdiom: "phone")
@@ -449,6 +451,54 @@ enum KyroBuild161HostChecks {
         check(id == failure.id && rollback.isComplete && restarted.shows == destination.shows &&
               restarted.progress == destination.progress && !faultApplier.needsRecovery,
               "failed verification rolls back both merged podcast entries")
+    }
+
+    /// An Experimental 2 journal (no `expected`, applied = incoming backup),
+    /// then listening and a feed refresh before the upgraded app rolls back.
+    private static func interruptedAfterListening(base: URL) throws {
+        let suite = "build161.exp2.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func show(_ name: String) -> PodcastShow {
+            let feed = URL(string: "https://feeds.example.com/\(name).xml")!
+            return .init(id: PodcastAddress.fingerprint(feed.absoluteString), feed: feed, title: name, portableFeed: feed)
+        }
+        let original = show("original"), listened = show("listened"), untouched = show("untouched")
+        let folder = base.appendingPathComponent("Exp2")
+        let library = KyroPodcastLibrary(defaults: defaults, base: folder)
+        func settings(_ library: KyroPodcastLibrary) -> BackupSetting {
+            KyroPodcastBackup.make(library: library, defaults: defaults).first { $0.id == "podcasts.publicLibrary" }!
+        }
+        var state = KyroPodcastLibrary.State()
+        state.shows = [original]
+        library.commitPortableRestore(state)
+        let previous = settings(library).read()!
+
+        let heard = listened.id + ":" + hash("a", 1), unheard = untouched.id + ":" + hash("b", 1)
+        state.shows = [original, listened, untouched]
+        state.progress = [heard: .init(position: 10, duration: 60, played: false),
+                          unheard: .init(position: 20, duration: 60, played: false)]
+        library.commitPortableRestore(state)
+        let applied = settings(library).read()!
+
+        // Later use: one position moves, and one title is refreshed.
+        state.progress[heard] = .init(position: 42.5, duration: 60, played: false)
+        state.shows[2].title = "Renamed by its feed"
+        library.commitPortableRestore(state)
+
+        let journal = FileRestoreJournalStore(url: base.appendingPathComponent("exp2-restore-point.json"))
+        try journal.save(.init(state: .rollbackIncomplete,
+                               changes: [.init(id: "podcasts.publicLibrary", previous: previous, applied: applied)], date: now))
+        let upgraded = KyroPodcastLibrary(defaults: defaults, base: folder)
+        let applier = SettingsBackupApplier(
+            registry: SettingsBackupRegistry(settings: [settings(upgraded)], deviceIdiom: "phone"), journal: journal)
+        check(applier.needsRecovery && applier.recoverInterruptedRestore().failed.isEmpty && !applier.needsRecovery,
+              "Experimental 2 journal clears after later listening")
+        let saved = KyroPodcastLibrary(defaults: defaults, base: folder).snapshot()
+        check(saved.shows.map(\.id) == [original.id, listened.id], "keeps the original and listened subscriptions only")
+        check(saved.progress == [heard: .init(position: 42.5, duration: 60, played: false)],
+              "keeps later progress and removes untouched restored progress")
+        check(applier.recoverInterruptedRestore() == UndoReport(), "a repeated rollback does nothing")
     }
 
     private static func autoplay() async throws {

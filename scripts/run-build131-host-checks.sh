@@ -10,6 +10,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -parse-as-library -o "$OUTPUT/build131" \
   iosApp/iosApp/Kyro/Home/KyroHomeArrangement.swift \
   iosApp/iosApp/Kyro/Home/KyroHomeBackupSettings.swift \
   iosApp/iosApp/Kyro/Sports/KyroSportsDirectory.swift \
+  iosApp/iosApp/Shared/KyroLifecycleJournal.swift \
   iosApp/iosApp/Kyro/Sports/Soccer/KyroSoccerCompetitionRegistry.swift \
   iosApp/iosApp/Kyro/Sports/Models/KyroSportsModels.swift \
   iosApp/iosApp/Kyro/Sports/Providers/KyroSportsProvider.swift \

@@ -207,6 +207,16 @@ private final class PodcastProgressWriter: @unchecked Sendable {
         queue.sync { write(snapshot, position: nil) }
     }
 
+    /// What a relaunch would load now, after any queued write.
+    func stored() -> [String: PodcastProgress] {
+        queue.sync {
+            func decode(_ data: Data?) -> [String: PodcastProgress] {
+                data.flatMap { try? JSONDecoder().decode([String: PodcastProgress].self, from: $0) } ?? [:]
+            }
+            return decode(defaults.data(forKey: key)).merging(decode(try? Data(contentsOf: recentFile))) { $1 }
+        }
+    }
+
     private func write(_ snapshot: [String: PodcastProgress], position: (id: String, value: PodcastProgress)?) {
         if let position, Date().timeIntervalSince(lastSnapshot) < Self.snapshotInterval {
             recent[position.id] = position.value
@@ -666,6 +676,14 @@ final class KyroPodcastLibrary {
     }
 
     func snapshot() -> State { state }
+
+    /// The saved library, for verifying a restore rollback.
+    func persistedSnapshot() -> State {
+        var stored = defaults.data(forKey: Self.stateKey)
+            .flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        stored.progress = progressWriter.stored()
+        return stored
+    }
 
     static func mergingPortable(into state: State, shows incoming: [PodcastShow],
                                 progress incomingProgress: [String: PodcastProgress],
