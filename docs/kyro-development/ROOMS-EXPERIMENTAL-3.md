@@ -159,3 +159,16 @@ Failed requests now write `sports request_failed status=… server=… host/path
 ### Home detail transitions
 
 No new reproducible defect; unchanged.
+
+### Sports cause, confirmed by the owner on device
+
+ESPN's API answers "Access Denied" on the iPhone with the VPN connected and
+returns MLB team JSON with it disconnected. This supersedes "unresolved" above.
+No Sports or networking change was made; the failure logging stays.
+
+## Packaging (Experimental 4, Build 4)
+
+- Source: `ff48f0a1` on `kyro/design-lab`
+- Unsigned IPA: `artifacts/kyro-rooms-exp4/Kyro-X-Rooms-iOS-v1.0.166-Build4-Unsigned.ipa`
+- Size 49665087; SHA-256 `550c50081f881b09d3604b10b434657f8ea4d68a71c49579174e4bf3b09d7744`
+- Tag `kyro-rooms-ios-v1.0.166-build4-exp4`; feather-apps commit `898b5a22`
