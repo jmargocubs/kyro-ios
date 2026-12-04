@@ -62,7 +62,7 @@ struct KyroSportsSettingsView: View {
                 }
                 Section("Home Integration") {
                     ForEach([KyroHomeShelf.sportsToday, .myTeams, .myLeagues, .upcomingSports]) { shelf in
-                        Toggle(shelf.title, isOn: Binding(get: { !host.presented.hidden.contains(shelf) },
+                        Toggle(shelf.title, isOn: Binding(get: { !host.arrangement.isHidden(shelf) },
                             set: { shown in host.update { $0.setHidden(shelf, !shown) } }))
                     }
                     NavigationLink("Customize Home") { KyroHomeCustomizationView(host: host) }
