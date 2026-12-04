@@ -284,6 +284,7 @@ struct LibrariesTabView: View {
     @Environment(PageDockHost.self) private var dockHost: PageDockHost?
     @Environment(SiloControlClient.self) private var siloControl
     @Environment(AudioPlaybackStore.self) private var audioStore
+    @Environment(\.isPageActive) private var isPageActive
     @State private var dock = LibraryDockModel()
     @State private var isDockVisible = false
     @State private var mountedTabs: Set<LibraryPageTab> = [.recommended]
@@ -459,16 +460,19 @@ struct LibrariesTabView: View {
                 // The shell's one header sits in this runway; the library selector is page
                 // content directly beneath it.
                 Color.clear.frame(height: hosted.runway)
-                HStack(spacing: 12) {
-                    LibrarySelectorButton(
-                        library: activeLibrary,
-                        canSwitch: canSwitchLibraries,
-                        onTap: { showPicker = true }
-                    )
-                    Spacer(minLength: 8)
+                // In Rooms the header already says Movies or Series, so one library needs no name.
+                if canSwitchLibraries || !usesRooms {
+                    HStack(spacing: 12) {
+                        LibrarySelectorButton(
+                            library: activeLibrary,
+                            canSwitch: canSwitchLibraries,
+                            onTap: { showPicker = true }
+                        )
+                        Spacer(minLength: 8)
+                    }
+                    .padding(.horizontal, SiloTheme.padding)
+                    .padding(.bottom, SiloTheme.smallPadding)
                 }
-                .padding(.horizontal, SiloTheme.padding)
-                .padding(.bottom, SiloTheme.smallPadding)
             } else {
             LibrariesTopBar(
                 activeLibrary: activeLibrary,
@@ -491,9 +495,9 @@ struct LibrariesTabView: View {
             if activeLibrary.isMixedLibrary && category != .movies && category != .series {
                 LibraryVideoScopePicker(selection: $selectedVideoScope)
             }
-            if !usesDockLayout {
-                LibraryPageTabSelector(selectedTab: $selectedTab, scrolls: scrollsTabs)
-                    .padding(.bottom, SiloTheme.padding)
+            if showsPageTabs {
+                LibraryPageTabSelector(selectedTab: pageTabSelection, scrolls: scrollsTabs)
+                    .padding(.bottom, usesDockLayout ? 0 : SiloTheme.padding)
             }
         }
     }
@@ -518,6 +522,30 @@ struct LibrariesTabView: View {
         #endif
     }
 
+    /// Rooms lists the library's pages at the top, so no dock floats over the tab bar and player.
+    private var usesDock: Bool { usesDockLayout && !usesRooms }
+
+    private var usesRooms: Bool {
+        #if os(iOS)
+        KyroRoomsStore.isActive
+        #else
+        false
+        #endif
+    }
+
+    private var showsPageTabs: Bool { !usesDock }
+
+    /// As the dock does, tapping the page already in view scrolls it to the top.
+    private var pageTabSelection: Binding<LibraryPageTab> {
+        #if os(iOS)
+        Binding(get: { selectedTab }, set: { tab in
+            if tab == selectedTab { scrollToTopRequests[tab, default: 0] += 1 } else { selectedTab = tab }
+        })
+        #else
+        $selectedTab
+        #endif
+    }
+
     #if os(iOS)
     private var dockIsInSlot: Bool {
         router.path.isEmpty && secondaryTitle == nil
@@ -533,7 +561,7 @@ struct LibrariesTabView: View {
                         .environment(\.libraryPageScrollToTopRequest, scrollToTopRequests[tab, default: 0])
                         .environment(\.libraryPageReloadRequest, tab == .library ? browseReloadRequests : nil)
                         .environment(\.libraryPageScrollClaimLink, scrollClaimLinks[tab])
-                        .background(LibraryPageScrollClaim(isActive: selectedTab == tab,
+                        .background(LibraryPageScrollClaim(isActive: selectedTab == tab && isPageActive,
                             link: scrollClaimLinks[tab]!))
                         .opacity(selectedTab == tab ? 1 : 0)
                         .allowsHitTesting(selectedTab == tab)
@@ -548,13 +576,13 @@ struct LibrariesTabView: View {
             topChrome(activeLibrary: activeLibrary)
                 .background { PageChromeGlass(scrollState: hostedHeader?.state ?? chromeScrollState) }
         }
-        .floatingPageDock(dock, isShown: !dockIsInSlot)
+        .floatingPageDock(dock, isShown: usesDock && !dockIsInSlot)
         .onAppear {
             configureDock(activeLibrary)
             isDockVisible = true
             // A library pushed from More has no visible TabView accessory.
             // Keep its secondary dock in the page instead of sending it to a hidden slot.
-            if router.path.isEmpty && secondaryTitle == nil { dockHost?.present(dock) }
+            if usesDock, router.path.isEmpty, secondaryTitle == nil { dockHost?.present(dock) }
         }
         .onDisappear {
             isDockVisible = false
@@ -687,9 +715,19 @@ struct LibrariesTabView: View {
         isLoading = false
         applyLibrarySelection()
         onLibrariesLoaded?(libraryAuthority, response.libraries)
-        if let selectedLibraryId {
+        if let selectedLibraryId, needsLandingPrefetch(selectedLibraryId) {
             StartupContentPrefetcher.prefetchLibraryLanding(libraryId: selectedLibraryId)
         }
+    }
+
+    /// Every page that is open hears each library refresh. On iPhone only the one in view warms its
+    /// landing rows, and only when there are none yet; the page itself refreshes what it shows.
+    private func needsLandingPrefetch(_ libraryId: Int) -> Bool {
+        #if os(iOS)
+        isPageActive && (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as SectionsResponse?) == nil
+        #else
+        true
+        #endif
     }
 
     /// Preserve the stored selection if it still exists; otherwise fall
