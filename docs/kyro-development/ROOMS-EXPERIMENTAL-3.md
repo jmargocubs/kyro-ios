@@ -112,3 +112,14 @@ leagues and All Sports on December 3 and 5. Roll back the existing restore
 before importing a fresh stable backup; verify portable data, local-only
 data preservation, relaunch and Undo. These Apple-client paths do not
 require server, Android, Roku or Web changes.
+
+
+## Packaging (Build 3)
+
+- Source tip: `2a3081cd` on `kyro/design-lab` (regression fixes `753f2bab` + Sports toggle compile fix).
+- Unsigned IPA: `artifacts/kyro-rooms-exp3/Kyro-X-Rooms-iOS-v1.0.166-Build3-Unsigned.ipa`
+- Size 49663730; SHA-256 `050ad7c2d6a379ba3a3cfc08865ea97941544928b81bbd065000179fec954b4a`
+- Bundle `com.cubbiestream.kyro.rooms` 1.0.166 (3); min iOS 18.0; unsigned arm64
+- Tag `kyro-rooms-ios-v1.0.166-build3-exp3`
+- Catalog listing `Kyro X Rooms — Build 3`; feather-apps commit `7d447d68`
+- Download: https://github.com/jmargocubs/Kyro/releases/download/kyro-rooms-ios-v1.0.166-build3-exp3/Kyro-X-Rooms-iOS-v1.0.166-Build3-Unsigned.ipa
