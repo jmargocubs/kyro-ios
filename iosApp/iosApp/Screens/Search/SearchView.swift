@@ -24,6 +24,7 @@ struct SearchView: View {
     @FocusState private var isSearchFieldFocused: Bool
     /// Design Lab: sports, podcasts or radio alone, in Rooms.
     @State private var roomsScope: KyroRoomsSearchScope?
+    @State private var roomsSearch = KyroRoomsSearchModel()
     @State private var sidebar = KyroSidebarStore.shared
     #endif
     private let usesTVTopMenuInset: Bool
@@ -319,6 +320,165 @@ struct SearchView: View {
 
     @ViewBuilder
     private var content: some View {
+        #if os(iOS)
+        if KyroRoomsStore.isActive {
+            Group { if shouldShowFilters { roomsContent } else { standardContent } }
+                .modifier(KyroRoomsSearchHost(model: roomsSearch, query: viewModel.query, isActive: selectedFilter == .all))
+        } else {
+            standardContent
+        }
+        #else
+        standardContent
+        #endif
+    }
+
+    #if os(iOS)
+    // MARK: - Rooms results
+
+    /// Each kind of result under its own heading, with the closest matches of any kind first. A kind
+    /// with nothing to show takes no space while everything is listed.
+    private var roomsContent: some View {
+        VStack(alignment: .leading, spacing: SiloTheme.largePadding) {
+            if let roomsScope {
+                KyroRoomsSearchSection(item: roomsScope, model: roomsSearch, isPreview: false)
+            } else if selectedFilter != .all {
+                if shows(.moviesAndTV) { moviesAndTVSection }
+                if shows(.liveTV) { liveTVSection }
+                if showsPrograms, shows(.liveTV), !liveTVService.providers.isEmpty { programSection }
+            } else {
+                let groups = roomsGroups
+                roomsTopResults
+                ForEach(groups) { roomsSection($0) }
+                if roomsIsSearching {
+                    ProgressView().tint(KyroTheme.accentInk).frame(maxWidth: .infinity, minHeight: 80)
+                } else if groups.isEmpty {
+                    EmptyStateView(icon: "magnifyingglass", title: "No results", subtitle: "Try a different search term")
+                }
+            }
+        }
+    }
+
+    private var roomsIsSearching: Bool {
+        roomsSearch.isSearching || [coordinator.siloState, coordinator.liveTVState, coordinator.programState]
+            .contains { $0.phase == .debouncing || $0.phase == .loading }
+    }
+
+    private var roomsGroups: [KyroSearchGroup] {
+        let term = KyroSearchMatch.normalize(viewModel.query)
+        var matches: [KyroSearchGroup: KyroSearchMatch] = [:]
+        func add(_ group: KyroSearchGroup, _ titles: some Collection<String>) {
+            if !titles.isEmpty { matches[group] = KyroSearchMatch.best(titles.prefix(12), normalized: term) }
+        }
+        func failed(_ status: UnifiedSearchSourceStatus) -> Bool { status.phase == .failed || status.phase == .partialFailure }
+        if shows(.moviesAndTV) {
+            if failed(coordinator.siloState) { matches[.titles] = KyroSearchMatch.none }
+            if coordinator.isSiloIdentityCurrent {
+                add(.titles, viewModel.results.prefix(12).map(\.title) + viewModel.people.map(\.name))
+                if matches[.titles] == nil, !requestsViewModel.results.isEmpty { matches[.titles] = KyroSearchMatch.none }
+            }
+        }
+        if shows(.liveTV) {
+            if failed(coordinator.liveTVState) { matches[.channels] = KyroSearchMatch.none }
+            add(.channels, coordinator.liveTVResults.prefix(12).map(\.name))
+            if showsPrograms { add(.programs, coordinator.programResults.prefix(12).map(\.title)) }
+        }
+        if KyroRoomsStore.shows(.sports) {
+            add(.sports, roomsSearch.games.prefix(12).flatMap { [$0.home.team.fullName, $0.away.team.fullName] })
+        }
+        if KyroRoomsStore.shows(.podcasts) { add(.podcasts, roomsSearch.podcasts.prefix(12).map(\.title)) }
+        if KyroRoomsStore.shows(.radio) { add(.radio, roomsSearch.stations.prefix(12).map(\.name)) }
+        return KyroSearchGroup.ordered(matches)
+    }
+
+    @ViewBuilder
+    private func roomsSection(_ group: KyroSearchGroup) -> some View {
+        switch group {
+        case .titles: moviesAndTVSection
+        case .channels: liveTVSection
+        case .programs: programSection
+        case .sports: KyroRoomsSearchSection(item: .sports, model: roomsSearch, isPreview: true)
+        case .podcasts: KyroRoomsSearchSection(item: .podcasts, model: roomsSearch, isPreview: true)
+        case .radio: KyroRoomsSearchSection(item: .radio, model: roomsSearch, isPreview: true)
+        }
+    }
+
+    private enum RoomsTopResult: Identifiable {
+        case title(BrowseItem), channel(UnifiedLiveTVSearchResult), podcast(PodcastShowOpeningRequest), station(KyroRadioStation)
+
+        var id: String {
+            switch self {
+            case .title(let item): "title-\(item.contentId)"
+            case .channel(let channel): "channel-\(channel.id)"
+            case .podcast(let podcast): "podcast-\(podcast.feed?.absoluteString ?? podcast.title)"
+            case .station(let station): "station-\(station.id)"
+            }
+        }
+
+        var name: String {
+            switch self {
+            case .title(let item): item.title
+            case .channel(let channel): channel.name
+            case .podcast(let podcast): podcast.title
+            case .station(let station): station.name
+            }
+        }
+    }
+
+    /// The closest matches of any kind, from the results already loaded.
+    private var topResults: [RoomsTopResult] {
+        let term = KyroSearchMatch.normalize(viewModel.query)
+        func strongest(_ results: [RoomsTopResult]) -> [RoomsTopResult] {
+            Array(results.filter { KyroSearchMatch($0.name, normalized: term).isStrong }
+                .rankedByMatch(term, title: \.name).prefix(2))
+        }
+        let titles = shows(.moviesAndTV) && coordinator.isSiloIdentityCurrent ? viewModel.results.prefix(12).map(RoomsTopResult.title) : []
+        let podcasts = KyroRoomsStore.shows(.podcasts) ? roomsSearch.podcasts.prefix(12).map(RoomsTopResult.podcast) : []
+        let channels = shows(.liveTV) ? coordinator.liveTVResults.prefix(12).map(RoomsTopResult.channel) : []
+        let stations = KyroRoomsStore.shows(.radio) ? roomsSearch.stations.prefix(12).map(RoomsTopResult.station) : []
+        return Array((strongest(titles) + strongest(podcasts) + strongest(channels) + strongest(stations))
+            .rankedByMatch(term, title: \.name).prefix(4))
+    }
+
+    @ViewBuilder
+    private var roomsTopResults: some View {
+        let results = topResults
+        if !results.isEmpty {
+            VStack(alignment: .leading, spacing: SiloTheme.smallPadding) {
+                sectionHeader(title: "Top Results", count: 0, showsSeeAll: false, seeAll: {})
+                ForEach(results) { result in
+                    switch result {
+                    case .title(let item):
+                        Button { router.navigate(to: .itemDetail(browseItem: item)) } label: {
+                            KyroRoomsSearchRow(title: item.title, detail: titleDetail(item)) {
+                                AsyncImageView(url: item.posterUrl ?? "", targetSize: CGSize(width: 52, height: 78),
+                                               contentMode: .fill, placeholderStyle: .surface, placeholderSymbol: "film")
+                                    .frame(width: 52, height: 78)
+                                    .clipShape(.rect(cornerRadius: 6))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    case .channel(let channel): liveTVResultRow(channel)
+                    case .podcast(let podcast): KyroRoomsSearchPodcastRow(podcast: podcast, model: roomsSearch)
+                    case .station(let station):
+                        KyroRadioStationRow(station: station).kyroRadioContext("Search", roomsSearch.stations)
+                    }
+                }
+            }
+        }
+    }
+
+    private func titleDetail(_ item: BrowseItem) -> String {
+        let kind = switch item.type {
+        case "movie": "Movie"
+        case "episode": item.seriesTitle ?? "Episode"
+        default: "Series"
+        }
+        return item.year.map { "\(kind) · \(String($0))" } ?? kind
+    }
+    #endif
+
+    @ViewBuilder
+    private var standardContent: some View {
         if !shouldShowFilters {
             VStack {
                 Spacer(minLength: 80)
@@ -335,9 +495,6 @@ struct SearchView: View {
                 #if os(iOS)
                 // Without a provider the channel section already says so; programs stay out of the way.
                 if showsPrograms, shows(.liveTV), !liveTVService.providers.isEmpty { programSection }
-                if KyroRoomsStore.isActive, selectedFilter == .all {
-                    KyroRoomsSearchResults(query: viewModel.query, scope: roomsScope)
-                }
                 #endif
             }
         }

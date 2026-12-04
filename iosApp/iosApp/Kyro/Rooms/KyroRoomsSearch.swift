@@ -65,110 +65,123 @@ struct KyroRoomsSearchFilters: View {
     }
 }
 
-/// Sports, podcast and radio results. Games, followed shows, saved stations and IPTV music come
-/// from what the app already holds. The two public directories are asked only once typing pauses,
-/// and a new query or leaving the page cancels the request.
-struct KyroRoomsSearchResults: View {
-    let query: String
-    /// Nil shows the first few of each.
-    let scope: KyroRoomsSearchScope?
+/// One kind of result beyond movies, series and Live TV, as rows under its own heading.
+struct KyroRoomsSearchSection: View {
+    let item: KyroRoomsSearchScope
+    let model: KyroRoomsSearchModel
+    /// The first few, when every kind is listed.
+    let isPreview: Bool
 
-    @State private var model = KyroRoomsSearchModel()
-    @State private var opening: PodcastShowOpeningRequest?
-    @State private var event: KyroSportsEventSelection?
-    @State private var pendingWatch: KyroSportsGame?
-    @State private var detailStore = KyroSportsEventDetailStore()
-    @Environment(AppRouter.self) private var router
-
-    private static let previewLimit = 4
-
-    private func shown<Item>(_ items: [Item]) -> [Item] {
-        scope == nil ? Array(items.prefix(Self.previewLimit)) : items
-    }
+    private func shown<Item>(_ items: [Item]) -> [Item] { isPreview ? Array(items.prefix(4)) : items }
 
     var body: some View {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: SiloTheme.padding) {
-            if includes(.sports), !model.games.isEmpty {
-                section(.sports) {
-                    ForEach(shown(model.games)) { game in
-                        Button { event = KyroSportsEventSelection(game: game) } label: {
-                            KyroSportsGameRow(game: game, usesCompactLayout: true).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            if includes(.podcasts), !model.podcasts.isEmpty {
-                section(.podcasts) {
-                    ForEach(shown(model.podcasts)) { podcast in podcastRow(podcast) }
-                }
-            }
-            if includes(.radio), !model.stations.isEmpty {
-                section(.radio) {
-                    ForEach(shown(model.stations)) { KyroRadioStationRow(station: $0) }
-                }
-                .kyroRadioContext("Search", model.stations)
-            }
-            if let scope, model.isEmpty(scope) {
-                if model.isSearching {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 120)
-                } else {
-                    EmptyStateView(icon: scope.destination.presentation.icon, title: "No \(scope.title) results",
-                                   subtitle: scope == .sports ? "Search covers today’s and tomorrow’s games and your teams."
-                                       : "Try a different name.")
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: term) { await model.search(term) }
-        .sheet(item: $opening) { request in
-            NavigationStack {
-                KyroPodcastOpeningPage(request: request)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { opening = nil } } }
-            }
-        }
-        .sheet(item: $event, onDismiss: {
-            guard let game = pendingWatch else { return }
-            pendingWatch = nil
-            KyroHomeShelfHost.shared.watch(game, router: router)
-        }) { selection in
-            KyroHomeEventPreview(game: selection.game, detailStore: detailStore) {
-                pendingWatch = selection.game
-                event = nil
-            }
-        }
-    }
-
-    private func includes(_ item: KyroRoomsSearchScope) -> Bool {
-        (scope == nil || scope == item) && KyroRoomsStore.shows(item.destination)
-    }
-
-    private func section(_ item: KyroRoomsSearchScope, @ViewBuilder rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: SiloTheme.smallPadding) {
             Text(item.title)
                 .font(.siloHeadline)
                 .foregroundStyle(Color.siloOnSurface)
                 .accessibilityAddTraits(.isHeader)
-            rows()
+            if model.isEmpty(item) {
+                if model.isSearching {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+                } else {
+                    EmptyStateView(icon: item.destination.presentation.icon, title: "No \(item.title) results",
+                                   subtitle: item == .sports ? "Search covers today’s and tomorrow’s games and your teams."
+                                       : "Try a different name.")
+                }
+            }
+            switch item {
+            case .sports:
+                ForEach(shown(model.games)) { game in
+                    Button { model.event = KyroSportsEventSelection(game: game) } label: {
+                        KyroSportsGameRow(game: game, usesCompactLayout: true).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            case .podcasts:
+                ForEach(shown(model.podcasts)) { KyroRoomsSearchPodcastRow(podcast: $0, model: model) }
+            case .radio:
+                ForEach(shown(model.stations)) { KyroRadioStationRow(station: $0) }
+                    .kyroRadioContext("Search", model.stations)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func podcastRow(_ podcast: PodcastShowOpeningRequest) -> some View {
-        Button { opening = podcast } label: {
-            HStack(spacing: 12) {
+struct KyroRoomsSearchPodcastRow: View {
+    let podcast: PodcastShowOpeningRequest
+    let model: KyroRoomsSearchModel
+
+    var body: some View {
+        Button { model.opening = podcast } label: {
+            KyroRoomsSearchRow(title: podcast.title, detail: "Podcast") {
                 KyroPodcastArtwork(url: podcast.artwork, size: 52)
-                Text(podcast.title)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Artwork, a name, and what kind of thing it is.
+struct KyroRoomsSearchRow<Artwork: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let artwork: Artwork
+
+    var body: some View {
+        HStack(spacing: 12) {
+            artwork
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Color.siloOnSurface)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
+                Text(detail)
+                    .font(.siloCaption)
+                    .foregroundStyle(Color.siloSecondaryText)
+                    .lineLimit(1)
             }
-            .frame(minHeight: KyroDesign.minimumTouch)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
+        .frame(minHeight: KyroDesign.minimumTouch)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Runs the added searches while the page shows them, and presents what their rows open. Games,
+/// followed shows, saved stations and IPTV music come from what the app already holds. The two
+/// public directories are asked only once typing pauses, and a new query or leaving the page
+/// cancels the request.
+struct KyroRoomsSearchHost: ViewModifier {
+    @Bindable var model: KyroRoomsSearchModel
+    let query: String
+    let isActive: Bool
+
+    @State private var pendingWatch: KyroSportsGame?
+    @State private var detailStore = KyroSportsEventDetailStore()
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        let term = isActive ? query.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        content
+            .task(id: term) { if let term { await model.search(term) } }
+            .sheet(item: $model.opening) { request in
+                NavigationStack {
+                    KyroPodcastOpeningPage(request: request)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { model.opening = nil } } }
+                }
+            }
+            .sheet(item: $model.event, onDismiss: {
+                guard let game = pendingWatch else { return }
+                pendingWatch = nil
+                KyroHomeShelfHost.shared.watch(game, router: router)
+            }) { selection in
+                KyroHomeEventPreview(game: selection.game, detailStore: detailStore) {
+                    pendingWatch = selection.game
+                    model.event = nil
+                }
+            }
     }
 }
 
@@ -178,6 +191,8 @@ final class KyroRoomsSearchModel {
     private(set) var podcasts: [PodcastShowOpeningRequest] = []
     private(set) var stations: [KyroRadioStation] = []
     private(set) var isSearching = false
+    var opening: PodcastShowOpeningRequest?
+    var event: KyroSportsEventSelection?
     @ObservationIgnored private var finished: String?
     @ObservationIgnored private let music = KyroIPTVMusicSearch()
 
@@ -208,12 +223,12 @@ final class KyroRoomsSearchModel {
         let saved = (library.favorites + library.history).map(\.station).filter { $0.matches(term) }
         games = KyroRoomsStore.shows(.sports) ? Self.games(term) : []
         podcasts = KyroRoomsStore.shows(.podcasts) ? followed : []
-        stations = KyroRoomsStore.shows(.radio) ? Self.unique(saved) : []
+        stations = KyroRoomsStore.shows(.radio) ? Self.ranked(saved, term) : []
 
         if KyroRoomsStore.shows(.radio) {
             await music.search(term, in: nil)
             guard !Task.isCancelled else { return }
-            stations = Self.unique(saved + music.results)
+            stations = Self.ranked(saved + music.results, term)
         }
         do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
         // Both clients cache and space out their requests. A directory that fails leaves the rest.
@@ -223,11 +238,12 @@ final class KyroRoomsSearchModel {
             ? try? PodcastDirectory.shared.search(term, country: PodcastRegionStore.shared.storefront) : nil
         let found = await directory ?? []
         guard !Task.isCancelled else { return }
-        stations = Self.unique(saved + music.results + found)
+        stations = Self.ranked(saved + music.results + found, term)
         let results = await shows ?? []
         guard !Task.isCancelled else { return }
         let known = Set(followed.compactMap { $0.feed?.absoluteString })
-        podcasts = followed + results.map(\.opening).filter { !known.contains($0.feed?.absoluteString ?? "") }
+        podcasts = (followed + results.map(\.opening).filter { !known.contains($0.feed?.absoluteString ?? "") })
+            .rankedByMatch(term) { $0.title }
         isSearching = false
         finished = term
     }
@@ -247,9 +263,9 @@ final class KyroRoomsSearchModel {
         fields.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
-    private static func unique(_ stations: [KyroRadioStation]) -> [KyroRadioStation] {
+    private static func ranked(_ stations: [KyroRadioStation], _ term: String) -> [KyroRadioStation] {
         var seen = Set<String>()
-        return Array(stations.filter { seen.insert($0.id).inserted }.prefix(60))
+        return Array(stations.filter { seen.insert($0.id).inserted }.rankedByMatch(term) { $0.name }.prefix(60))
     }
 }
 #endif
