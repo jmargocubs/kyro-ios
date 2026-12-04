@@ -977,6 +977,9 @@ struct ContentView: View {
         LaunchTimeline.recordSplashFinished()
         #endif
         didFinishStartupSplash = true
+        #if os(iOS)
+        KyroSwitchRecorder.began("launch")
+        #endif
     }
 
     /// Skip, Get Started, or a TV approval that needs a server: the
