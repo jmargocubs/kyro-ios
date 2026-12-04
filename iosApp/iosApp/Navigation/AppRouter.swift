@@ -1685,6 +1685,10 @@ private extension Route {
             return "watchParty"
         case .requestsHub:
             return "requestsHub"
+        #if os(iOS)
+        case .letterboxd:
+            return "letterboxd"
+        #endif
         case .requestDetail:
             return "requestDetail"
         case .myRequests:

@@ -23,6 +23,10 @@ enum Route: Hashable {
 
     // Main tabs
     case search
+    #if os(iOS)
+    /// Public activity of the Letterboxd members the user picked.
+    case letterboxd
+    #endif
     /// A secondary root opened from Kyro's More menu. Its identity is distinct
     /// from the five global tab selections and it remains on the app stack.
     case secondaryDestination(SecondaryDestinationID)

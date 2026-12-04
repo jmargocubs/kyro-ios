@@ -306,6 +306,7 @@ struct RecommendationsView: View {
                     }
                 }
                 ForEach(viewModel.sections) { recommendationRow($0) }
+                if LetterboxdSocialStore.shared.isInUse { LetterboxdShelf() }
             }
             .padding(.top, SiloTheme.smallPadding)
             .padding(.bottom, HomeFeedMetrics.bottomRunway)

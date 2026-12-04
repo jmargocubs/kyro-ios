@@ -80,7 +80,7 @@ enum IOSSettingsOverviewCategory: String, CaseIterable, Identifiable {
         case .backup:
             ["backup", "restore", "export settings", "import settings", "backup & data"]
         case .accountConnections:
-            ["account & connections", "account", "connections", "general", "profile", "startup", "server", "sign in", "tv", "sign out"]
+            ["account & connections", "account", "connections", "general", "profile", "startup", "server", "sign in", "tv", "sign out", "letterboxd", "reviews"]
         case .privacy:
             ["privacy", "privacy & support", "privacy policy", "crash reports", "crash reporting", "consent", "diagnostics sharing"]
         case .advancedDiagnostics:
@@ -443,6 +443,10 @@ private struct IOSAccountConnectionsSettingsView: View {
                     SettingsOverviewRow(title: "Server", subtitle: "Manage this device's Silo connection", systemImage: "server.rack", value: viewModel.serverDisplayName, showsChevron: true)
                 }
                 .buttonStyle(.plain)
+                NavigationLink { LetterboxdIntegrationSettings() } label: {
+                    SettingsOverviewRow(title: "Letterboxd", subtitle: "Ratings and reviews from members you choose", systemImage: "person.2.fill",
+                                        value: LetterboxdSocialStore.shared.isInUse ? "On" : "Off")
+                }
                 Button { showsSignInTV = true } label: {
                     SettingsOverviewRow(title: "Sign in a TV", subtitle: "Approve a TV's sign-in code with this account", systemImage: "tv", showsChevron: true)
                 }

@@ -327,6 +327,15 @@ struct MovieDetailContent<BelowOverview: View>: View {
 
             trailersSection
 
+            #if os(iOS)
+            if let id = detail.tmdbId.flatMap(Int.init) {
+                let opinions = LetterboxdSocialStore.shared.opinions(onMovie: id)
+                if !opinions.isEmpty {
+                    LetterboxdMovieReviews(opinions: opinions).padding(.horizontal, SiloTheme.safePadding)
+                }
+            }
+            #endif
+
             if let boxSet {
                 PhoneBoxSetRow(boxSet: boxSet, currentContentId: detail.contentId)
             }
@@ -341,6 +350,14 @@ struct MovieDetailContent<BelowOverview: View>: View {
 
             PhoneMediaInfoSection(version: effectiveVersion, isExpanded: $showsMediaInfo)
         }
+        #if os(iOS)
+        // After the page's own requests, and only for someone who uses it.
+        .task {
+            guard LetterboxdSocialStore.shared.isInUse else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            await LetterboxdSocialStore.shared.refreshIfNeeded()
+        }
+        #endif
     }
 
     // MARK: - Trailers & extras

@@ -3767,6 +3767,9 @@ struct MainTabView: View {
                 KyroSidebarNavigator.shared.forgetSavedStacks()
                 router.popToRoot()
             }
+            .onChange(of: sidebarOwner, initial: true) { _, _ in
+                LetterboxdSocialStore.shared.selectScope(.current)
+            }
             .onChange(of: sidebarOwner) { _, _ in
                 KyroSidebarNavigator.shared.forgetSavedStacks()
                 kyroNavigation.closeOpenDestination()
@@ -4428,6 +4431,10 @@ struct MainTabView: View {
     @ViewBuilder
     private func routeContent(for route: Route) -> some View {
         switch route {
+        #if os(iOS)
+        case .letterboxd:
+            LetterboxdSocialView()
+        #endif
         case .secondaryDestination(let id):
             secondaryDestinationContent(for: MainTabDestinationID(id))
         case .liveTV:
