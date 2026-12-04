@@ -120,6 +120,7 @@ final class KyroSidebarNavigator {
         let from = current(router: router, navigation: navigation)
         guard let change = stacks.switchTo(item, resolved: resolved, from: from,
                                            currentStack: router.stackSnapshot(), owner: owner) else { return }
+        KyroSwitchRecorder.began(Self.traceName(item))
         // A switch, not a push: no slide-in under the closing sidebar.
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -130,6 +131,12 @@ final class KyroSidebarNavigator {
             if let slot = change.openSlot { navigation.open(slot) }
             if change.utility != nil { navigation.closeOpenDestination() }
         }
+    }
+
+    /// No library or server name reaches the journal.
+    private static func traceName(_ item: KyroSidebarItemID) -> String {
+        if case .destination(let destination) = item { return destination.rawValue }
+        return "library"
     }
 
     /// What the Rooms interface pushes: everything that is neither a room section nor Search.
