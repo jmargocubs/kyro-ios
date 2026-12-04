@@ -234,8 +234,14 @@ enum PosterImageCache {
         }
     }
 
+    #if os(iOS)
+    private static let artworkDelegate: any ImagePipeline.Delegate = CoverArtworkPipelineDelegate()
+    #else
+    private static let artworkDelegate: (any ImagePipeline.Delegate)? = nil
+    #endif
+
     private static func makePipeline() -> ImagePipeline {
-        ImagePipeline { config in
+        ImagePipeline(delegate: artworkDelegate) { config in
             // The DataCache below is the only disk cache. Nuke's default
             // loader would also write every response to a Foundation URLCache.
             config.dataLoader = {

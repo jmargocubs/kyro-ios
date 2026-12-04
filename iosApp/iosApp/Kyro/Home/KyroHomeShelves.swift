@@ -1,4 +1,5 @@
 #if os(iOS)
+import NukeUI
 import SwiftUI
 import os
 
@@ -546,10 +547,7 @@ struct KyroHomeShelfRow: View {
                 ForEach(channels) { channel in
                     Button { host.liveTV.choose(channel, from: .shell) } label: {
                         VStack(spacing: 8) {
-                            AsyncImage(url: channel.logoURL) { image in image.resizable().scaledToFit() } placeholder: {
-                                Image(systemName: "tv").font(.largeTitle).foregroundStyle(KyroTheme.textSecondary)
-                            }
-                            .frame(width: 112, height: 64)
+                            KyroHomeChannelLogo(url: channel.logoURL)
                             Text(channel.name).font(.subheadline).lineLimit(2)
                         }
                         .padding(12).frame(width: 160, height: 120)
@@ -561,6 +559,25 @@ struct KyroHomeShelfRow: View {
                 }
             }
         }
+    }
+}
+
+/// A channel's logo from the shared artwork cache, so it is there again when Home reappears.
+private struct KyroHomeChannelLogo: View {
+    let url: URL?
+
+    var body: some View {
+        // Logos of any shape fit a 112 × 64 frame, so a square decode covers them all.
+        LazyImage(request: url.flatMap {
+            PosterImageCache.displayRequest(url: $0, pointSize: CGSize(width: 112, height: 112), scale: 3)
+        }) { state in
+            if let image = state.image {
+                image.resizable().scaledToFit()
+            } else {
+                Image(systemName: "tv").font(.largeTitle).foregroundStyle(KyroTheme.textSecondary)
+            }
+        }
+        .frame(width: 112, height: 64)
     }
 }
 

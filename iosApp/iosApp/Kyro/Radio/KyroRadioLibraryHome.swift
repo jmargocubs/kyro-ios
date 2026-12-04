@@ -236,7 +236,7 @@ struct KyroRadioSongRow: View {
 
     @ViewBuilder private var artwork: some View {
         if let url = entry.artwork {
-            LazyImage(url: url) { state in
+            LazyImage(request: PosterImageCache.displayRequest(url: url, pointSize: CGSize(width: 48, height: 48), scale: 3)) { state in
                 if let image = state.image { image.resizable().scaledToFill() } else { KyroModernStyle.surface }
             }
             .frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 6))

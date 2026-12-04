@@ -1130,7 +1130,7 @@ private struct KyroRadioStationPanel: View {
                 HStack(alignment: .top, spacing: 12) {
                     // Build 155: matched album artwork only; otherwise the station logo above stands.
                     if let url = player.trackArtwork {
-                        LazyImage(url: url) { state in
+                        LazyImage(request: PosterImageCache.displayRequest(url: url, pointSize: CGSize(width: 56, height: 56), scale: 3)) { state in
                             if let image = state.image { image.resizable().scaledToFill() } else { palette.panelStroke }
                         }
                         .frame(width: 56, height: 56)
