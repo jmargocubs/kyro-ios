@@ -26,6 +26,9 @@ struct HomeView: View {
     @State private var watchStateRefresh: Task<Void, Never>?
     @State private var watchStateRefreshPending = false
     @State private var hasObservedWatchState = false
+    #if os(iOS)
+    @State private var hasLoadedSections = false
+    #endif
     #if os(macOS)
     @State private var watchStateWindowVisible = false
     #endif
@@ -291,6 +294,11 @@ struct HomeView: View {
         #endif
         .task {
             viewModel.isInBackground = scenePhase == .background
+            #if os(iOS)
+            // Coming back to Home, the watch-state refresh below asks the server already.
+            if hasLoadedSections, observesWatchState, !viewModel.sections.isEmpty { return }
+            hasLoadedSections = true
+            #endif
             await viewModel.loadSections()
         }
         .refreshable {
@@ -353,6 +361,13 @@ struct HomeView: View {
         watchStateRefresh = Task {
             while watchStateRefreshPending && !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                #if os(iOS)
+                // The server's first event arrives while the first rows are still on their way.
+                // Show those, then refresh, instead of starting over with nothing on screen.
+                for _ in 0..<40 where viewModel.isLoading {
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                }
+                #endif
                 guard watchStateScope == scope else { break }
                 watchStateRefreshPending = false
                 StartupContentPrefetcher.invalidateHomeSectionsInFlight()
