@@ -200,6 +200,21 @@ hitches and main-thread CPU. Compare `layout=rooms` with `layout=standard`.
   loosely related ones, and empty kinds take no space. No request was added.
 - **Sign-in:** the guest podcasts button hides while the keyboard is up.
 
+### Larger visual work for the next build
+
+- One card, header and segmented-control style across Watch, Radio, Podcasts and Sports.
+- Watch's list chips scroll sideways and hide the last few on a small iPhone.
+- Home's hero draws its artwork through a gradient mask. Its scrolling cost is unmeasured.
+- Radio and Podcasts still draw their own section bars under the header's.
+
+### Validation
+
+- `scripts/run-rooms-host-checks.sh`: 70 passed. Build 166 Live TV 84 + 17, Build 165 Live TV 126 + 32.
+- Unsigned iOS Release compile: succeeded.
+- Builds 121, 130, 143, 144, 153, 155, 156 and 165 stop at checks of old version numbers or wording. With those made
+  non-fatal in a scratch copy, the rest run, and their results match the commit this work started from.
+- Builds 129, 135, 138, 140, 150 and 151 no longer compile their source lists, before and after this work.
+
 ## 15. Build 166 Live TV: permanent inventory
 
 Rooms must keep all of this. Nothing here may be replaced by a generic Rooms component or an older sheet.
@@ -219,3 +234,24 @@ Check on a device before accepting any Rooms build:
 
 `scripts/run-rooms-host-checks.sh` fails if those commits' views leave the Live TV player or if Rooms types appear in
 `LiveTV/`. `scripts/run-build166-livetv-host-checks.sh` covers their behaviour.
+
+## 16. Letterboxd
+
+Taken by hand from `kyro/letterboxd-social-ios` at `a4a98712`; the branch was not merged. It reads the public RSS feeds
+of up to 24 members the user picks. There is no sign-in, no private activity, and nothing is written to Letterboxd.
+
+| Wanted | Available | Where in Rooms |
+| --- | --- | --- |
+| Ratings and reviews | Yes, from the chosen members | Movie page, one line that opens |
+| Recent activity | Yes | Last shelf of Watch › For You; its own page |
+| Popular, top rated | Among the chosen members only | The Letterboxd page |
+| Site-wide trending, watchlists, lists | No: the feeds do not carry them as films Kyro can open | — |
+| Account | Choosing members; not a login | Settings › Account & Connections › Letterboxd |
+
+- Off until the user turns it on and picks a member. Until then no shelf, chip or request exists.
+- No tab, sidebar row, shell or Library. The branch's Social tab and placement settings were left out.
+- Feeds load only when a Letterboxd surface or a movie page is open: three at a time, reused for 30 minutes,
+  cancelled when the profile changes. A movie page waits a second first, so its own requests go ahead.
+- Choices are saved per server, account and profile in the app's own preferences. They are not in Backup & Restore.
+  No keychain item, App Group, URL scheme or bundle ID was added or changed.
+- `scripts/run-letterboxd-host-checks.sh` runs its tests on the Mac.
