@@ -7,6 +7,8 @@
 
 ## 1. Branch Strategy & Architecture
 
+**Current iOS source of truth:** branch `kyro/ios`, worktree `~/.t3/worktrees/kyro-ios`. This is the official Kyro X iOS application. The approved Rooms-based interface is the primary app UI; experimental compilation guards remain where needed to preserve its established bundle, storage, App Group, Keychain, URL, notification, widget, and background-task identities. Do not change those identities as a branding-only edit.
+
 To allow iOS and tvOS to progress independently without diverging irreconcilably, Kyro adopts a decoupled development model with coordinated integration:
 
 ```mermaid
@@ -22,9 +24,10 @@ graph TD
 ```
 
 ### Development Branches
-1. **Canonical iOS Development Branch (`kyro/ios` / `kyro/m1-rebrand`):**
+1. **Canonical iOS Development Branch (`kyro/ios`):**
    - Owns all iPhone and iPad features, layout updates, touch interactions, Picture-in-Picture, local notifications, and companion sender flows.
-   - Latest checkpoint: Build 88/88.2 (`557ee779`).
+   - Promotion baseline: Experimental 5 (`cfd29e1d5636de33dd3c438cfa6dcc6ba932b6b2`).
+   - Use the Experimental 5 identity build settings, including `KYRO_ROOMS_EXPERIMENTAL`. The generic Xcode defaults target the legacy installation and are not an update to the promoted app.
 2. **Canonical tvOS Development Branch (`kyro/tvos`):**
    - Owns Apple TV UI/UX, 10-foot typography, Siri Remote focus navigation (`TVKyroFocus`), Top Shelf integration, TV Guide, and companion receiver.
    - Latest checkpoint: Phase 3A (`5bc4cd6e`).

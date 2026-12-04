@@ -3094,7 +3094,7 @@ struct MainTabView: View {
     @State private var kyroShellScrollStates = KyroShellScrollStates()
     /// Build 163: the universal sidebar's open state and saved order.
     @State private var kyroSidebar = KyroSidebarStore.shared
-    /// Design Lab: the interface choice (standard tabs or Rooms) and hidden features.
+    /// The interface choice (standard tabs or the Kyro X room layout) and hidden features.
     @State private var kyroRooms = KyroRoomsStore.shared
     private func radioBrowsing() -> KyroRadioBrowsing { .shared }
     private func podcastBrowsing() -> KyroPodcastBrowsing { .shared }

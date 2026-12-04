@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// Design Lab: the Rooms interface. Four rooms (Home, Watch, Live, Listen) over the same
+// The Kyro X interface. Four rooms (Home, Watch, Live, Listen) over the same
 // destinations, stores and players as the standard interface. This file is the model: which
 // destinations a room holds, which are shown, and what each saved choice means. It is free of
 // SwiftUI so host checks compile it beside `KyroGlobalNavigation.swift`.
@@ -12,7 +12,7 @@ enum KyroInterfaceLayout: String, Codable, CaseIterable, Identifiable, Sendable 
     case rooms
 
     var id: String { rawValue }
-    var title: String { self == .standard ? "Standard" : "Rooms" }
+    var title: String { self == .standard ? "Standard" : "Kyro X" }
 }
 
 enum KyroRoom: String, Codable, CaseIterable, Identifiable, Sendable {

@@ -1,8 +1,8 @@
-# Silo Apple
+# Kyro X iOS (official)
 
-Native Apple clients for the [Silo](https://github.com/Silo-Server/silo-server) self-hosted media server.
+Official Kyro X iOS application, maintained on branch `kyro/ios` in `~/.t3/worktrees/kyro-ios`.
 
-This repo builds iOS, tvOS, and the early macOS target. It preserves the existing Apple bundle IDs, keychain groups, and signing IDs for TestFlight and install continuity, but user-facing names, docs, and server references now use Silo.
+The iOS app uses the approved Rooms-based interface as its primary UI. Its existing installation identity and storage namespaces are intentionally retained for update compatibility; the internal experimental build flag remains enabled where required by that identity. The repository also contains separate tvOS and macOS targets; this worktree is the canonical iOS development checkout.
 
 ## TestFlight
 
