@@ -255,3 +255,27 @@ of up to 24 members the user picks. There is no sign-in, no private activity, an
 - Choices are saved per server, account and profile in the app's own preferences. They are not in Backup & Restore.
   No keychain item, App Group, URL scheme or bundle ID was added or changed.
 - `scripts/run-letterboxd-host-checks.sh` runs its tests on the Mac.
+
+## 17. Final performance pass
+
+No screen was redesigned. Nothing here has run on an iPhone yet; the phone figures below describe the builds before it.
+
+| Found | Evidence | Change |
+| --- | --- | --- |
+| Podcast covers are stored at 3000 × 3000, up to 15.8 MB, and decoded whole for every thumbnail | Phone's artwork cache; Mac decode 66–411 ms | Square covers get a 1400 px copy once; Mac decode 11–22 ms |
+| Home was downloaded again on every return, often twice | 175 responses of about 1.15 MB in 29 launches | Rows under a minute old stay. Changes made on the phone still refresh at once |
+| The splash held for half a second after its animation | 2.14 s median of a 2.55 s launch | 1.5 s, same animation |
+| Saved pages decoded one after another at launch | 4.3 MB; Mac 90 ms | Decoded in parallel; Mac 34.5 ms |
+| Podcast playback rewrote the 1 MB preferences file every 15 s | Phone file size; Mac test of the rewrite | Positions go to a small file; the full save runs on pause, seek, end and every 5 minutes |
+| Playback redrew every podcast list every 15 s and republished widgets every minute | Source | Once a minute, and every 5 minutes |
+| Restoring podcast feeds redrew lists once per show | 19 shows, 5,143 episodes | Published six shows at a time |
+| Home's channel logos and two Radio images skipped the shared cache or decoded at full size | Source | Shared cache, decoded to the size drawn |
+
+Trade-offs: a change made on another device can take up to a minute to appear on Home if its live notice is missed, and
+resume cards move once a minute during playback.
+
+The lifecycle journal now records `switch launch` for the second after the splash, and `memory_mb` on every switch.
+
+Validation: `scripts/run-rooms-performance-host-checks.sh` (16 checks), plus new podcast position checks in Build 133's.
+Unsigned iOS Release compiles succeeded for the standard app and for Kyro X Rooms (`KYRO_ROOMS_EXPERIMENTAL`, its own
+bundle ID, App Group and URL scheme).
