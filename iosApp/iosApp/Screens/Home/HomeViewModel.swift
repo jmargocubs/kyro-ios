@@ -34,6 +34,8 @@ class HomeViewModel {
     /// The load in flight started or ran while the app was in the
     /// background, so suspension may have cut its request off.
     private var loadCrossedBackground = false
+    /// When the rows on screen were asked for; nil until the server has answered once.
+    @ObservationIgnored private(set) var rowsRequestedAt: Date?
     private(set) var actionError: ErrorState?
     /// An unconfirmed watched change, offered for discard. Never re-sent.
     var personalStateNotice: PersonalStateNotice?
@@ -244,8 +246,10 @@ class HomeViewModel {
     /// Applies the rows only while `generation` is the latest load, so an
     /// older load finishing late cannot replace newer rows.
     private func fetchAndApplySections(_ generation: Int) async throws {
+        let requestedAt = Date()
         let response = try await fetchHomeSections()
         guard generation == loadGeneration else { return }
+        rowsRequestedAt = requestedAt
         sections = response.sections.filter(\.hasCards)
         error = nil
     }

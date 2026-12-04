@@ -28,6 +28,12 @@ struct HomeView: View {
     @State private var hasObservedWatchState = false
     #if os(iOS)
     @State private var hasLoadedSections = false
+    /// A check for missed changes, put off while the rows are recent.
+    @State private var watchStateCatchUp: Task<Void, Never>?
+    /// The server and profile the rows on screen were loaded for.
+    @State private var rowsScope: WatchStateScope?
+    /// The last time something changed what Home shows, whether or not Home was there to act on it.
+    @State private var refreshRequestedAt = Date.distantPast
     #endif
     #if os(macOS)
     @State private var watchStateWindowVisible = false
@@ -298,6 +304,7 @@ struct HomeView: View {
             // Coming back to Home, the watch-state refresh below asks the server already.
             if hasLoadedSections, observesWatchState, !viewModel.sections.isEmpty { return }
             hasLoadedSections = true
+            rowsScope = watchStateScope
             #endif
             await viewModel.loadSections()
         }
@@ -333,9 +340,12 @@ struct HomeView: View {
             cancelWatchStateRefresh()
             guard observesWatchState else { return }
             // Return to the server even if the socket is unavailable.
-            if hasObservedWatchState { scheduleWatchStateRefresh() }
+            if hasObservedWatchState { catchUpWatchState() }
             hasObservedWatchState = true
-            await HomeWatchStateRealtime.observe { scheduleWatchStateRefresh() }
+            await HomeWatchStateRealtime.observe(
+                onSubscribed: { catchUpWatchState() },
+                onChange: { scheduleWatchStateRefresh() }
+            )
         }
         .onDisappear { cancelWatchStateRefresh() }
         .alert(
@@ -353,7 +363,36 @@ struct HomeView: View {
         .personalStateNoticeAlert($viewModel.personalStateNotice)
     }
 
+    /// Asks the server for changes Home may have missed while it was covered or disconnected.
+    ///
+    /// On iOS, rows that are less than a minute old and that nothing here has changed stay as they
+    /// are, and the check waits until they are a minute old. Opening a title and coming back used to
+    /// download and redraw all of Home, often twice.
+    private func catchUpWatchState() {
+        #if os(iOS)
+        guard observesWatchState else { return }
+        let wait = HomeCatchUpPolicy.delay(
+            rowsRequestedAt: viewModel.rowsRequestedAt,
+            changedAt: refreshRequestedAt,
+            hasCurrentRows: rowsScope == watchStateScope && !viewModel.sections.isEmpty
+                && (ResponseCache.shared.get(CacheKey.homeSections) as SectionsResponse?) != nil
+        )
+        if let wait {
+            watchStateCatchUp?.cancel()
+            watchStateCatchUp = Task {
+                do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                catchUpWatchState()
+            }
+            return
+        }
+        #endif
+        scheduleWatchStateRefresh()
+    }
+
     private func scheduleWatchStateRefresh() {
+        #if os(iOS)
+        refreshRequestedAt = .now
+        #endif
         guard observesWatchState else { return }
         watchStateRefreshPending = true
         guard watchStateRefresh == nil else { return }
@@ -371,6 +410,9 @@ struct HomeView: View {
                 guard watchStateScope == scope else { break }
                 watchStateRefreshPending = false
                 StartupContentPrefetcher.invalidateHomeSectionsInFlight()
+                #if os(iOS)
+                rowsScope = scope
+                #endif
                 await viewModel.loadSections()
             }
             if !Task.isCancelled { watchStateRefresh = nil }
@@ -381,6 +423,10 @@ struct HomeView: View {
         watchStateRefresh?.cancel()
         watchStateRefresh = nil
         watchStateRefreshPending = false
+        #if os(iOS)
+        watchStateCatchUp?.cancel()
+        watchStateCatchUp = nil
+        #endif
     }
 
     // MARK: - Content

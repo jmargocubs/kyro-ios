@@ -15,3 +15,18 @@ enum HomeForegroundRefreshPolicy {
         return now.timeIntervalSince(backgroundedAt) >= minimumTimeAway
     }
 }
+
+/// How long Home waits before it checks for changes it may have missed while covered or disconnected.
+///
+/// A change made here asks for a refresh itself and is never held back. This covers changes made on
+/// another device, which still show within `freshness`.
+enum HomeCatchUpPolicy {
+    static let freshness: TimeInterval = 60
+
+    /// Nil when the check should run now.
+    static func delay(rowsRequestedAt: Date?, changedAt: Date, hasCurrentRows: Bool, now: Date = .now) -> TimeInterval? {
+        guard hasCurrentRows, let rowsRequestedAt, changedAt <= rowsRequestedAt else { return nil }
+        let age = now.timeIntervalSince(rowsRequestedAt)
+        return (0..<freshness).contains(age) ? freshness - age : nil
+    }
+}

@@ -7,7 +7,8 @@ enum HomeWatchStateRealtime {
     private static let wireProtocol = "silo.events.v2"
     private static let channel = "user_state"
 
-    static func observe(onChange: () -> Void) async {
+    /// `onSubscribed` runs each time the connection starts, when changes may have been missed.
+    static func observe(onSubscribed: () -> Void, onChange: () -> Void) async {
         let tokens = TokenStore.shared
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
@@ -49,7 +50,7 @@ enum HomeWatchStateRealtime {
                         } else if frame.type == "subscribed", frame.channels?.contains(channel) == true, !subscribed {
                             subscribed = true
                             retrySeconds = 1
-                            onChange()
+                            onSubscribed()
                         } else if subscribed, frame.isWatchStateChange(profileID: profileID) {
                             onChange()
                         }
