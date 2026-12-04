@@ -425,7 +425,7 @@ enum KyroBuild121HostChecks {
         check(project.components(separatedBy: "CURRENT_PROJECT_VERSION: 140").count == 4, "app and two extensions target Build 140")
         check(project.components(separatedBy: "MARKETING_VERSION: \"1.0.140\"").count == 4, "version 1.0.140")
         let libraries = try source("iosApp/iosApp/Screens/Browse/LibrariesTabView.swift")
-        check(libraries.contains("LibraryDockModel()") && libraries.contains(".floatingPageDock(dock, isShown: !dockIsInSlot)"),
+        check(libraries.contains("LibraryDockModel()") && libraries.contains(".floatingPageDock(dock, isShown: usesDock && !dockIsInSlot)"),
               "accepted navigation pills untouched")
     }
 
