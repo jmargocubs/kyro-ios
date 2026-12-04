@@ -74,13 +74,24 @@ enum ResponseSnapshotStore {
             guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else {
                 return []
             }
-            return files.compactMap { file -> (String, Any)? in
+            func decoded(_ file: URL) -> (key: String, value: Any)? {
                 guard let key = key(fromFileName: file.lastPathComponent),
                       let type = snapshotType(forKey: key),
                       let data = try? Data(contentsOf: file),
                       let value = try? JSONDecoder().decode(type, from: data) else { return nil }
                 return (key, value)
             }
+            #if os(iOS)
+            // A launch waits here with several megabytes to decode, so every core takes a share.
+            var results = [(key: String, value: Any)?](repeating: nil, count: files.count)
+            results.withUnsafeMutableBufferPointer { buffer in
+                nonisolated(unsafe) let slots = buffer
+                DispatchQueue.concurrentPerform(iterations: files.count) { slots[$0] = decoded(files[$0]) }
+            }
+            return results.compactMap { $0 }
+            #else
+            return files.compactMap(decoded)
+            #endif
         }
     }
 

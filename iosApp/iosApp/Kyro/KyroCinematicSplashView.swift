@@ -13,9 +13,9 @@ import SwiftUI
 /// they sit exactly where the original draws, and the final frame is the
 /// original image itself. No app icon, no second brand mark, no looping.
 struct KyroCinematicSplashView: View {
-    /// Long enough to read the mark, short enough not to hold anyone up.
-    /// Silo's own splash runs 4 s; the app keeps loading underneath either way.
-    static let displayDuration: Duration = .milliseconds(2000)
+    /// Ends as the mark comes to rest: the saved Home is ready underneath well before that, so any
+    /// hold after it is time the user only waits. Silo's own splash runs 4 s.
+    static let displayDuration: Duration = .milliseconds(1500)
     static let reducedMotionDuration: Duration = .milliseconds(800)
 
     /// Where the X sits in the wordmark canvas (column ~1360 of 1825): it
@@ -83,11 +83,11 @@ struct KyroCinematicSplashView: View {
             withAnimation(.easeOut(duration: 0.6)) { backdropVisible = true }
             withAnimation(.easeOut(duration: 0.55).delay(0.15)) { kyroVisible = true }
             withAnimation(.spring(response: 0.55, dampingFraction: 0.8).delay(0.55)) { xLanded = true }
-            try? await Task.sleep(for: .milliseconds(1450))
+            try? await Task.sleep(for: .milliseconds(1250))
             guard !Task.isCancelled else { return }
             // Identical pixels at rest, so this swap is invisible; it leaves
             // the original artwork on screen for the shell's fade-out.
-            withAnimation(.easeInOut(duration: 0.2)) { settled = true }
+            withAnimation(.easeInOut(duration: 0.15)) { settled = true }
             try? await Task.sleep(until: start + Self.displayDuration, clock: .continuous)
         }
         guard !Task.isCancelled else { return }
