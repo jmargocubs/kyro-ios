@@ -1,6 +1,10 @@
 import SwiftUI
 
 extension EnvironmentValues {
+    /// False while the Rooms shell keeps a page mounted but out of view. Such a page loads nothing
+    /// until it is shown again.
+    @Entry var isPageActive = true
+
     /// Bumped when the iPhone Libraries dock's selected section is tapped
     /// again, which scrolls that library page back to its top. Nil where no
     /// dock asks, so other hosts of the pages are untouched.

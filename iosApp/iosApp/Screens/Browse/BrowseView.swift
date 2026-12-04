@@ -591,11 +591,30 @@ private class LibraryRecommendedViewModel {
     var scopeIncomplete = false
     private var identity: String?
     private var generation = 0
+    @ObservationIgnored private var loadedAt: Date?
+
+    /// Whether the rows are for this library, came from the server in the last minute, and nothing
+    /// has dropped them from the cache since. Returning to the page then asks for nothing.
+    func isFresh(libraryId: Int, mediaScope: LibraryVideoScope?) -> Bool {
+        #if os(iOS)
+        guard let loadedAt, -loadedAt.timeIntervalSinceNow < 60, !sections.isEmpty, !scopeIncomplete,
+              identity == Self.key(libraryId, mediaScope) else { return false }
+        return (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as SectionsResponse?) != nil
+        #else
+        return false
+        #endif
+    }
+
+    func markStale() { loadedAt = nil }
+
+    private static func key(_ libraryId: Int, _ mediaScope: LibraryVideoScope?) -> String {
+        CacheKey.librarySections(libraryId) + (mediaScope.map { ".type-\($0.rawValue)" } ?? "")
+    }
 
     func loadSections(libraryId: Int, mediaScope: LibraryVideoScope?) async {
         generation += 1
         let run = generation
-        let key = CacheKey.librarySections(libraryId) + (mediaScope.map { ".type-\($0.rawValue)" } ?? "")
+        let key = Self.key(libraryId, mediaScope)
         if identity != key {
             identity = key
             sections = []
@@ -649,6 +668,7 @@ private class LibraryRecommendedViewModel {
             guard run == generation, !Task.isCancelled else { return }
             sections = loaded.filter(\.hasCards)
             scopeIncomplete = incomplete
+            loadedAt = Date()
             if mediaScope != nil {
                 ResponseCache.shared.set((sections: sections, incomplete: incomplete), for: key, fetchedAt: writeToken)
             }
@@ -676,6 +696,7 @@ struct LibraryRecommendedView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.locale) private var locale
     @Environment(\.libraryPageDidRefresh) private var pageDidRefresh
+    @Environment(\.isPageActive) private var isPageActive
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -707,7 +728,8 @@ struct LibraryRecommendedView: View {
         }
         .animation(.easeInOut(duration: 0.18), value: ConnectionMonitor.shared.isOffline)
         .siloPageBackground()
-        .task(id: "\(libraryId):\(mediaScope?.rawValue ?? "all")") {
+        .task(id: "\(libraryId):\(mediaScope?.rawValue ?? "all"):\(isPageActive)") {
+            guard isPageActive, !viewModel.isFresh(libraryId: libraryId, mediaScope: mediaScope) else { return }
             await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope)
         }
         .refreshable {
@@ -718,6 +740,7 @@ struct LibraryRecommendedView: View {
         // title marked watched elsewhere would otherwise keep its old card
         // in Continue Watching and Next Up. Home reloads on the same signal.
         .onReceive(NotificationCenter.default.publisher(for: .homeSectionsShouldRefresh)) { _ in
+            guard isPageActive else { viewModel.markStale(); return }
             Task { await viewModel.loadSections(libraryId: libraryId, mediaScope: mediaScope) }
         }
     }

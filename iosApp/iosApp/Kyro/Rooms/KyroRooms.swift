@@ -189,6 +189,7 @@ final class KyroRoomsStore {
         didSet {
             guard preferences != oldValue else { return }
             if let data = try? JSONEncoder().encode(preferences) { defaults.set(data, forKey: Self.defaultsKey) }
+            publish()
             if preferences.layout != oldValue.layout { applyLayout(returningHome: true) }
         }
     }
@@ -198,7 +199,10 @@ final class KyroRoomsStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let navigation: KyroGlobalNavigationStore
 
-    var isActive: Bool { isSupported && preferences.layout == .rooms }
+    // Dozens of views read these two. They are stored apart from `preferences`, which also holds
+    // the section each room was left on, so opening a section does not redraw those views.
+    private(set) var isActive = false
+    private var hidden: Set<KyroGlobalDestination> = []
 
     init(defaults: UserDefaults = .standard, navigation: KyroGlobalNavigationStore, isSupported: Bool) {
         self.defaults = defaults
@@ -206,6 +210,7 @@ final class KyroRoomsStore {
         self.isSupported = isSupported
         preferences = defaults.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(KyroRoomsPreferences.self, from: $0) } ?? KyroRoomsPreferences()
+        publish()
         applyLayout(returningHome: false)
         // At once, so the room being left keeps showing the same section.
         navigation.onSelect = { [weak self] destination in
@@ -217,7 +222,13 @@ final class KyroRoomsStore {
     /// Whether a feature shows. Everything shows in the standard interface, which has its own
     /// tab and sidebar choices.
     func shows(_ destination: KyroGlobalDestination) -> Bool {
-        !isActive || !preferences.isHidden(destination)
+        !isActive || !hidden.contains(destination)
+    }
+
+    private func publish() {
+        let active = isSupported && preferences.layout == .rooms
+        if isActive != active { isActive = active }
+        if hidden != preferences.hidden { hidden = preferences.hidden }
     }
 
     var currentRoom: KyroRoom { KyroRoom(containing: navigation.selectedDestination) ?? .home }

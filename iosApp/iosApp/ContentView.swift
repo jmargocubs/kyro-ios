@@ -3647,15 +3647,26 @@ struct MainTabView: View {
             selection: roomSlotBinding
         ) { room in
             let section = kyroRooms.preferences.section(for: room, current: kyroNavigation.selectedDestination)
-            destinationContent(for: .global(section))
-                .environment(\.kyroRootScrollKey, KyroSidebarDestination.allCases.first {
-                    $0.global == section
-                }.map(KyroSidebarItemID.destination))
-                // One section is mounted per room, as one open destination is in the standard
-                // shell, so a page that stops its inline player on leaving still does.
-                .id(section)
-                .transition(.identity)
-                .toolbar(statusColumn == nil ? .automatic : .hidden, for: .tabBar)
+            Group {
+                if KyroRoomPages<EmptyView>.keepsPages(room) {
+                    KyroRoomPages(section: section,
+                                  isInView: room == kyroRooms.currentRoom && activeUtilityRoot == nil) {
+                        destinationContent(for: .global($0))
+                    }
+                    // Kept pages belong to one server and profile.
+                    .id(sidebarOwner)
+                } else {
+                    destinationContent(for: .global(section))
+                        .environment(\.kyroRootScrollKey, KyroSidebarDestination.allCases.first {
+                            $0.global == section
+                        }.map(KyroSidebarItemID.destination))
+                        // One Live section is mounted at a time, as one open destination is in the
+                        // standard shell, so a page that stops its inline player on leaving still does.
+                        .id(section)
+                        .transition(.identity)
+                }
+            }
+            .toolbar(statusColumn == nil ? .automatic : .hidden, for: .tabBar)
         } search: {
             Group {
                 if let utility = activeUtilityRoot { utilityRootContent(utility) } else { Color.clear }

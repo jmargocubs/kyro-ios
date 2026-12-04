@@ -17,6 +17,7 @@ struct RecommendationsView: View {
     var onTopMenuFocusRequest: (() -> Void)? = nil
 
     @State private var viewModel: RecommendationsViewModel
+    @Environment(\.isPageActive) private var isPageActive
     #if !os(tvOS)
     @State private var savedListSelection: SavedShortcut = .watchlist
     /// Feeds the shared glass strip behind the pinned header as rows scroll
@@ -73,7 +74,8 @@ struct RecommendationsView: View {
 
     var body: some View {
         rootLayout
-            .task {
+            .task(id: isPageActive) {
+                guard isPageActive, !viewModel.isFresh else { return }
                 await viewModel.loadRecommendations()
             }
             .onReceive(NotificationCenter.default.publisher(for: .titleMarkedNotInterested)) { note in

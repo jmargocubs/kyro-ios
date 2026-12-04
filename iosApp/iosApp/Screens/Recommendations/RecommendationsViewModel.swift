@@ -20,6 +20,18 @@ class RecommendationsViewModel {
     /// the title, so it is filtered out of what those loads return.
     private var loadsInFlight = 0
     private var markedDuringLoad: Set<String> = []
+    @ObservationIgnored private var loadedAt: Date?
+
+    /// Rows that came from the server in the last minute and are still in the cache, which drops
+    /// them when something the user did changes them. Returning to the page then asks for nothing.
+    var isFresh: Bool {
+        #if os(iOS)
+        guard let loadedAt, -loadedAt.timeIntervalSinceNow < 60, !sections.isEmpty else { return false }
+        return (ResponseCache.shared.get(CacheKey.recommendations) as SectionsResponse?) != nil
+        #else
+        return false
+        #endif
+    }
 
     init(fetchRecommendations: @escaping FetchRecommendations = StartupContentPrefetcher.fetchRecommendations) {
         self.fetchRecommendations = fetchRecommendations
@@ -95,6 +107,7 @@ class RecommendationsViewModel {
             HomeSectionsMutation.removingNotInterestedFromRecommendations(contentId: contentId, from: sections)
         }
         sections = sortedNonEmptySections(from: unmarked)
+        loadedAt = Date()
     }
 
     private func sortedNonEmptySections(from raw: [ResolvedSection]) -> [ResolvedSection] {
