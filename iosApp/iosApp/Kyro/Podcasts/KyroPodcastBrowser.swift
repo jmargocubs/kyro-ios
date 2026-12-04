@@ -79,12 +79,18 @@ struct KyroAudioSectionPicker<Selection: Hashable>: View {
 struct KyroAudioGuestAccess: ViewModifier {
     @State private var presented = false
     @State private var browsing = KyroPodcastBrowsing()
+    @State private var isTyping = false
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
-            Button("Browse Podcasts Without Signing In", systemImage: "headphones") { presented = true }
-                .font(.subheadline.weight(.semibold))
-                .padding(.vertical, 8)
+            // While typing, the keyboard would lift this over the form's own links.
+            if !isTyping {
+                Button("Browse Podcasts Without Signing In", systemImage: "headphones") { presented = true }
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
+            }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
         .sheet(isPresented: $presented) {
             NavigationStack {
                 KyroPodcastBrowser(isSecondaryDestination: true, browsing: browsing)
