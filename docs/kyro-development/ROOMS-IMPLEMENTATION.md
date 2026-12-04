@@ -4,8 +4,8 @@ Rooms is a second interface for the iPhone app: four rooms (Home, Watch, Live, L
 tab over the same pages, players, stores and saved data as Build 166. **Standard stays the default.**
 Choose Rooms in Settings › Layout, and switch back the same way.
 
-Nothing has run on a device or in a simulator yet. The app compiles and the host checks pass; how it
-looks, scrolls and feels is untested.
+Experimental 1 (`com.cubbiestream.kyro.rooms`) ran on an iPhone 16 Plus. Section 14 covers the corrections
+made from it, which have not run on a device yet.
 
 - Branch `kyro/design-lab`, baseline `ddf2cc3b` (Build 166 app code at `bae402da`)
 - Code: `iosApp/iosApp/Kyro/Rooms/`
@@ -116,7 +116,7 @@ one page at a time is follow-up work.
 
 Read from the code, not measured:
 
-- A room mounts one section at a time, so at most four content pages are alive. The sidebar is still built
+- Watch and Listen keep the sections you have opened; Live mounts one at a time (section 14). The sidebar is still built
   once per opening and never waits on the keychain.
 - Watch reads the cached Home and library responses. It starts no request the app does not already share.
 - Search uses the Live TV SQLite index for channels and IPTV music. Nothing loads a whole catalog.
@@ -170,3 +170,52 @@ Then run `scripts/run-rooms-host-checks.sh` and `scripts/run-build166-livetv-hos
 - Sports search covers the games Home has loaded (today, tomorrow and your teams).
 - Existing pages keep their own cards and headers until they adopt `KyroDesign`.
 - Other clients: none changed. Rooms is a private experiment, so no parity issues were opened.
+
+## 14. Experimental 2: performance and usability
+
+### What was slow
+
+| Finding | Evidence | Correction |
+| --- | --- | --- |
+| Every section switch redrew every view that asks whether Rooms is on | Host benchmark on the real store: 10 switches, 10 invalidations of each such view | 0 in the same benchmark. A host check keeps it so |
+| Every section switch threw the page away: loaded rows, scroll position and library sub-page, then loaded it again | Code; Standard keeps its tabs | Watch and Listen keep opened sections. Only the one in view loads |
+| The first Home request was cancelled and started over while nothing was on screen | Device journal: 22 of 32 launches (both layouts), first rows about 1.3 s later (median) | The first rows land, then Home refreshes |
+| A refresh that returned the same rows still redrew the page | Host experiment with a non-Equatable type | `ResolvedSection` is Equatable |
+| Returning to For You, Movies or Series refetched about 0.5 to 1.3 MB each time | Saved response sizes; request counts in the device journal | Rows under a minute old are reused unless something changed them. Pull to refresh always loads |
+| Every library-list refresh fetched a landing page again for each open library page | Code | Only for the page in view, and only when it has no rows |
+
+The sidebar was not slow: the device journal shows no stall in Rooms (worst frame 30 ms). Its Build 163 and 164
+deadlock corrections are unchanged.
+
+**Not measured yet:** frame times while switching and scrolling on a device. The next build writes a `switch` line
+to the diagnostics journal for each change of section, in both layouts: time to the first frame, longest frame gap,
+hitches and main-thread CPU. Compare `layout=rooms` with `layout=standard`.
+
+### What changed on screen
+
+- **Library pages:** Recommended, Library and Collections sit at the top. The floating dock that stacked over the
+  mini-player and tab bar is gone in Rooms. Tapping the page in view scrolls it to the top.
+- **Sidebar:** profile and server on one line, opaque background, even spacing, and a quiet selected row.
+- **Search:** Top Results lists exact and close matches of any kind first. Kinds that hold the typed words come before
+  loosely related ones, and empty kinds take no space. No request was added.
+- **Sign-in:** the guest podcasts button hides while the keyboard is up.
+
+## 15. Build 166 Live TV: permanent inventory
+
+Rooms must keep all of this. Nothing here may be replaced by a generic Rooms component or an older sheet.
+Commits: `860f3005`, `96e04fcb`, `36a27c52`, `a9df42f8`, `61dc09f8`, `b6b80d59` (baseline `bae402da`).
+
+Check on a device before accepting any Rooms build:
+
+- [ ] Portrait: the video stays put while the timeline scrolls under it, grouped Today, Yesterday, then earlier days
+- [ ] Provider catch-up shows only where the provider offers it
+- [ ] One tap plays a past programme; Start Over and Return to Live work
+- [ ] Seek and skip inside a past programme
+- [ ] Quality opens as the small anchored menu, in portrait and in landscape
+- [ ] Replay availability follows each quality, and switching quality keeps a compatible past programme playing
+- [ ] The full-screen programme list opens over the video
+- [ ] Picture in Picture and rotation keep playback going
+- [ ] Changing rooms leaves or continues Live TV exactly as changing tabs does in Standard
+
+`scripts/run-rooms-host-checks.sh` fails if those commits' views leave the Live TV player or if Rooms types appear in
+`LiveTV/`. `scripts/run-build166-livetv-host-checks.sh` covers their behaviour.

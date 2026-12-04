@@ -7,8 +7,8 @@ OUTPUT="$(mktemp -d /private/tmp/kyro-rooms-checks.XXXXXX)"
 ROOT=iosApp/iosApp/Kyro
 xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_ROOMS_HOST_TESTS -parse-as-library -o "$OUTPUT/rooms" \
   iosApp/Tests/KyroRoomsHostChecks.swift \
-  "$ROOT"/Rooms/Kyro{Rooms,RoomsBackup}.swift \
-  "$ROOT"/Shell/Kyro{GlobalNavigation,SidebarModel}.swift \
+  "$ROOT"/Rooms/Kyro{Rooms,RoomsBackup,SearchRelevance}.swift \
+  "$ROOT"/Shell/Kyro{GlobalNavigation,SidebarModel,SwitchTrace}.swift \
   "$ROOT"/LiveTVNavigation/Kyro{LiveTVNavigationPreferences,LiveTVDestination,NavigationHandleTrace,LiveTVNavigationGeometry}.swift \
   "$ROOT"/Settings/Backup/SettingsBackupCore.swift \
   "$ROOT"/Home/Kyro{HomePreferences,HomeArrangement}.swift \

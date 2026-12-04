@@ -19,6 +19,7 @@ enum KyroRoomsHostChecks {
         sidebar()
         home()
         backup()
+        search()
         try contracts()
         print("Rooms: \(count) checks passed.")
     }
@@ -89,7 +90,12 @@ enum KyroRoomsHostChecks {
         check(store.currentRoom == .live, "the room follows the page")
         navigation.selectedDestination = .home
         check(store.preferences.section(for: .live, current: .home) == .sports, "a room reopens where it was left")
+        var redraws = 0
+        withObservationTracking { _ = store.isActive; _ = store.shows(.radio) } onChange: { MainActor.assumeIsolated { redraws += 1 } }
+        for section in [KyroGlobalDestination.movies, .radio, .liveTV, .home] { navigation.selectedDestination = section }
+        check(redraws == 0, "opening sections does not redraw the pages that ask whether Rooms is on")
         store.preferences.setHidden(.radio, true)
+        check(redraws == 1, "hiding a feature does")
         check(!store.shows(.radio) && store.shows(.podcasts), "a hidden feature is not offered")
 
         let relaunched = KyroRoomsStore(defaults: defaults, navigation: KyroGlobalNavigationStore(defaults: defaults), isSupported: true)
@@ -154,6 +160,26 @@ enum KyroRoomsHostChecks {
         check(!setting.validate(.array([.string("home")])) && !setting.validate(.string("sports")), "an invalid value is refused")
     }
 
+    private static func search() {
+        func match(_ title: String, _ term: String) -> KyroSearchMatch { KyroSearchMatch(title, term) }
+        check(match("Pardon My Take", "pardon my take") == .exact, "a title typed in full is exact")
+        check(match("Pokémon", "pokemon") == .exact && match("The Office", "office") == .exact && match("Schitt’s Creek", "schitts creek") == .exact,
+              "accents, articles and apostrophes do not matter")
+        check(match("Pardon My Take Daily", "pardon my take") == .prefix && match("Take Shelter", "pardon my take") == .none, "unrelated titles do not match")
+        check(match("US | ESPN HD", "espn") == .word && match("Respn", "espn") == .partial, "a word beats letters inside one")
+        check(match("Up", "u") == .none || match("Up", "u") < .prefix, "one letter is not a strong match")
+        check(match("ESPN", "") == .none, "an empty query matches nothing")
+        let ranked = ["Take Two", "Pardon My Take", "My Take"].rankedByMatch("pardon my take") { $0 }
+        check(ranked == ["Pardon My Take", "Take Two", "My Take"], "the exact title leads and the rest keep their order")
+        check(KyroSearchGroup.ordered([.titles: .none, .podcasts: .exact, .radio: .none]) == [.podcasts, .titles, .radio],
+              "loosely related movies follow the podcast")
+        check(KyroSearchGroup.ordered([.titles: .word, .podcasts: .exact]) == [.titles, .podcasts], "related kinds keep their usual order")
+
+        var trace = KyroSwitchTrace(at: 10)
+        for time in [10.12, 10.137, 10.153] { trace.frame(at: time) }
+        check(trace.journalState == "first_frame_ms=120 max_gap_ms=120 hitches=1 frames=3", "a switch reports how long the screen stood still")
+    }
+
     private static func source(_ path: String) throws -> String {
         try String(contentsOfFile: "iosApp/iosApp/" + path, encoding: .utf8)
     }
@@ -164,13 +190,20 @@ enum KyroRoomsHostChecks {
         let home = try source("Screens/Home/HomeView.swift")
         check(!home.contains("kyroShelfHost.arrangement.entries"), "Home draws one presented arrangement everywhere")
         let search = try source("Screens/Search/SearchView.swift")
-        check(search.contains("if KyroRoomsStore.isActive, selectedFilter == .all"), "the added results are Rooms only")
+        check(search.contains("if KyroRoomsStore.isActive {\n            Group { if shouldShowFilters { roomsContent }"), "the added results are Rooms only")
         check(search.contains("usesInlineSearchField") && search.contains("siloPinnedTopHeader"), "the approved pinned field is kept")
         let results = try source("Kyro/Rooms/KyroRoomsSearch.swift")
         check(results.contains(".task(id: term)") && results.contains("guard finished != term"),
               "a new query cancels the last, and a finished one is not repeated")
         for path in ["Kyro/Rooms/KyroRoomsShell.swift", "Kyro/Rooms/KyroHomeHero.swift", "Kyro/Rooms/KyroWatchLanding.swift"] {
             check(try source(path).hasPrefix("#if os(iOS)"), "\(path) is iOS only")
+        }
+        let watch = try source("LiveTV/LiveTVWatchView.swift"), player = try source("LiveTV/LiveTVPlayerView.swift")
+        check(watch.contains("LiveTVProgrammeTimelineModel") && watch.contains("LiveTVQualityMenuButton(")
+              && player.contains("LiveTVProgrammeStrip(") && player.contains("LiveTVQualityMenuButton("),
+              "Live TV keeps Build 166's timeline, programme list and quality menu")
+        for path in ["LiveTVWatchView", "LiveTVPlayerView", "LiveTVProgrammePanel", "LiveTVQualitySelector", "LiveTVViews"] {
+            check(try !source("LiveTV/\(path).swift").contains("KyroRooms"), "\(path) has no Rooms version")
         }
         let podcasts = try source("Kyro/Podcasts/KyroPodcastDiscoverHome.swift") + source("Kyro/Podcasts/KyroPodcastLibraryShelves.swift")
         check(podcasts.contains("Most Listened") && podcasts.contains("Continue Listening"), "the Podcasts landing page keeps its shelves")
