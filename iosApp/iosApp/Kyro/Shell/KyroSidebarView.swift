@@ -111,7 +111,7 @@ final class KyroSidebarContentHost {
 /// A display link for the length of one opening. It ticks every frame whether or not the finger
 /// moves, so a long gap between ticks is the main thread being busy.
 @MainActor
-private final class KyroSidebarFrameClock: NSObject {
+final class KyroSidebarFrameClock: NSObject {
     private var link: CADisplayLink?
     private let onFrame: (Double) -> Void
 
@@ -221,8 +221,8 @@ private struct KyroSidebarPanel: View, Equatable {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
+                VStack(alignment: .leading, spacing: isRooms ? 22 : 18) {
+                    if isRooms { roomsHeader } else { header }
                     if let groups = snapshot.groups {
                         roomGroups(groups)
                     } else {
@@ -247,7 +247,7 @@ private struct KyroSidebarPanel: View, Equatable {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.top, 12)
+                .padding(.top, isRooms ? 20 : 12)
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
@@ -265,9 +265,13 @@ private struct KyroSidebarPanel: View, Equatable {
     /// shadow, which would be re-rendered off screen on every frame of the swipe.
     private var background: some View {
         ZStack {
-            KyroSignature.night.opacity(0.97)
-            LinearGradient(colors: [KyroSignature.crimsonDeep.opacity(0.55), KyroSignature.burgundy.opacity(0.35), .clear],
-                           startPoint: .top, endPoint: .bottom)
+            KyroSignature.night.opacity(isRooms ? 1 : 0.97)
+            if isRooms {
+                LinearGradient(colors: [KyroSignature.burgundy.opacity(0.4), .clear], startPoint: .top, endPoint: .center)
+            } else {
+                LinearGradient(colors: [KyroSignature.crimsonDeep.opacity(0.55), KyroSignature.burgundy.opacity(0.35), .clear],
+                               startPoint: .top, endPoint: .bottom)
+            }
         }
         .overlay(alignment: .trailing) {
             Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
@@ -281,55 +285,89 @@ private struct KyroSidebarPanel: View, Equatable {
         .ignoresSafeArea()
     }
 
+    private var isRooms: Bool { snapshot.groups != nil }
+
     private var header: some View {
-        let profile = snapshot.profile
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                ProfileAvatarView(avatar: profile.avatarEmoji, imageUrl: profile.avatarImageURL,
-                                  name: profile.name, size: 52, backgroundColor: .siloSurfaceVariant)
-                    .accessibilityHidden(true)
+                avatar(size: 52)
                 Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(Color.white.opacity(0.12)))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close navigation menu")
+                closeButton
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(profile.name.isEmpty ? "Profile" : profile.name)
-                    .font(.title3.weight(.bold))
-                    .lineLimit(1)
-                if let server = profile.serverName {
-                    Text(server)
-                        .font(.footnote)
-                        .foregroundStyle(KyroModernStyle.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                switch profile.row {
-                case .switchProfile:
-                    profileButton("Switch Profile", systemImage: "person.2", action: actions.switchProfile)
-                case .addProfile:
-                    profileButton("Add Profile", systemImage: "person.badge.plus", action: actions.addProfile)
-                case nil:
-                    EmptyView()
-                }
-                profileButton("Accounts", systemImage: "person.crop.circle.badge.checkmark", action: actions.changeAccount)
-            }
+            profileName
+            profileButtons
         }
         .padding(.horizontal, 6)
     }
 
+    /// One line for who and where, so the destinations start higher up.
+    private var roomsHeader: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                avatar(size: 44)
+                profileName
+                Spacer(minLength: 4)
+                closeButton
+            }
+            profileButtons
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 2)
+    }
+
+    private func avatar(size: CGFloat) -> some View {
+        let profile = snapshot.profile
+        return ProfileAvatarView(avatar: profile.avatarEmoji, imageUrl: profile.avatarImageURL,
+                                 name: profile.name, size: size, backgroundColor: .siloSurfaceVariant)
+            .accessibilityHidden(true)
+    }
+
+    private var closeButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(0.12)))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close navigation menu")
+    }
+
+    private var profileName: some View {
+        let profile = snapshot.profile
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(profile.name.isEmpty ? "Profile" : profile.name)
+                .font(.title3.weight(.bold))
+                .lineLimit(1)
+            if let server = profile.serverName {
+                Text(server)
+                    .font(.footnote)
+                    .foregroundStyle(KyroModernStyle.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var profileButtons: some View {
+        HStack(spacing: 8) {
+            switch snapshot.profile.row {
+            case .switchProfile:
+                profileButton("Switch Profile", systemImage: "person.2", action: actions.switchProfile)
+            case .addProfile:
+                profileButton("Add Profile", systemImage: "person.badge.plus", action: actions.addProfile)
+            case nil:
+                EmptyView()
+            }
+            profileButton("Accounts", systemImage: "person.crop.circle.badge.checkmark", action: actions.changeAccount)
+        }
+    }
+
     /// Every destination under its room, with the server's libraries under Watch.
     private func roomGroups(_ groups: [KyroRoomSidebarGroup]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 20) {
             ForEach(groups) { group in
                 let extras = group.holdsLibraries ? snapshot.extras : []
                 if !group.destinations.isEmpty || !extras.isEmpty {
@@ -339,7 +377,7 @@ private struct KyroSidebarPanel: View, Equatable {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(KyroModernStyle.secondary)
                                 .padding(.horizontal, 14)
-                                .padding(.bottom, 2)
+                                .padding(.bottom, 4)
                                 .accessibilityAddTraits(.isHeader)
                         }
                         ForEach(group.destinations) { destination in
@@ -373,6 +411,7 @@ private struct KyroSidebarPanel: View, Equatable {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
                     .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(isCurrent && isRooms ? AnyShapeStyle(KyroTheme.accentInk) : AnyShapeStyle(.foreground))
                     .frame(width: 28)
                     .accessibilityHidden(true)
                 Text(title)
@@ -385,7 +424,9 @@ private struct KyroSidebarPanel: View, Equatable {
             .padding(.horizontal, 14)
             .frame(minHeight: snapshot.groups == nil ? 48 : KyroDesign.minimumTouch)
             .background {
-                if isCurrent {
+                if isCurrent, isRooms {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.09))
+                } else if isCurrent {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(LinearGradient(colors: [KyroSignature.crimson, KyroSignature.crimsonDeep],
                                              startPoint: .leading, endPoint: .trailing))
