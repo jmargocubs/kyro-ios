@@ -62,11 +62,6 @@ struct KyroHomeArrangement: Codable, Equatable, Sendable {
     /// Opt-in shelves (radio) the user turned on. Kept apart from `hidden` so
     /// arrangements and backups saved before Build 128 keep them off.
     var shownOptIn: Set<KyroHomeShelf> = []
-    /// Set by the first edit made in Rooms, so a Home edited back to the plain default is not
-    /// taken for one the user never arranged.
-    var isRoomsCustomized = false
-    /// Where Kyro's shelves sit until the user orders Home. Never saved: the layout decides it.
-    private(set) var shelfOrder = Self.defaultShelfOrder
 
     init(tokens: [String]? = nil, hidden: Set<KyroHomeShelf> = [], hiddenSilo: Set<String> = [],
          shownOptIn: Set<KyroHomeShelf> = []) {
@@ -76,7 +71,7 @@ struct KyroHomeArrangement: Codable, Equatable, Sendable {
         self.shownOptIn = shownOptIn.filter(\.isOptIn)
     }
 
-    private enum CodingKeys: String, CodingKey { case tokens, hidden, hiddenSilo, shownOptIn, isRoomsCustomized }
+    private enum CodingKeys: String, CodingKey { case tokens, hidden, hiddenSilo, shownOptIn }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -87,31 +82,9 @@ struct KyroHomeArrangement: Codable, Equatable, Sendable {
         hiddenSilo = try values.decodeIfPresent(Set<String>.self, forKey: .hiddenSilo) ?? []
         shownOptIn = Set((try? values.decodeIfPresent([String].self, forKey: .shownOptIn))??
             .compactMap(KyroHomeShelf.init(rawValue:)).filter(\.isOptIn) ?? [])
-        isRoomsCustomized = (try? values.decodeIfPresent(Bool.self, forKey: .isRoomsCustomized)) ?? false
     }
 
-    var isDefault: Bool {
-        tokens == nil && hidden.isEmpty && hiddenSilo.isEmpty && shownOptIn.isEmpty && !isRoomsCustomized
-    }
-
-    /// Rooms: what to continue, then what is on now, then favorites, then new episodes. Shelves
-    /// with nothing in them never draw, so each Home shows only what its owner uses.
-    static let roomsShelfOrder: [KyroHomeShelf] = [
-        .continuePodcasts, .myTeams, .sportsToday, .favoriteLiveTV, .recentLiveTV, .favoriteRadio,
-        .latestPodcasts, .myLeagues, .upcomingSports, .recentRadio, .favoritePodcasts,
-    ]
-
-    /// This arrangement as the Rooms Home shows it. Everything the user chose is kept; an untouched
-    /// Home also shows listening, and leaves out the shelves that would repeat another.
-    var forRooms: Self {
-        var arrangement = self
-        arrangement.shelfOrder = Self.roomsShelfOrder
-        if isDefault {
-            arrangement.hidden = [.upcomingSports]
-            arrangement.shownOptIn = [.continuePodcasts, .favoriteRadio, .latestPodcasts]
-        }
-        return arrangement
-    }
+    var isDefault: Bool { tokens == nil && hidden.isEmpty && hiddenSilo.isEmpty && shownOptIn.isEmpty }
 
     /// Whether Home leaves the shelf out: opt-in shelves unless turned on,
     /// other shelves when hidden.
@@ -131,7 +104,7 @@ struct KyroHomeArrangement: Codable, Equatable, Sendable {
         guard let tokens else {
             let leadCount = silo.prefix(while: \.leadsHome).count
             return silo.prefix(leadCount).map { .silo($0.id) }
-                + shelfOrder.map(KyroHomeEntry.kyro)
+                + Self.defaultShelfOrder.map(KyroHomeEntry.kyro)
                 + silo.dropFirst(leadCount).map { .silo($0.id) }
         }
         var result: [KyroHomeEntry] = []
@@ -146,7 +119,7 @@ struct KyroHomeArrangement: Codable, Equatable, Sendable {
             let entry = KyroHomeEntry.silo(section.id)
             if seen.insert(entry).inserted { result.append(entry) }
         }
-        for shelf in shelfOrder {
+        for shelf in Self.defaultShelfOrder {
             let entry = KyroHomeEntry.kyro(shelf)
             if seen.insert(entry).inserted { result.append(entry) }
         }

@@ -90,12 +90,7 @@ extension ESPNSportsProvider: KyroSportsLeagueProviding {
         switch ESPNLeagueWindowStrategy.strategy(for: league) {
         case .soccerRegistry:
             return try await fetchSoccerDay(league: league, date: date, now: now, force: force)
-        case .currentWeek:
-            if let output = try await fetchCurrentWeek(league: league, now: now, force: force) {
-                return output
-            }
-            return try await fetchSingleDay(league: league, date: date, now: now, force: force)
-        case .dailyRequests, .tournamentDay:
+        case .currentWeek, .dailyRequests, .tournamentDay:
             return try await fetchSingleDay(league: league, date: date, now: now, force: force)
         }
     }

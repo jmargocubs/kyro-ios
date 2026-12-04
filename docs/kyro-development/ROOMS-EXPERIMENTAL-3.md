@@ -1,0 +1,114 @@
+# Kyro X Rooms Experimental 3: regression fixes
+
+Scope: `kyro/design-lab` at `13769922`. The stable Build 166 comparison is
+`kyro/ios-recovered` at `bae402da`. No stable or tvOS branch changes.
+
+## Home and details
+
+- `128026b8` introduced the Rooms-only Resume/Details hero and removed its
+  first item from Continue Watching. Restore the stable feed's normal leading
+  row, spacing, shelf ordering, opt-ins and quick-add cards. Keep explicit
+  Home customizations and Rooms visibility/navigation. Keep the Home row reuse
+  and refresh changes from `d00c0e71`.
+- Since `3651342e`, Home attached the native detail zoom source to the whole label, including
+  captions; Library's MediaCard attaches it to the poster. Home now anchors
+  the same native route on the artwork, without changing detail or Library.
+  This addresses a source geometry mismatch; motion and scroll position still
+  need testing on the phone.
+
+## Sports
+
+The ESPN adapter and store at `13769922` and the stable comparison use the
+same endpoints, parameters, and timeouts. A Mac probe of the identical
+dated requests returned HTTP 200 for NFL, NBA, FBS, both college basketball
+leagues, MLB, NHL, ATP and WTA on both December 3 and December 5, 2026.
+This does not reproduce the original phone session or prove what status it
+received. An empty 200 scoreboard is not a transport failure.
+
+The app did have defects: explicit FBS dates could return the undated current
+week; a failed day could be recorded as loaded; partially loaded windows could
+mark unknown dates as covered; a superseded browse batch could continue
+starting work; and a cancelled coalesced caller could leave the same request
+twice. The fix preserves partial results and visible errors, does not mark an
+unconfirmed day complete, and retries only transient HTTP 429/503 once when
+the server permits a short wait. Explicit dates retain local-day filtering
+over overlapping Eastern scoreboard days. No scores are fabricated.
+
+## Backup and isolation
+
+The accepted unified backup (`547a16d0`, Build 127 device acceptance) separates
+server-scoped writes from local settings. The message that nine synced settings remained restored reflected
+successful server writes followed by a local failure. It was not evidence of
+a shared app sandbox. The synced restore point remains separate and can be
+rolled back while connected to the original server/profile.
+
+The local applier compared merges against the incoming backup instead of the
+destination result, and tried to undo them by merging an older subset back in.
+Podcast marks also compared dependent row order even though mark timestamps
+are not transferred. Merges now journal and verify their expected destination
+values, and reverse portable changes without copying private data. Podcast
+progress writes for restore drain the checkpoint queue; routine playback
+checkpoints still use the deferred path introduced in `e63c52c4`.
+
+Podcasts and Internet Radio use app-local defaults and files for these
+settings (podcast feed and position files, Radio source caches); the file
+backup does not migrate their stores or a SQLite schema. Live TV indexes and
+guide data are rebuilt from configured providers, not restored from the
+backup. Rooms retains its distinct App Group, Keychain namespace, Live TV
+Keychain service and bundle identity. Neither variant reads the other's
+containers or credentials.
+
+| Data | Standard backup |
+| --- | --- |
+| Podcasts | Public subscriptions, saved episodes, progress/played status, portable listening marks, playlists and preferences. No private feeds, listening history/statistics, download files or feed cache. |
+| Radio | Public Radio Browser favorite and collection references, preferences, and custom source names/refresh choices. No custom feed/guide/logo addresses, provider-bound station/channel choices, listening history or statistics. New custom entries are disabled until configured locally. |
+| Live TV | Eligible layout/guide/category preferences. No provider configuration, playlist addresses, credentials, provider-specific favorites or catalog databases. |
+| Account and device state | Unified synced settings are scoped to the matching server/profile. No raw account credentials, session tokens, pairing material, push registration, diagnostic data or caches. |
+
+The portable audio lists are bounded: up to 150 podcast subscriptions, 200
+saved/progress rows and 256 episode marks; 200 Radio favorites and 120 station
+references across up to 20 Radio collections. These are not full library
+archives.
+
+For a readable interrupted journal, use **Backup & Restore → Roll Back
+Interrupted Restore** before retrying the import. Do not delete the app.
+Reconnect to the original server/profile if synced values need rollback.
+If recovery still identifies unresolved settings, keep the restore point
+and report the affected setting names, not backup contents or addresses.
+
+### Proposal only: encrypted personal-build migration
+
+Use a separate, opt-in format gated to personal builds. Document exactly what
+is included and preview changes without echoing addresses or secrets. Encrypt
+the entire payload before export with authenticated encryption and a reviewed
+password KDF, using per-file salt and nonce and versioned parameters. Reject
+wrong passwords and tampering before any write. Import only into the
+destination's own stores and Keychain, with a recoverable transaction and
+explicit credential opt-in. Never write plaintext temporary files or include
+secrets in telemetry, logs, or the current unified format. Keep public builds
+unable to export or import the secret-bearing format. No implementation is
+included here.
+
+## Changed sources and validation
+
+- Home: `HomeView.swift`, `HomeFeedKit.swift`, `KyroHomeArrangement.swift`,
+  `KyroHomeCustomizationView.swift`, `KyroHomeShelves.swift`; removed
+  `KyroHomeHero.swift`.
+- Sports: `ESPNAPIClient.swift`, `ESPNLeagueWindow.swift`,
+  `KyroSportsHubStore.swift`.
+- Backup: `SettingsBackupCore.swift`, `SettingsBackupRestore.swift`,
+  `SettingsBackupModel.swift`, `KyroPodcastBackup.swift`,
+  `KyroPodcastLibrary.swift`, `KyroPodcastListeningStatus.swift`,
+  `KyroRadioBackupSettings.swift`, `KyroRadioCollections.swift`,
+  `KyroRadioCustomSources.swift`.
+- Regression coverage: Rooms, Build 128 Radio, Build 161 Podcasts and the
+  ESPN league-window tests. The three host runners exercise live code using
+  local fixtures and isolated defaults domains. No simulator is needed.
+
+On iPhone, compare Home with the same stable library (including Continue
+Watching), open and dismiss movie and series details from Home and Library,
+and confirm both the vertical and rail positions stay put. Check individual
+leagues and All Sports on December 3 and 5. Roll back the existing restore
+before importing a fresh stable backup; verify portable data, local-only
+data preservation, relaunch and Undo. These Apple-client paths do not
+require server, Android, Roku or Web changes.

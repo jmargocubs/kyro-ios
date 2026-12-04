@@ -145,7 +145,7 @@ private struct HomeCardTap<Label: View>: View {
     var accessibilityPlayAction: (name: LocalizedStringResource, perform: () -> Void)? = nil
     /// Replaces opening detail, for hosts that pick rather than browse.
     var onTap: (() -> Void)? = nil
-    @ViewBuilder var label: () -> Label
+    @ViewBuilder var label: (UUID) -> Label
 
     @Environment(AppRouter.self) private var router
     @Environment(\.browseLibraryId) private var browseLibraryId
@@ -169,7 +169,7 @@ private struct HomeCardTap<Label: View>: View {
                 )
             }
         } label: {
-            label().detailZoomSource(zoomSourceID)
+            label(zoomSourceID)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -357,9 +357,9 @@ struct HomePosterCard: View {
             continueWatchingItem: opensResumeContext ? item : nil,
             seedItem: item,
             onTap: onTap
-        ) {
+        ) { zoomSourceID in
             VStack(alignment: .leading, spacing: 7) {
-                artwork
+                artwork.detailZoomSource(zoomSourceID)
                 caption
             }
             .frame(width: width, alignment: .leading)
@@ -528,9 +528,9 @@ struct HomeStillCard: View {
                 ? (name: playActionName, perform: playItem)
                 : nil,
             onTap: onTap
-        ) {
+        ) { zoomSourceID in
             VStack(alignment: .leading, spacing: 8) {
-                artwork
+                artwork.detailZoomSource(zoomSourceID)
                 caption
             }
             .frame(width: width, alignment: .leading)

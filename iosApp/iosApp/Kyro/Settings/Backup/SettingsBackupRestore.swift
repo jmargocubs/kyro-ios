@@ -131,6 +131,8 @@ struct AppliedChange: Codable, Equatable {
     let id: String
     let previous: BackupValue
     let applied: BackupValue
+    var expected: BackupValue? = nil
+    var result: BackupValue { expected ?? applied }
 }
 
 /// The restore point. `applying` means the app may have stopped part way through.
@@ -255,14 +257,22 @@ final class SettingsBackupApplier {
             return .failed(failedID: nil, reason: "Kyro couldn't save a restore point, so nothing was changed.", rollback: RollbackReport())
         }
 
-        // 3. Write in the preview's fixed order (group order, then registry order), verifying each value.
+        // 3. Predict each post-write value only after its dependencies have
+        // been restored. Journal that prediction before making the write.
         var attempted: [AppliedChange] = []
-        for change in changes {
-            attempted.append(change)
+        for (index, original) in changes.enumerated() {
+            var change = original
             guard let setting = registry.setting(id: change.id) else { continue }
             do {
+                let expected = setting.expected(change.applied)
+                if expected != change.applied {
+                    change.expected = expected
+                    record.changes[index] = change
+                    try journal.save(record)
+                }
+                attempted.append(change)
                 try setting.write(change.applied)
-                guard setting.read() == change.applied else {
+                guard setting.read().map({ setting.equivalent($0, change.result) }) == true else {
                     throw RestoreWriteFailure(reason: "\(setting.title) did not keep the new value.")
                 }
             } catch {
@@ -284,7 +294,18 @@ final class SettingsBackupApplier {
         let kept = (try? journal.save(record)) != nil
         // A stale "applying" record would later offer to roll back a restore that finished.
         if !kept { try? journal.clear() }
-        return .applied(changes: changes, undoAvailable: kept)
+        return .applied(changes: record.changes, undoAvailable: kept)
+    }
+
+    private func reverse(_ change: AppliedChange, setting: BackupSetting) throws {
+        if let reverse = setting.reverse {
+            try reverse(change.previous, change.result)
+        } else {
+            try setting.write(change.previous)
+        }
+        guard setting.read().map({ setting.equivalent($0, change.previous) }) == true else {
+            throw RestoreWriteFailure(reason: "")
+        }
     }
 
     private func rollBack(_ attempted: [AppliedChange]) -> RollbackReport {
@@ -292,8 +313,10 @@ final class SettingsBackupApplier {
         for change in attempted.reversed() {
             guard let setting = registry.setting(id: change.id) else { report.unrestored.append(change.id); continue }
             do {
-                try setting.write(change.previous)
-                if setting.read() == change.previous { report.restored.append(change.id) } else { report.unrestored.append(change.id) }
+                if setting.read().map({ setting.equivalent($0, change.previous) }) != true {
+                    try reverse(change, setting: setting)
+                }
+                report.restored.append(change.id)
             } catch {
                 report.unrestored.append(change.id)
             }
@@ -309,8 +332,13 @@ final class SettingsBackupApplier {
     var undoAvailable: Bool { restorePoint()?.state == .applied }
     var restorePointDate: Date? { restorePoint()?.date }
     var needsRecovery: Bool {
-        guard let state = restorePoint()?.state else { return false }
-        return state == .applying || state == .rollbackIncomplete
+        do {
+            guard let state = try journal.load()?.state else { return false }
+            return state == .applying || state == .rollbackIncomplete
+        } catch {
+            // Do not replace a protected or unreadable restore point.
+            return true
+        }
     }
 
     /// Puts back the values the last restore changed. A value that has been changed again since is
@@ -323,17 +351,26 @@ final class SettingsBackupApplier {
     func recoverInterruptedRestore() -> UndoReport { revert(expecting: [.applying, .rollbackIncomplete]) }
 
     private func revert(expecting states: Set<RestoreJournal.State>) -> UndoReport {
-        guard var record = try? journal.load(), states.contains(record.state) else { return UndoReport() }
+        let stored: RestoreJournal?
+        do { stored = try journal.load() }
+        catch { return UndoReport(failed: ["Restore point"]) }
+        guard var record = stored, states.contains(record.state) else { return UndoReport() }
         var report = UndoReport()
         var remaining: [AppliedChange] = []
         for change in record.changes.reversed() {
             guard let setting = registry.setting(id: change.id) else { report.failed.append(change.id); remaining.append(change); continue }
-            let current = setting.read()
-            if current == change.previous { report.unchanged.append(change.id); continue }
-            guard current == change.applied else { report.changedSince.append(change.id); continue }
+            guard let current = setting.read() else { report.failed.append(change.id); remaining.append(change); continue }
+            if setting.equivalent(current, change.previous) { report.unchanged.append(change.id); continue }
+            // Old interrupted merge journals contain the incoming subset, not
+            // the resulting union. Let the entry reverse its identifiable
+            // additions; normal Undo still protects values edited afterward.
+            guard setting.equivalent(current, change.result) || (record.state != .applied && setting.reverse != nil) else {
+                report.changedSince.append(change.id)
+                continue
+            }
             do {
-                try setting.write(change.previous)
-                if setting.read() == change.previous { report.reverted.append(change.id) } else { throw RestoreWriteFailure(reason: "") }
+                try reverse(change, setting: setting)
+                report.reverted.append(change.id)
             } catch {
                 report.failed.append(change.id)
                 remaining.append(change)

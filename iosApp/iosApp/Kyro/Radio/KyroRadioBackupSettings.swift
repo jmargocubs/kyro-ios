@@ -61,8 +61,22 @@ enum KyroRadioBackupSettings {
                 validate: { favorites($0) != nil },
                 read: { encodeFavorites(library.favorites) },
                 write: { value in
-                    guard let entries = favorites(value) else { throw InvalidValue() }
-                    library.replaceFavorites(restored(entries, existing: library.favorites))
+                    guard let entries = favorites(value),
+                          let merged = mergedFavorites(entries, existing: library.favorites) else { throw InvalidValue() }
+                    library.replaceFavorites(merged)
+                },
+                expected: { value in
+                    guard let entries = favorites(value),
+                          let merged = mergedFavorites(entries, existing: library.favorites) else { return value }
+                    return encodeFavorites(merged)
+                },
+                reverse: { previous, applied in
+                    guard let before = favorites(previous), let after = favorites(applied) else { throw InvalidValue() }
+                    let priorIDs = Set(before.map(\.id))
+                    let added = Set(after.map(\.id)).subtracting(priorIDs)
+                    let remaining = library.favorites.filter { !added.contains($0.id) || $0.station.streamURL != nil }
+                    let ordered = restored(before, existing: remaining)
+                    library.replaceFavorites(ordered + remaining.filter { !priorIDs.contains($0.id) })
                 },
                 label: { value in
                     let count = favorites(value)?.count ?? 0
@@ -178,7 +192,20 @@ enum KyroRadioBackupSettings {
                 read: { KyroRadioCollectionsBackup.encode(collections.state) },
                 write: { value in
                     guard let restored = KyroRadioCollectionsBackup.decode(value) else { throw InvalidValue() }
-                    collections.update { $0.merge(restored) }
+                    try collections.update {
+                        guard let merged = KyroRadioCollectionsBackup.merged(restored, into: $0) else { throw InvalidValue() }
+                        $0 = merged
+                    }
+                },
+                expected: { value in
+                    guard let restored = KyroRadioCollectionsBackup.decode(value),
+                          let merged = KyroRadioCollectionsBackup.merged(restored, into: collections.state) else { return value }
+                    return KyroRadioCollectionsBackup.encode(merged)
+                },
+                reverse: { previous, applied in
+                    guard let before = KyroRadioCollectionsBackup.decode(previous),
+                          let after = KyroRadioCollectionsBackup.decode(applied) else { throw InvalidValue() }
+                    collections.update { KyroRadioCollectionsBackup.reverse(before: before, after: after, in: &$0) }
                 },
                 label: { value in
                     let count = KyroRadioCollectionsBackup.decode(value)?.count ?? 0
@@ -217,10 +244,23 @@ enum KyroRadioBackupSettings {
     }
 
     static func encodeFavorites(_ saved: [KyroRadioSavedStation]) -> BackupValue {
-        let strings = saved.prefix(maxBackupFavorites).map { "\($0.id)|\(portableName($0.station.name))" }
+        let strings = saved.filter {
+            $0.station.customSourceID == nil && $0.station.iptv == nil && UUID(uuidString: $0.id) != nil
+        }.prefix(maxBackupFavorites).map { "\($0.id.lowercased())|\(portableName($0.station.name))" }
         return .array(stride(from: 0, to: strings.count, by: SettingsBackupSafety.maxArrayMembers).map { start in
             .array(strings[start..<min(start + SettingsBackupSafety.maxArrayMembers, strings.count)].map(BackupValue.string))
         })
+    }
+
+    @MainActor
+    private static func mergedFavorites(_ entries: [FavoriteEntry], existing: [KyroRadioSavedStation]) -> [KyroRadioSavedStation]? {
+        let ids = Set(entries.map(\.id))
+        let merged = restored(entries, existing: existing) + existing.filter { !ids.contains($0.id) }
+        guard merged.count <= KyroRadioLibrary.maxFavorites,
+              let recorded = favorites(encodeFavorites(merged)),
+              let previous = favorites(encodeFavorites(existing)),
+              Set(recorded.map(\.id)).isSuperset(of: ids.union(previous.map(\.id))) else { return nil }
+        return merged
     }
 
     static func favorites(_ value: BackupValue) -> [FavoriteEntry]? {

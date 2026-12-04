@@ -437,17 +437,11 @@ struct HomeView: View {
     private var homeWithoutServerRows: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: HomeFeedMetrics.sectionSpacing) {
-                // Rooms: what the user has comes first, so a Home without a server still opens on
-                // their channels, podcasts and stations. While loading, the server's rows keep their place.
-                let statusFirst = !KyroRoomsStore.isActive || viewModel.isLoading
-                if statusFirst {
-                    serverStatus
-                    KyroHomeCustomizeButton()
-                }
+                serverStatus
+                KyroHomeCustomizeButton()
                 ForEach(kyroShelfHost.entries(for: []), id: \.self) { entry in
                     if case .kyro(let shelf) = entry { KyroHomeShelfRow(shelf: shelf) }
                 }
-                if !statusFirst { roomsServerStatus }
             }
             .padding(.top, topRunwaySpacing(topSafeAreaInset: 0))
             .padding(.bottom, HomeFeedMetrics.bottomRunway)
@@ -472,17 +466,6 @@ struct HomeView: View {
             }
         }
         .frame(minHeight: 280)
-    }
-
-    /// Someone who hid Watch is not told about the server, only that Home is still empty.
-    @ViewBuilder private var roomsServerStatus: some View {
-        if KyroRoom.watch.sections.contains(where: KyroRoomsStore.shows) {
-            serverStatus
-        } else if !kyroShelfHost.diagnostics().contains(where: { $0.status == .shown }) {
-            EmptyStateView(icon: "house", title: "Nothing here yet",
-                           subtitle: "What you play and follow appears here.")
-                .frame(minHeight: 280)
-        }
     }
 
     private var scrollContent: some View {
@@ -520,14 +503,6 @@ struct HomeView: View {
                                    subtitle: "Choose Customize Home to show a shelf.")
                         .frame(minHeight: 280)
                 }
-                if let hero = heroSection(entries: entries, byID: byID), let item = hero.items.first {
-                    KyroHomeHero(
-                        item: item,
-                        headerRunway: topRunwaySpacing(topSafeAreaInset: 0),
-                        onRemoveFromContinueWatching: HomeDismissal(item) == nil ? nil : { dismissContinueWatching(item) },
-                        onSetWatched: { await setWatched(item, played: $0) }
-                    )
-                }
                 let leadID = entries.lazy.compactMap { entry -> String? in
                     if case .silo(let id) = entry { return id }
                     return nil
@@ -535,7 +510,7 @@ struct HomeView: View {
                 ForEach(entries, id: \.self) { entry in
                     switch entry {
                     case .silo(let id):
-                        if let section = rowSection(id, entries: entries, byID: byID) {
+                        if let section = byID[id] {
                             feedSection(section, leadsPage: section.id == leadID)
                                 .onAppear { warmRows(after: section) }
                         }
@@ -564,23 +539,6 @@ struct HomeView: View {
         viewModel.sections.map {
             KyroHomeSiloSection(id: $0.id, type: $0.sectionType, title: $0.displayTitle(in: locale))
         }
-    }
-    #endif
-
-    #if os(iOS)
-    /// Rooms opens on what to resume, large. Only while Continue Watching leads Home, so a Home
-    /// the user arranged another way stays theirs.
-    private func heroSection(entries: [KyroHomeEntry], byID: [String: ResolvedSection]) -> ResolvedSection? {
-        guard KyroRoomsStore.isActive, case .silo(let id)? = entries.first, let section = byID[id],
-              HomeFeed.isResume(section), let item = section.items.first, !item.isAudiobook else { return nil }
-        return section
-    }
-
-    /// The row's section, without the title the hero already shows.
-    private func rowSection(_ id: String, entries: [KyroHomeEntry], byID: [String: ResolvedSection]) -> ResolvedSection? {
-        guard let section = byID[id] else { return nil }
-        guard heroSection(entries: entries, byID: byID)?.id == id else { return section }
-        return section.items.count > 1 ? section.replacingItems(Array(section.items.dropFirst())) : nil
     }
     #endif
 

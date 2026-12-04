@@ -23,18 +23,86 @@ enum KyroPodcastBackup {
             BackupSetting(id: "podcasts.publicLibrary", group: .podcasts, title: "Public podcast library and progress",
                 validate: { decode($0) != nil }, read: { libraryValue(library.snapshot()) },
                 write: {
-                    guard let value = decode($0) else { throw InvalidValue() }
-                    library.mergePortable(shows: value.shows, progress: value.progress,
-                                          saved: value.saved, favorites: value.favorites)
+                    guard let value = decode($0), let merged = mergedLibrary(library.snapshot(), with: value) else {
+                        throw InvalidValue()
+                    }
+                    library.commitPortableRestore(merged)
+                }, expected: {
+                    guard let value = decode($0) else { return $0 }
+                    return mergedLibrary(library.snapshot(), with: value).map(libraryValue) ?? $0
+                }, reverse: { previous, applied in
+                    var state = library.snapshot()
+                    guard let before = decode(previous), let after = decode(applied),
+                          let current = decode(libraryValue(state)) else { throw InvalidValue() }
+                    let added = Set(after.shows.map(\.id)).subtracting(before.shows.map(\.id))
+                    let listened = Set(state.history.map(\.episode.showID))
+                    // Imported subscriptions have the portable ID as their
+                    // local ID. Never remove a preexisting private alias.
+                    state.shows.removeAll { show in
+                        guard added.contains(show.id), show.portableFeed == show.feed,
+                              after.shows.contains(where: { $0.id == show.id && $0.title == show.title }),
+                              !listened.contains(show.id) else { return false }
+                        let prefix = show.id + ":"
+                        return !current.progress.contains { $0.key.hasPrefix(prefix) && $0.value != after.progress[$0.key] }
+                    }
+                    let aliases = localIDs(shows: library.shows)
+                    for key in after.progress.keys {
+                        guard let local = localEpisode(key, aliases: aliases) else { continue }
+                        if before.progress[key] != after.progress[key], current.progress[key] == after.progress[key] {
+                            state.progress[local] = before.progress[key]
+                        }
+                        if after.saved.contains(key), !before.saved.contains(key) { state.saved.remove(local) }
+                    }
+                    for id in after.favorites.subtracting(before.favorites) {
+                        guard let local = aliases[id] else { continue }
+                        state.favoriteShows.remove(local)
+                    }
+                    library.commitPortableRestore(state)
                 }, label: { "\(decode($0)?.shows.count ?? 0) public subscriptions" }),
             // Build 161: listening status (caught up, marked played or
             // unplayed, follow choice). Public feeds only; no titles.
             BackupSetting(id: "podcasts.listeningStatus", group: .podcasts, title: "Podcast listening status",
                 validate: { PodcastListeningBackup.decode($0) != nil },
-                read: { PodcastListeningBackup.value(library.listening, shows: library.shows) },
+                read: { listeningValue(library.listening, shows: library.shows) },
                 write: {
                     guard let value = PodcastListeningBackup.decode($0) else { throw InvalidValue() }
-                    library.mergeListening(PodcastListeningBackup.local(value, shows: library.shows))
+                    let local = PodcastListeningBackup.local(value, shows: library.shows)
+                    guard local.shows.count == value.shows.count, local.follows.count == value.follows.count,
+                          local.episodes.count == value.episodes.count else { throw InvalidValue() }
+                    let merged = mergedListening(library.listening, with: local)
+                    guard let recorded = PodcastListeningBackup.decode(listeningValue(merged, shows: library.shows)),
+                          let old = PodcastListeningBackup.decode(listeningValue(library.listening, shows: library.shows)),
+                          Set(recorded.episodes.keys).isSuperset(of: Set(old.episodes.keys).union(value.episodes.keys)),
+                          Set(recorded.shows.keys).isSuperset(of: value.shows.keys),
+                          Set(recorded.follows.keys).isSuperset(of: value.follows.keys),
+                          merged.episodes.count <= PodcastListeningLedger.maxEpisodeMarks else { throw InvalidValue() }
+                    library.commitListeningRestore(merged)
+                }, normalize: { PodcastListeningBackup.canonical($0) },
+                expected: {
+                    guard let value = PodcastListeningBackup.decode($0) else { return $0 }
+                    return listeningValue(mergedListening(library.listening,
+                        with: PodcastListeningBackup.local(value, shows: library.shows)), shows: library.shows)
+                }, equivalent: { PodcastListeningBackup.canonical($0) == PodcastListeningBackup.canonical($1) },
+                reverse: { previous, applied in
+                    let stamp = Date()
+                    guard let previous = PodcastListeningBackup.decode(previous, now: stamp),
+                          let applied = PodcastListeningBackup.decode(applied, now: stamp) else {
+                        throw InvalidValue()
+                    }
+                    let before = PodcastListeningBackup.local(previous, shows: library.shows)
+                    let after = PodcastListeningBackup.local(applied, shows: library.shows)
+                    var ledger = library.listening
+                    for key in after.shows.keys where before.shows[key] != after.shows[key] {
+                        guard let current = ledger.shows[key], let written = after.shows[key],
+                              current.source == written.source, current.undated == written.undated,
+                              Int(current.through.timeIntervalSince1970) == Int(written.through.timeIntervalSince1970) else { continue }
+                        ledger.shows[key] = before.shows[key]
+                    }
+                    for key in after.follows.keys where before.follows[key] != after.follows[key] &&
+                        ledger.follows[key]?.start == after.follows[key]?.start { ledger.follows[key] = before.follows[key] }
+                    for key in after.episodes.keys where before.episodes[key] != after.episodes[key] &&
+                        ledger.episodes[key]?.source == after.episodes[key]?.source { ledger.episodes[key] = before.episodes[key] }
+                    library.commitListeningRestore(ledger)
                 }, label: { "\(PodcastListeningBackup.decode($0)?.shows.count ?? 0) shows" }),
             BackupSetting(id: "podcasts.homeShelves", group: .podcasts, title: "Podcast Home shelves",
                 validate: { shelfValue($0) != nil },
@@ -48,6 +116,40 @@ enum KyroPodcastBackup {
                     KyroHomeArrangementStore.save(arrangement, scope: scope(), to: defaults)
                 }, label: { "\(shelfValue($0)?.count ?? 0) enabled" })
         ]
+    }
+
+    private static func listeningValue(_ ledger: PodcastListeningLedger, shows: [PodcastShow]) -> BackupValue {
+        PodcastListeningBackup.canonical(PodcastListeningBackup.value(ledger, shows: shows))
+    }
+
+    @MainActor
+    private static func mergedLibrary(_ state: KyroPodcastLibrary.State, with incoming: Portable) -> KyroPodcastLibrary.State? {
+        let result = KyroPodcastLibrary.mergingPortable(into: state, shows: incoming.shows,
+            progress: incoming.progress, saved: incoming.saved, favorites: incoming.favorites)
+        guard let before = decode(libraryValue(state)), let after = decode(libraryValue(result)),
+              Set(after.shows.map(\.id)).isSuperset(of: incoming.shows.map(\.id)),
+              Set(after.progress.keys).isSuperset(of: Set(before.progress.keys).union(incoming.progress.keys)) else { return nil }
+        return result
+    }
+
+    private static func mergedListening(_ ledger: PodcastListeningLedger, with incoming: PodcastListeningLedger) -> PodcastListeningLedger {
+        var result = ledger
+        result.shows.merge(incoming.shows) { _, new in new }
+        result.follows.merge(incoming.follows) { _, new in new }
+        result.episodes.merge(incoming.episodes) { _, new in new }
+        return result
+    }
+
+    private static func localIDs(shows: [PodcastShow]) -> [String: String] {
+        Dictionary(shows.compactMap { show in
+            show.portableFeed.map { (PodcastAddress.fingerprint($0.absoluteString), show.id) }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private static func localEpisode(_ key: String, aliases: [String: String]) -> String? {
+        let parts = key.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, let local = aliases[String(parts[0])] else { return nil }
+        return local + ":" + parts[1]
     }
 
     static func preferenceValue(_ prefs: PodcastPreferences) -> BackupValue {

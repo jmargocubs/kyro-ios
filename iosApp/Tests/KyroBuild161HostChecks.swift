@@ -19,6 +19,7 @@ enum KyroBuild161HostChecks {
         try await libraryLayout()
         try await largeCatalog()
         backup()
+        try restoreAcrossVariants()
         try await autoplay()
         try await downloads()
         trimSuspended()
@@ -355,6 +356,100 @@ enum KyroBuild161HostChecks {
     }
 
     // MARK: Autoplay (Build 161 follow-up)
+
+    private static func restoreAcrossVariants() throws {
+        let stableSuite = "kyro.test.stable." + UUID().uuidString
+        let roomsSuite = "kyro.test.rooms." + UUID().uuidString
+        let stableDefaults = UserDefaults(suiteName: stableSuite)!
+        let roomsDefaults = UserDefaults(suiteName: roomsSuite)!
+        defer {
+            stableDefaults.removePersistentDomain(forName: stableSuite)
+            roomsDefaults.removePersistentDomain(forName: roomsSuite)
+        }
+        let base = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let stable = KyroPodcastLibrary(defaults: stableDefaults, base: base.appendingPathComponent("Stable"))
+        let roomsBase = base.appendingPathComponent("Rooms")
+        let rooms = KyroPodcastLibrary(defaults: roomsDefaults, base: roomsBase)
+        let feed = URL(string: "https://feeds.example.com/public.xml")!
+        let newFeed = URL(string: "https://feeds.example.com/new.xml")!
+        let privateFeed = URL(string: "https://private.invalid/local.xml")!
+        let episode = hash("a", 1), second = hash("b", 1)
+        let savedProgress = PodcastProgress(position: 45, duration: 60, played: true)
+        var source = KyroPodcastLibrary.State()
+        source.shows = [.init(id: "stable-local", feed: feed, title: "Public", portableFeed: feed),
+                        .init(id: "stable-new", feed: newFeed, title: "New", portableFeed: newFeed)]
+        source.progress["stable-local:" + episode] = savedProgress
+        source.saved.insert("stable-local:" + episode)
+        stable.commitPortableRestore(source)
+        var incomingStatus = PodcastListeningLedger()
+        incomingStatus.episodes["stable-local:" + second] = .init(source: .unplayed, at: now)
+        incomingStatus.episodes["stable-new:" + episode] = .init(source: .played, at: now)
+        stable.commitListeningRestore(incomingStatus)
+
+        var destination = KyroPodcastLibrary.State()
+        destination.shows = [.init(id: "rooms-local", feed: feed, title: "Local title", portableFeed: feed),
+                             .init(id: "private", feed: privateFeed, title: "Local only")]
+        let localEpisode = "rooms-local:" + episode
+        destination.progress[localEpisode] = .init(position: 5, duration: 60, played: false)
+        rooms.commitPortableRestore(destination)
+        var destinationStatus = PodcastListeningLedger()
+        destinationStatus.episodes["private:" + episode] = .init(source: .played, at: now)
+        destinationStatus.episodes[localEpisode] = .init(source: .caughtUp, at: now)
+        rooms.commitListeningRestore(destinationStatus)
+
+        let sourceRegistry = SettingsBackupRegistry(settings: KyroPodcastBackup.make(library: stable, defaults: stableDefaults), deviceIdiom: "phone")
+        let roomSettings = KyroPodcastBackup.make(library: rooms, defaults: roomsDefaults)
+        let registry = SettingsBackupRegistry(settings: roomSettings, deviceIdiom: "phone")
+        let app = SettingsBackupAppInfo(version: "1", build: "166", platform: "iOS", idiom: "phone")
+        let data = try SettingsBackupExporter.export(registry: sourceRegistry, groups: [.podcasts], app: app)
+        let incoming = try SettingsBackupCodec.decode(data)
+        let selected: Set<String> = ["podcasts.publicLibrary", "podcasts.listeningStatus"]
+        let journal = FileRestoreJournalStore(url: base.appendingPathComponent("restore-point.json"))
+        let restore = SettingsBackupApplier(registry: registry, journal: journal)
+        let preview = SettingsBackupPlanner.preview(incoming, registry: registry)
+        guard case .applied(let changes, true) = restore.apply(preview: preview, selectedGroups: [.podcasts], selectedIDs: selected)
+        else { return check(false, "portable merge verifies against the destination union") }
+        check(rooms.progress[localEpisode] == savedProgress && rooms.saved.contains(localEpisode), "progress and saved state remap to destination ID")
+        check(rooms.listening.episodes["rooms-local:" + second]?.source == .unplayed &&
+              rooms.listening.episodes[localEpisode]?.source == .caughtUp, "restored and local marks coexist")
+        check(rooms.shows.count == 3 && stable.shows.count == 2, "variant stores stay separate")
+        let relaunched = KyroPodcastLibrary(defaults: roomsDefaults, base: roomsBase)
+        check(relaunched.progress[localEpisode] == savedProgress && relaunched.shows.count == 3, "restore commits before relaunch")
+        check(restore.undo().reverted.count == 2 && rooms.shows == destination.shows &&
+              rooms.progress == destination.progress, "undo removes only the imported show and restores local progress")
+        check(rooms.listening.episodes["private:" + episode]?.source == .played &&
+              rooms.listening.episodes.count == 2, "undo preserves private and prior public marks")
+
+        // Recreate the old journal shape, where applied was the incoming
+        // subset rather than the verified destination projection.
+        guard case .applied = restore.apply(preview: preview, selectedGroups: [.podcasts], selectedIDs: selected)
+        else { return check(false, "reapply before crash recovery") }
+        try journal.save(.init(state: .rollbackIncomplete, changes: changes.map {
+            .init(id: $0.id, previous: $0.previous, applied: $0.applied)
+        }, date: now))
+        let restarted = KyroPodcastLibrary(defaults: roomsDefaults, base: roomsBase)
+        let restartedRegistry = SettingsBackupRegistry(settings: KyroPodcastBackup.make(library: restarted, defaults: roomsDefaults), deviceIdiom: "phone")
+        let recovery = SettingsBackupApplier(registry: restartedRegistry, journal: journal)
+        check(recovery.needsRecovery && recovery.recoverInterruptedRestore().reverted.count == 2 &&
+              !recovery.needsRecovery, "legacy interrupted merge can recover after relaunch")
+        check(restarted.shows == destination.shows && restarted.progress == destination.progress,
+              "interrupted restore returns subscriptions and progress")
+
+        let failure = BackupSetting(id: "podcasts.testFailure", group: .podcasts, title: "Fault injection",
+                                    validate: { _ in true }, read: { .bool(false) }, write: { _ in })
+        let faultRegistry = SettingsBackupRegistry(settings: restartedRegistry.settings + [failure], deviceIdiom: "phone")
+        var groups = incoming.groups
+        groups["podcasts"]?["podcasts.testFailure"] = .bool(true)
+        let faultInput = IncomingBackup(schemaVersion: incoming.schemaVersion, createdAt: incoming.createdAt,
+                                        app: incoming.app, groups: groups, scope: incoming.scope)
+        let faultApplier = SettingsBackupApplier(registry: faultRegistry, journal: journal)
+        let outcome = faultApplier.apply(preview: SettingsBackupPlanner.preview(faultInput, registry: faultRegistry),
+                                         selectedGroups: [.podcasts], selectedIDs: selected.union([failure.id]))
+        guard case .failed(let id, _, let rollback) = outcome else { return check(false, "read-back failure is reported") }
+        check(id == failure.id && rollback.isComplete && restarted.shows == destination.shows &&
+              restarted.progress == destination.progress && !faultApplier.needsRecovery,
+              "failed verification rolls back both merged podcast entries")
+    }
 
     private static func autoplay() async throws {
         let f = try await fixture(count: 10, start: .beginning)

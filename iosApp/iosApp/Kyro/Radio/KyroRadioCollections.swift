@@ -390,6 +390,38 @@ enum KyroRadioCollectionsBackup {
     static let maxStations = 120
     static let maxStationName = 26
 
+    private static func key(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    static func merged(_ incoming: [KyroRadioCollectionsState.Restored],
+                       into state: KyroRadioCollectionsState) -> KyroRadioCollectionsState? {
+        var result = state
+        result.merge(incoming)
+        guard let before = decode(encode(state)), let after = decode(encode(result)) else { return nil }
+        // Do not write changes that fall outside the portable rollback budget.
+        for item in before + incoming {
+            guard let actual = after.first(where: { key($0.name) == key(item.name) }),
+                  Set(actual.stations.map(\.id)).isSuperset(of: item.stations.map(\.id)) else { return nil }
+        }
+        return result
+    }
+
+    static func reverse(before: [KyroRadioCollectionsState.Restored],
+                        after: [KyroRadioCollectionsState.Restored], in state: inout KyroRadioCollectionsState) {
+        for item in after {
+            guard let index = state.collections.firstIndex(where: { key($0.name) == key(item.name) }) else { continue }
+            let prior = before.first { key($0.name) == key(item.name) }
+            let added = Set(item.stations.map(\.id)).subtracting(prior?.stations.map(\.id) ?? [])
+            state.collections[index].members.removeAll { $0.source == .internetRadio && added.contains($0.id) }
+            if let prior {
+                state.collections[index].sort = prior.sort
+            } else if state.collections[index].members.isEmpty {
+                state.collections.remove(at: index)
+            }
+        }
+    }
+
     static func encode(_ state: KyroRadioCollectionsState) -> BackupValue {
         var budget = maxStations
         let records: [BackupValue] = state.collections.prefix(maxCollections).map { collection in

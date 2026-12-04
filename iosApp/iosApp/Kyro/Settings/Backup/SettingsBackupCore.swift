@@ -222,6 +222,12 @@ struct BackupSetting {
     /// Converts a portable incoming value to its destination-scoped form before
     /// preview, journaling and read-after-write verification.
     let normalize: @MainActor (BackupValue) -> BackupValue
+    /// Merge entries predict the full destination value, rather than comparing
+    /// the merged result against the imported subset.
+    let expected: @MainActor (BackupValue) -> BackupValue
+    let equivalent: @MainActor (BackupValue, BackupValue) -> Bool
+    /// Reverses the portable delta without serializing device-only data.
+    let reverse: (@MainActor (BackupValue, BackupValue) throws -> Void)?
     /// Non-nil when this device cannot use the setting; the text says why.
     let unsupportedReason: @MainActor () -> String?
     let label: @MainActor (BackupValue) -> String
@@ -234,6 +240,9 @@ struct BackupSetting {
         read: @escaping @MainActor () -> BackupValue?,
         write: @escaping @MainActor (BackupValue) throws -> Void,
         normalize: @escaping @MainActor (BackupValue) -> BackupValue = { $0 },
+        expected: @escaping @MainActor (BackupValue) -> BackupValue = { $0 },
+        equivalent: @escaping @MainActor (BackupValue, BackupValue) -> Bool = { $0 == $1 },
+        reverse: (@MainActor (BackupValue, BackupValue) throws -> Void)? = nil,
         unsupportedReason: @escaping @MainActor () -> String? = { nil },
         label: @escaping @MainActor (BackupValue) -> String = { $0.plainText }
     ) {
@@ -244,6 +253,9 @@ struct BackupSetting {
         self.read = read
         self.write = write
         self.normalize = normalize
+        self.expected = expected
+        self.equivalent = equivalent
+        self.reverse = reverse
         self.unsupportedReason = unsupportedReason
         self.label = label
     }

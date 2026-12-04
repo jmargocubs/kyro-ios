@@ -200,27 +200,33 @@ private final class PodcastProgressWriter: @unchecked Sendable {
 
     /// `position` is set for a routine save during playback: the one episode that moved.
     func submit(_ snapshot: [String: PodcastProgress], position: (id: String, value: PodcastProgress)? = nil) {
-        queue.async { [self] in
-            if let position, Date().timeIntervalSince(lastSnapshot) < Self.snapshotInterval {
-                recent[position.id] = position.value
-                if let data = try? JSONEncoder().encode(recent), (try? data.write(to: recentFile, options: .atomic)) != nil { return }
-            }
-            #if os(iOS)
-            let start = KyroPerformanceDiagnostics.isEnabled ? KyroPerformanceClock.now() : nil
-            #endif
-            if let data = try? JSONEncoder().encode(snapshot) {
-                defaults.set(data, forKey: key)
-                lastSnapshot = Date()
-                if !recent.isEmpty { try? FileManager.default.removeItem(at: recentFile) }
-                recent = [:]
-            }
-            #if os(iOS)
-            if let start {
-                let duration = (KyroPerformanceClock.now() - start) * 1000
-                Task { @MainActor in KyroPerformanceDiagnostics.record(.podcastCheckpointWrite, milliseconds: duration) }
-            }
-            #endif
+        queue.async { [self] in write(snapshot, position: position) }
+    }
+
+    func commitRestore(_ snapshot: [String: PodcastProgress]) {
+        queue.sync { write(snapshot, position: nil) }
+    }
+
+    private func write(_ snapshot: [String: PodcastProgress], position: (id: String, value: PodcastProgress)?) {
+        if let position, Date().timeIntervalSince(lastSnapshot) < Self.snapshotInterval {
+            recent[position.id] = position.value
+            if let data = try? JSONEncoder().encode(recent), (try? data.write(to: recentFile, options: .atomic)) != nil { return }
         }
+        #if os(iOS)
+        let start = KyroPerformanceDiagnostics.isEnabled ? KyroPerformanceClock.now() : nil
+        #endif
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: key)
+            lastSnapshot = Date()
+            if !recent.isEmpty { try? FileManager.default.removeItem(at: recentFile) }
+            recent = [:]
+        }
+        #if os(iOS)
+        if let start {
+            let duration = (KyroPerformanceClock.now() - start) * 1000
+            Task { @MainActor in KyroPerformanceDiagnostics.record(.podcastCheckpointWrite, milliseconds: duration) }
+        }
+        #endif
     }
 
     #if KYRO_PODCAST_HOST_TESTS
@@ -661,14 +667,16 @@ final class KyroPodcastLibrary {
 
     func snapshot() -> State { state }
 
-    func mergePortable(shows incoming: [PodcastShow], progress incomingProgress: [String: PodcastProgress],
-                       saved incomingSaved: Set<String>, favorites incomingFavorites: Set<String>) {
+    static func mergingPortable(into state: State, shows incoming: [PodcastShow],
+                                progress incomingProgress: [String: PodcastProgress],
+                                saved incomingSaved: Set<String>, favorites incomingFavorites: Set<String>) -> State {
+        var state = state
         var mapping: [String: String] = [:]
         for show in incoming {
-            if let current = shows.first(where: { $0.id == show.id || $0.feed == show.feed || $0.portableFeed == show.feed }) {
+            if let current = state.shows.first(where: { $0.id == show.id || $0.feed == show.feed || $0.portableFeed == show.feed }) {
                 mapping[show.id] = current.id
-            } else if shows.count < Self.maxShows {
-                shows.append(show)
+            } else if state.shows.count < Self.maxShows {
+                state.shows.append(show)
                 mapping[show.id] = show.id
             }
         }
@@ -680,10 +688,18 @@ final class KyroPodcastLibrary {
         for (id, value) in incomingProgress {
             if let key = localID(id) { state.progress[key] = value }
         }
-        saved.formUnion(incomingSaved.compactMap(localID))
-        favoriteShows.formUnion(incomingFavorites.compactMap { mapping[$0] })
+        state.saved.formUnion(incomingSaved.compactMap(localID))
+        state.favoriteShows.formUnion(incomingFavorites.compactMap { mapping[$0] })
+        return state
+    }
+
+    func commitPortableRestore(_ restored: State) {
+        state = restored
+        shows = state.shows
+        saved = state.saved
+        favoriteShows = state.favoriteShows
         progress = state.progress
-        persistProgress()
+        progressWriter.commitRestore(state.progress)
         persist()
     }
 
@@ -841,11 +857,8 @@ final class KyroPodcastLibrary {
     }
 
     /// Backup restore: replaces the ledger rows for the shows it names.
-    func mergeListening(_ incoming: PodcastListeningLedger) {
-        for (id, line) in incoming.shows { listening.shows[id] = line }
-        for (id, follow) in incoming.follows { listening.follows[id] = follow }
-        for (id, mark) in incoming.episodes { listening.episodes[id] = mark }
-        listening.setEpisodes([], source: nil, at: Date())
+    func commitListeningRestore(_ value: PodcastListeningLedger) {
+        listening = value
         persistListening()
     }
 

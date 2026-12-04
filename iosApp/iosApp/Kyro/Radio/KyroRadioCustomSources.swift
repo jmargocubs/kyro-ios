@@ -240,6 +240,7 @@ final class KyroRadioCustomSources {
     private(set) var refreshing = Set<UUID>()
     private(set) var revision = 0
     private let loader = KyroRadioCustomFeedLoader()
+    private let defaults: UserDefaults
     private let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KyroRadioSources")
     /// Build 159: directory details by source, then station ID (iHeartRadio only).
     private(set) var details: [UUID: KyroRadioDetailsFile] = [:]
@@ -269,8 +270,9 @@ final class KyroRadioCustomSources {
         indexes[id] = (revision, built)
         return built
     }
-    init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key), let saved = try? JSONDecoder().decode([KyroRadioCustomSource].self, from: data) { sources = saved }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: Self.key), let saved = try? JSONDecoder().decode([KyroRadioCustomSource].self, from: data) { sources = saved }
     }
     func save(_ source: KyroRadioCustomSource) {
         if let i = sources.firstIndex(where: { $0.id == source.id }) { sources[i] = source }
@@ -281,7 +283,7 @@ final class KyroRadioCustomSources {
         sources.removeAll { $0.id == id }; snapshots[id] = nil; errors[id] = nil; details[id] = nil
         stationsBySource[id] = nil; indexes[id] = nil; persist()
     }
-    private func persist() { revision += 1; if let data = try? JSONEncoder().encode(sources) { UserDefaults.standard.set(data, forKey: Self.key) } }
+    private func persist() { revision += 1; if let data = try? JSONEncoder().encode(sources) { defaults.set(data, forKey: Self.key) } }
     func hydrate(refresh: Bool = true) async {
         for source in sources {
             if snapshots[source.id] == nil {
@@ -364,18 +366,58 @@ extension KyroRadioCustomSources {
             return copy
         }
     }
-    static var backupSetting: BackupSetting {
+    static var backupSetting: BackupSetting { backupSetting(for: shared) }
+
+    static func backupSetting(for store: KyroRadioCustomSources) -> BackupSetting {
         BackupSetting(id: "radio.customSources", group: .radio, title: "Custom Radio source preferences (addresses excluded)",
             validate: { decodeBackup($0) != nil },
-            read: { encodeBackup(shared.sources) },
+            read: { encodeBackup(store.sources) },
             write: { value in
                 guard let restored = decodeBackup(value) else { throw KyroRadioCustomParser.Failure.message("Invalid Radio source preferences") }
-                for source in restored {
-                    if var current = shared.sources.first(where: { $0.id == source.id }) {
-                        current.name = source.name; current.automaticRefresh = source.automaticRefresh; shared.save(current)
-                    } else { shared.save(source) }
+                let merged = merging(restored, into: store.sources)
+                guard merged.count <= 20 else { throw KyroRadioCustomParser.Failure.message("Too many Radio sources") }
+                store.sources = merged
+                store.persist()
+            }, expected: {
+                guard let restored = decodeBackup($0) else { return $0 }
+                return encodeBackup(merging(restored, into: store.sources))
+            }, reverse: { previous, applied in
+                guard let before = decodeBackup(previous), let after = decodeBackup(applied) else {
+                    throw KyroRadioCustomParser.Failure.message("Invalid Radio restore point")
                 }
+                let keep = Set(before.map(\.id))
+                let added = Set(after.map(\.id)).subtracting(keep)
+                // Only remove placeholders made by restore. If the user has
+                // supplied a real address since, leave it in place.
+                let placeholders = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0.playlist) })
+                let remaining = store.sources.filter {
+                    !(added.contains($0.id) && $0.playlist == placeholders[$0.id] && $0.guide == nil && !$0.enabled)
+                }
+                store.sources = remaining.map { source in
+                    guard let prior = before.first(where: { $0.id == source.id }),
+                          let written = after.first(where: { $0.id == source.id }) else { return source }
+                    var restored = source
+                    if prior.name != written.name, source.name == written.name { restored.name = prior.name }
+                    if prior.automaticRefresh != written.automaticRefresh, source.automaticRefresh == written.automaticRefresh {
+                        restored.automaticRefresh = prior.automaticRefresh
+                    }
+                    return restored
+                }
+                store.persist()
             }, label: { _ in "Source names and refresh preferences; re-enter feed addresses on a new device" })
+    }
+
+    private static func merging(_ incoming: [KyroRadioCustomSource], into sources: [KyroRadioCustomSource]) -> [KyroRadioCustomSource] {
+        var result = sources
+        for source in incoming {
+            if let index = result.firstIndex(where: { $0.id == source.id }) {
+                result[index].name = source.name
+                result[index].automaticRefresh = source.automaticRefresh
+            } else {
+                result.append(source)
+            }
+        }
+        return result
     }
     static func encodeBackup(_ sources: [KyroRadioCustomSource]) -> BackupValue {
         .array(sources.prefix(20).map { source in

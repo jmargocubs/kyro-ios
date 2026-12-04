@@ -97,6 +97,7 @@ enum KyroBuild128HostChecks {
         try await step("discoverPagination", discoverPagination)
         library()
         backup()
+        try customSourceRestore()
         machine()
         exclusivity()
         home()
@@ -426,6 +427,50 @@ enum KyroBuild128HostChecks {
     }
 
     // MARK: Backup
+
+    static func customSourceRestore() throws {
+        let stable = KyroRadioCustomSources(defaults: RadioFixture.suite())
+        let roomsDefaults = RadioFixture.suite()
+        let rooms = KyroRadioCustomSources(defaults: roomsDefaults)
+        let address = URL(string: "https://example.invalid/local.m3u?key=fixture")!
+        let existing = KyroRadioCustomSource(name: "My feed", playlist: address, automaticRefresh: false)
+        var changed = existing
+        changed.name = "Renamed"
+        changed.automaticRefresh = true
+        let new = KyroRadioCustomSource(name: "Second feed", playlist: address)
+        let local = KyroRadioCustomSource(name: "Rooms only", playlist: address)
+        stable.save(changed)
+        stable.save(new)
+        rooms.save(existing)
+        rooms.save(local)
+
+        let source = KyroRadioCustomSources.backupSetting(for: stable)
+        let setting = KyroRadioCustomSources.backupSetting(for: rooms)
+        let registry = SettingsBackupRegistry(settings: [setting], deviceIdiom: "phone")
+        let app = SettingsBackupAppInfo(version: "1", build: "166", platform: "iOS", idiom: "phone")
+        let data = try SettingsBackupExporter.export(registry: .init(settings: [source], deviceIdiom: "phone"),
+                                                     groups: [.radio], app: app)
+        check(!String(decoding: data, as: UTF8.self).contains("fixture"), "custom feed address and query never leave the source")
+        let incoming = try SettingsBackupCodec.decode(data)
+        let preview = SettingsBackupPlanner.preview(incoming, registry: registry)
+        let journal = FileRestoreJournalStore(url: URL.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathComponent("restore.json"))
+        let applier = SettingsBackupApplier(registry: registry, journal: journal)
+        guard case .applied(let changes, true) = applier.apply(preview: preview, selectedGroups: [.radio])
+        else { return check(false, "custom source preferences verify") }
+        check(rooms.sources.count == 3 && rooms.sources[0].playlist == address && rooms.sources[0].name == "Renamed",
+              "restoring prefs does not overwrite an existing address")
+        check(rooms.sources[1] == local && !rooms.sources[2].enabled && rooms.sources[2].playlist != address,
+              "local source stays and new feed is a disabled placeholder")
+        try journal.save(.init(state: .rollbackIncomplete, changes: changes.map {
+            .init(id: $0.id, previous: $0.previous, applied: $0.applied)
+        }, date: Date()))
+        let relaunched = KyroRadioCustomSources(defaults: roomsDefaults)
+        let recovery = SettingsBackupApplier(registry: .init(settings: [KyroRadioCustomSources.backupSetting(for: relaunched)],
+                                                              deviceIdiom: "phone"), journal: journal)
+        check(recovery.recoverInterruptedRestore().reverted == [setting.id] && relaunched.sources == [existing, local],
+              "recovery removes the placeholder and restores prefs without touching the local address")
+    }
 
     static func backup() {
         let defaults = RadioFixture.suite()

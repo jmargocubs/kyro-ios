@@ -140,7 +140,9 @@ final class KyroSportsHubStore {
         case .failed, .offline: return .unavailable
         case .idle, .loading: return .current
         case .loaded:
-            if current.failedDays.contains(day) { return .unavailable }
+            if current.failedDays.contains(day) {
+                return current.loadedDays.contains(day) ? .stale : .unavailable
+            }
             return current.isStale || current.lastRefreshError != nil ? .stale : .current
         }
     }
@@ -184,11 +186,9 @@ final class KyroSportsHubStore {
             if let league = selectedCategory.league, selectedLeague != league {
                 selectedLeague = league
             }
-            if selectedCategory.league != nil {
-                cancelWork(except: selectedCategory.leagues)
-            }
             lastRefreshFailed = false
             browseGeneration += 1
+            cancelWork(except: [])
         }
     }
 
@@ -361,7 +361,7 @@ final class KyroSportsHubStore {
     }
 
     init(
-        espnClient: ESPNAPIClient = ESPNAPIClient(),
+        espnClient: ESPNAPIClient = .shared,
         sleeperClient: SleeperAPIClient = SleeperAPIClient(),
         calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
@@ -515,6 +515,7 @@ final class KyroSportsHubStore {
         selectedDay = day
         lastRefreshFailed = false
         browseGeneration += 1
+        cancelWork(except: [])
     }
 
     /// Load the selected category only if it has nothing fresh for the
@@ -524,13 +525,13 @@ final class KyroSportsHubStore {
         let day = calendar.startOfDay(for: selectedDay)
         let leaguesNeedingLoad = selectedCategory.leagues.filter { league in
             let current = state(for: league)
-            let dayKnown = current.loadedDays.contains(day)
-            if current.phase == .offline {
-                return !dayKnown
+            if current.failedDays.contains(day) || current.phase == .offline {
+                return true
             }
             if case .failed = current.phase {
-                return !dayKnown
+                return true
             }
+            let dayKnown = current.loadedDays.contains(day)
             let fresh = current.phase == .loaded
                 && !current.isStale
                 && current.loadedAt.map { now().timeIntervalSince($0) < Self.freshnessInterval } == true
@@ -588,12 +589,16 @@ final class KyroSportsHubStore {
         }
     }
 
+    private static let maxConcurrentLeagueLoads = 3
+
     private func load(leagues: [KyroSportLeague], force: Bool) async {
         let day = calendar.startOfDay(for: selectedDay)
         let category = selectedCategory
         let generation = browseGeneration
+        var iterator = leagues.makeIterator()
         await withTaskGroup(of: Void.self) { group in
-            for league in leagues {
+            func addNext() -> Bool {
+                guard !Task.isCancelled, let league = iterator.next() else { return false }
                 group.addTask { @MainActor in
                     await self.loadLeague(
                         league,
@@ -603,6 +608,14 @@ final class KyroSportsHubStore {
                         force: force
                     )
                 }
+                return true
+            }
+            for _ in 0..<Self.maxConcurrentLeagueLoads {
+                if !addNext() { break }
+            }
+            while await group.next() != nil {
+                guard browseGeneration == generation else { group.cancelAll(); return }
+                _ = addNext()
             }
         }
     }
@@ -614,8 +627,9 @@ final class KyroSportsHubStore {
         generation: Int,
         force: Bool
     ) async {
+        guard !Task.isCancelled, browseGeneration == generation else { return }
         if let running = inFlight[league] {
-            if running.day == day {
+            if running.day == day, running.generation == generation {
                 await running.task.value
                 return
             }
@@ -701,9 +715,11 @@ final class KyroSportsHubStore {
                 // Incoming first: deduplication keeps the first copy, and the fresh one must win
                 // or a live poll never updates a game it already has (All Sports, tennis and other
                 // days all use day fetches). Games from other loaded days stay.
-                merged = KyroSportsDaySchedule.deduplicatedByLeagueAndProviderID(
-                    incoming + state(for: league).games
-                )
+                let retained = state(for: league).games.filter { game in
+                    guard result.refreshError == nil, let start = game.startTime else { return true }
+                    return !calendar.isDate(start, inSameDayAs: day)
+                }
+                merged = KyroSportsDaySchedule.deduplicatedByLeagueAndProviderID(incoming + retained)
             } else {
                 merged = incoming
             }
@@ -730,10 +746,12 @@ final class KyroSportsHubStore {
             let featured = KyroSportsDashboard.featuredEvent(from: grouped, now: groupingDate)
             let initialMode = KyroSportsDashboard.defaultMode(for: grouped)
             var loadedDays = state(for: league).loadedDays
-            if !loadedDays.contains(day) { loadedDays.append(day) }
             var failedDays = state(for: league).failedDays
-            failedDays.remove(day)
-            if !dayFetch {
+            if result.refreshError == nil {
+                if !loadedDays.contains(day) { loadedDays.append(day) }
+                failedDays.remove(day)
+            }
+            if !dayFetch, result.refreshError == nil {
                 let before = Set(loadedDays)
                 loadedDays = markedWindowDays(
                     league: league,
@@ -770,10 +788,7 @@ final class KyroSportsHubStore {
             update(league) {
                 // A day that never loaded stays unknown, not empty. Cached
                 // games from an earlier successful load of it remain stale.
-                if !$0.loadedDays.contains(day) || $0.failedDays.contains(day) {
-                    $0.failedDays.insert(day)
-                }
-                if !$0.loadedDays.contains(day) { $0.loadedDays.append(day) }
+                $0.failedDays.insert(day)
                 if $0.games.isEmpty && $0.sections.isEmpty && $0.phase != .loaded {
                     $0.phase = apiError == .offline ? .offline : .failed(apiError)
                 } else {

@@ -350,6 +350,11 @@ final class SettingsBackupModel {
         guard let remote, let incomingBackup, let preview, !isBusy else {
             applySelected(); return
         }
+        guard !applier.needsRecovery, !remote.needsRecovery else {
+            banner = Banner(kind: .failure, text: "An earlier restore didn't finish. Roll it back before restoring again. Nothing was changed.")
+            refreshRestorePointState()
+            return
+        }
         isBusy = true
         defer { isBusy = false; refreshRestorePointState() }
         let remoteIDs = selectedSettingIDs.intersection(SettingsBackupRemoteAdapter.settingIDs)

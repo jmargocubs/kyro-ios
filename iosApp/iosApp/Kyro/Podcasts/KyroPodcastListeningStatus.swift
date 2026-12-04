@@ -216,6 +216,15 @@ struct PodcastListeningCounts: Equatable, Sendable {
 /// portable show IDs (public feed fingerprints) and carry no titles or
 /// addresses; private feeds never leave the device.
 enum PodcastListeningBackup {
+    // Timestamps of individual marks are deliberately not transferred. Treat
+    // row order and page boundaries as encoding details, not listening state.
+    static func canonical(_ value: BackupValue) -> BackupValue {
+        guard case .record(let fields) = value,
+              let shows = strings(fields["shows"], maximum: 150),
+              let episodes = strings(fields["episodes"], maximum: 256) else { return value }
+        return .record(["shows": pages(shows.sorted().map(BackupValue.string)),
+                        "episodes": pages(episodes.sorted().map(BackupValue.string))])
+    }
 
     /// Keys are portable show IDs (feed fingerprints).
     static func value(_ ledger: PodcastListeningLedger, shows: [PodcastShow]) -> BackupValue {
@@ -234,7 +243,9 @@ enum PodcastListeningBackup {
             return .string([id, line.map { code($0.source) } ?? "-", line.map { String(Int($0.through.timeIntervalSince1970)) } ?? "0",
                             line?.undated == true ? "1" : "0", follow?.start.rawValue ?? "-"].joined(separator: "|"))
         }
-        let episodeRows: [BackupValue] = ledger.episodes.sorted { $0.value.at > $1.value.at }.compactMap { key, mark in
+        let episodeRows: [BackupValue] = ledger.episodes.sorted {
+            $0.value.at == $1.value.at ? $0.key < $1.key : $0.value.at > $1.value.at
+        }.compactMap { key, mark in
             let parts = key.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let show = identities[String(parts[0])], isHash(parts[1]) else { return nil }
             return .string(show + ":" + parts[1] + "|" + code(mark.source))

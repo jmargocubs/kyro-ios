@@ -455,6 +455,17 @@ final class KyroESPNLeagueWindowTests: XCTestCase {
         XCTAssertEqual(transport.allRequests.count, 1, "second visit uses the cache")
     }
 
+    func testFBSSelectedDateDoesNotUseUndatedCurrentWeek() async throws {
+        let transport = ConcurrencyProbeTransport { _ in (Data(#"{"events":[]}"#.utf8), 200) }
+        let provider = ESPNSportsProvider(client: ESPNAPIClient(transport: transport),
+                                          calendar: calendar("America/Chicago"))
+        _ = try await provider.fetchLeagueDay(league: .collegeFootball,
+            date: date("2026-12-05T06:00:00Z"), now: date("2026-12-03T18:00:00Z"), force: false)
+        XCTAssertEqual(Set(transport.allRequests.compactMap { query($0, "dates") }), ["20261205", "20261206"])
+        XCTAssertEqual(transport.allRequests.count, 2)
+        XCTAssertTrue(transport.allRequests.allSatisfy { query($0, "groups") == "80" })
+    }
+
     func testFBSWithoutWeekMetadataFallsBackToBoundedDailyWindow() async throws {
         let transport = ConcurrencyProbeTransport { [empty] _ in (empty, 200) }
         let provider = ESPNSportsProvider(
@@ -533,6 +544,12 @@ final class KyroESPNLeagueWindowTests: XCTestCase {
         doomed.cancel()
 
         let payload = try await survivor.value
+        do {
+            _ = try await doomed.value
+            XCTFail("A cancelled caller must not receive the survivor's payload")
+        } catch {
+            XCTAssertEqual(error as? KyroSportsDataError, .cancelled)
+        }
         XCTAssertEqual(payload.response.events.count, 2)
         XCTAssertEqual(transport.requestCount(), 1)
     }

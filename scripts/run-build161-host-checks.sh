@@ -9,10 +9,14 @@ OUTPUT="$(mktemp -d /private/tmp/kyro-build161-checks.XXXXXX)"
 ROOT=iosApp/iosApp/Kyro
 xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_PODCAST_HOST_TESTS -parse-as-library -o "$OUTPUT/build161" \
   iosApp/Tests/KyroBuild161HostChecks.swift \
-  "$ROOT"/Podcasts/KyroPodcast{Activity,History,Feed,Network,Library,ListeningStatus,Charts,Catalog,Playlists,EpisodeText,EpisodeStatus,Automation,AudioDSP,AudioTap,Skipping,LibraryLayout,Recommendations,RecommendationCatalog}.swift \
+  "$ROOT"/Podcasts/KyroPodcast{Activity,History,Feed,Network,Library,ListeningStatus,Backup,Charts,Catalog,Playlists,EpisodeText,EpisodeStatus,Automation,AudioDSP,AudioTap,Skipping,LibraryLayout,Recommendations,RecommendationCatalog}.swift \
   "$ROOT"/Radio/KyroRadio{PlayerTheme,Models,PlaybackMachine}.swift \
   "$ROOT"/Radio/KyroIPTVMusicClassifier.swift \
-  "$ROOT"/Settings/Backup/SettingsBackupCore.swift
+  "$ROOT"/Radio/KyroRadio{BackupSettings,Library,BrowserClient,Collections,Equalizer,LibraryLayout,TrackMetadata}.swift \
+  "$ROOT"/Home/KyroHome{Preferences,Arrangement}.swift \
+  "$ROOT"/Sports/Models/KyroSportsModels.swift \
+  "$ROOT"/Sports/Providers/KyroSportsProvider.swift \
+  "$ROOT"/Settings/Backup/SettingsBackup{Core,Restore}.swift
 "$OUTPUT/build161"
 if [[ ${1:-} == --behavior-only ]]; then exit 0; fi
 bash scripts/run-build146-host-checks.sh --behavior-only

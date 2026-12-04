@@ -12,7 +12,7 @@ enum KyroRoomsHostChecks {
         count += 1
     }
 
-    static func main() throws {
+    static func main() async throws {
         rooms()
         savedPreferences()
         store()
@@ -21,7 +21,65 @@ enum KyroRoomsHostChecks {
         backup()
         search()
         try contracts()
+        try await sportsRequests()
         print("Rooms: \(count) checks passed.")
+    }
+
+    private actor Scoreboards: ESPNTransport {
+        var statuses: [Int]
+        private(set) var dates: [String?] = []
+
+        init(_ statuses: [Int]) { self.statuses = statuses }
+
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let url = request.url!
+            let day = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "dates" }?.value
+            dates.append(day)
+            let status = statuses.isEmpty ? 200 : statuses.removeFirst()
+            return (Data(#"{"events":[]}"#.utf8),
+                HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                    headerFields: status == 429 ? ["Retry-After": "0"] : nil)!)
+        }
+    }
+
+    private static func sportsRequests() async throws {
+        let transport = Scoreboards([429, 200, 500, 500])
+        let client = ESPNAPIClient(transport: transport)
+        let fresh = try await client.fetchScoreboard(league: .nba, dates: "20261205", policy: .today)
+        let firstDates = await transport.dates
+        check(fresh.refreshError == nil && firstDates == ["20261205", "20261205"], "one bounded retry after 429")
+        let stale = try await client.fetchScoreboard(league: .nba, dates: "20261205", policy: .today, ignoreFreshness: true)
+        check(stale.refreshError == .httpStatus(500), "stale scoreboard retains the exact failure")
+        do {
+            _ = try await client.fetchScoreboard(league: .nba, dates: "20261203", policy: .today)
+            check(false, "a different date cannot inherit the cached scoreboard")
+        } catch let error as KyroSportsDataError {
+            check(error == .httpStatus(500), "uncached failures stay visible")
+        }
+
+        let fbs = Scoreboards([])
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5))!
+        let provider = ESPNSportsProvider(client: ESPNAPIClient(transport: fbs), calendar: calendar)
+        _ = try await provider.fetchLeagueDay(league: .collegeFootball, date: day,
+                                               now: day.addingTimeInterval(-48 * 3600), force: false)
+        let fbsDates = await fbs.dates
+        check(Set(fbsDates.compactMap { $0 }) == ["20261205", "20261206"] && fbsDates.count == 2,
+              "selected Central day queries both overlapping Eastern days, never undated FBS")
+
+        let partial = Scoreboards([200, 500, 200])
+        let store = KyroSportsHubStore(espnClient: ESPNAPIClient(transport: partial), calendar: calendar,
+                                       now: { day.addingTimeInterval(-48 * 3600) })
+        store.selectCategory(.nba)
+        store.selectDay(day)
+        await store.loadIfNeeded()
+        check(store.scheduleCoverage != .empty, "a partial day cannot claim there are no games")
+        await store.loadIfNeeded()
+        let retried = await partial.dates
+        check(store.scheduleCoverage == .empty && retried.count == 3,
+              "unknown day retries the missing scoreboard and reuses the successful cache")
     }
 
     private static func rooms() {
@@ -124,26 +182,15 @@ enum KyroRoomsHostChecks {
         let sections = [KyroHomeSiloSection(id: "new", type: "recently_added"),
                         KyroHomeSiloSection(id: "resume", type: "continue_watching")]
         let untouched = KyroHomeArrangement()
-        let rooms = untouched.forRooms.entries(for: sections)
-        check(Array(rooms.prefix(3)) == [.silo("resume"), .kyro(.continuePodcasts), .kyro(.myTeams)],
-              "Home leads with what to continue")
-        check(rooms.last == .silo("new") && !rooms.contains(.kyro(.upcomingSports)), "server rows follow; repeats stay off")
-        check(untouched.entries(for: sections).first == .silo("resume") && !untouched.entries(for: sections).contains(.kyro(.continuePodcasts)),
-              "the standard Home is unchanged")
+        check(untouched.entries(for: sections).first == .silo("resume")
+              && untouched.entries(for: sections).last == .silo("new")
+              && !untouched.entries(for: sections).contains(.kyro(.continuePodcasts)),
+              "Home keeps the original shelf order and defaults")
 
         let custom = KyroHomeArrangement(tokens: ["silo:new", "kyro:favoriteLiveTV"], hidden: [.sportsToday])
-        check(Array(custom.forRooms.entries(for: sections).prefix(2)) == [.silo("new"), .kyro(.favoriteLiveTV)]
-              && custom.forRooms.hidden == [.sportsToday] && custom.forRooms.shownOptIn.isEmpty,
+        check(Array(custom.entries(for: sections).prefix(2)) == [.silo("new"), .kyro(.favoriteLiveTV)]
+              && custom.hidden == [.sportsToday] && custom.shownOptIn.isEmpty,
               "a Home the user arranged is kept as it is")
-
-        var emptied = untouched.forRooms
-        for shelf in KyroHomeShelf.allCases where shelf.isOptIn { emptied.setHidden(shelf, true) }
-        emptied.setHidden(.upcomingSports, false)
-        emptied.isRoomsCustomized = true
-        let saved = try! JSONDecoder().decode(KyroHomeArrangement.self, from: JSONEncoder().encode(emptied))
-        check(saved.forRooms.shownOptIn.isEmpty && !saved.isDefault, "shelves turned off in Rooms stay off")
-        let old = try! JSONDecoder().decode(KyroHomeArrangement.self, from: Data(#"{"hidden":["myTeams"],"hiddenSilo":[]}"#.utf8))
-        check(old.hidden == [.myTeams] && !old.isRoomsCustomized, "arrangements saved before Rooms still load")
     }
 
     private static func backup() {
@@ -188,14 +235,17 @@ enum KyroRoomsHostChecks {
         let content = try source("ContentView.swift")
         check(content.contains("usesRooms ?") || content.contains("if usesRooms"), "the shell chooses one tab bar")
         let home = try source("Screens/Home/HomeView.swift")
-        check(!home.contains("kyroShelfHost.arrangement.entries"), "Home draws one presented arrangement everywhere")
+        check(home.contains("kyroShelfHost.entries(for:") && !home.contains("KyroHomeHero"),
+              "Home uses the original layout without a hero")
+        check(!FileManager.default.fileExists(atPath: "iosApp/iosApp/Kyro/Rooms/KyroHomeHero.swift"),
+              "KyroHomeHero.swift is removed")
         let search = try source("Screens/Search/SearchView.swift")
         check(search.contains("if KyroRoomsStore.isActive {\n            Group { if shouldShowFilters { roomsContent }"), "the added results are Rooms only")
         check(search.contains("usesInlineSearchField") && search.contains("siloPinnedTopHeader"), "the approved pinned field is kept")
         let results = try source("Kyro/Rooms/KyroRoomsSearch.swift")
         check(results.contains(".task(id: term)") && results.contains("guard finished != term"),
               "a new query cancels the last, and a finished one is not repeated")
-        for path in ["Kyro/Rooms/KyroRoomsShell.swift", "Kyro/Rooms/KyroHomeHero.swift", "Kyro/Rooms/KyroWatchLanding.swift"] {
+        for path in ["Kyro/Rooms/KyroRoomsShell.swift", "Kyro/Rooms/KyroWatchLanding.swift"] {
             check(try source(path).hasPrefix("#if os(iOS)"), "\(path) is iOS only")
         }
         let watch = try source("LiveTV/LiveTVWatchView.swift"), player = try source("LiveTV/LiveTVPlayerView.swift")

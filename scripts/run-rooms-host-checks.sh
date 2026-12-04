@@ -12,6 +12,11 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_ROOMS_HOST_TESTS -parse-as-library
   "$ROOT"/LiveTVNavigation/Kyro{LiveTVNavigationPreferences,LiveTVDestination,NavigationHandleTrace,LiveTVNavigationGeometry}.swift \
   "$ROOT"/Settings/Backup/SettingsBackupCore.swift \
   "$ROOT"/Home/Kyro{HomePreferences,HomeArrangement}.swift \
-  "$ROOT"/Sports/Models/KyroSportsModels.swift \
-  "$ROOT"/Sports/Providers/KyroSportsProvider.swift
+  "$ROOT"/Sports/KyroSportsHubStore.swift \
+  "$ROOT"/Sports/Models/KyroSports{Models,DateBrowsing}.swift \
+  "$ROOT"/Sports/ESPN/ESPN{APIClient,LeagueWindow,WireModels,Mapping,SportsProvider}.swift \
+  "$ROOT"/Sports/Sleeper/Sleeper{APIClient,Mapping,SportsProvider,WireModels}.swift \
+  "$ROOT"/Sports/Soccer/KyroSoccerCompetitionRegistry.swift \
+  "$ROOT"/Sports/Providers/KyroSportsProvider.swift \
+  iosApp/iosApp/LiveTV/KyroPerformanceDiagnostics.swift
 "$OUTPUT/rooms"
