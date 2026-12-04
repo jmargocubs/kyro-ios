@@ -50,6 +50,7 @@ final class KyroPodcastPlayer {
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var seekGeneration = UUID()
     @ObservationIgnored private var lastSavedPosition = 0.0
+    @ObservationIgnored private var lastPublishedPosition: Double?
     @ObservationIgnored private var initialPosition = 0.0
     @ObservationIgnored private var hasReadyItem = false
     @ObservationIgnored private var historyDay: Int?
@@ -528,6 +529,7 @@ final class KyroPodcastPlayer {
         markedPlayed = false
         initialPosition = library.resumePosition(for: entry.id)
         lastSavedPosition = initialPosition
+        lastPublishedPosition = nil
         clock.duration = entry.episode.duration ?? 0
         clock.position = PodcastProgress.clamped(initialPosition, duration: clock.duration)
         clock.seeking = false
@@ -798,9 +800,11 @@ final class KyroPodcastPlayer {
         let position = PodcastProgress.clamped(time, duration: clock.duration)
         measurePlayback()
         if clock.position != position { clock.position = position }
-        // Refresh Library resume cards at the existing checkpoint cadence,
-        // not on every playback tick.
-        if wantsPlayback && abs(clock.position - lastSavedPosition) >= 15 { save(publish: true) }
+        // Every page that lists episodes redraws when progress is published, so resume cards, which
+        // show minutes, hear about playback once a minute. The position is saved every 15 seconds.
+        if wantsPlayback && abs(clock.position - lastSavedPosition) >= 15 {
+            save(publish: lastPublishedPosition.map { abs(clock.position - $0) >= 60 } ?? true, routine: true)
+        }
         if sleep.shouldPause(at: Date()) { expireSleep(); return }
         if wantsPlayback { checkSkips(position) }
     }
@@ -809,10 +813,12 @@ final class KyroPodcastPlayer {
         if duration.isFinite, duration > 0, clock.duration != duration { clock.duration = duration }
     }
 
-    private func save(publish: Bool) {
+    private func save(publish: Bool, routine: Bool = false) {
         guard let current, hasReadyItem, !clock.seeking else { return }
-        library.checkpoint(current, position: clock.position, duration: clock.duration, played: didReachEnd || markedPlayed, publish: publish)
+        library.checkpoint(current, routine: routine, position: clock.position, duration: clock.duration,
+                           played: didReachEnd || markedPlayed, publish: publish)
         lastSavedPosition = clock.position
+        if publish { lastPublishedPosition = clock.position }
     }
 
     private func ended(outroFrom: Double? = nil) {

@@ -132,6 +132,21 @@ enum KyroBuild133HostChecks {
         await newStore.flushProgressWrites()
         let reopened = KyroPodcastLibrary(defaults: defaults, base: base)
         require(reopened.resumePosition(for: entry.id) == 40, "ordered worker persists latest checkpoint across relaunch")
+        // Routine saves during playback go to a small file, not the app's whole preferences file.
+        let progressKey = "kyrox.podcasts.progress.v1"
+        let positions = base.appendingPathComponent("positions.json")
+        let snapshotBefore = defaults.data(forKey: progressKey)
+        newStore.checkpoint(entry, routine: true, position: 55, duration: 80, played: false, publish: false)
+        await newStore.flushProgressWrites()
+        require(defaults.data(forKey: progressKey) == snapshotBefore && FileManager.default.fileExists(atPath: positions.path),
+                "a routine save leaves preferences alone")
+        require(KyroPodcastLibrary(defaults: defaults, base: base).resumePosition(for: entry.id) == 55,
+                "a routine save survives the app being closed")
+        newStore.checkpoint(entry, position: 40, duration: 80, played: false, publish: false)
+        await newStore.flushProgressWrites()
+        require(defaults.data(forKey: progressKey) != nil && !FileManager.default.fileExists(atPath: positions.path)
+                && KyroPodcastLibrary(defaults: defaults, base: base).resumePosition(for: entry.id) == 40,
+                "a pause or seek writes everything and replaces the routine saves")
         newStore.checkpoint(entry, position: 40, duration: 80, played: false, publish: true)
         require(newStore.progress[entry.id]?.fraction == 0.5 && newStore.continuing().first == entry, "published resume card")
         newStore.mark(entry, played: true)

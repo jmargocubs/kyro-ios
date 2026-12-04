@@ -106,8 +106,11 @@ final class KyroWidgetPublisher {
         invalidate()
     }
 
-    func invalidate() {
+    /// `routine` marks the steady progress of playback. Widgets redraw every 15 minutes at most, so it
+    /// publishes again only once the snapshot is five minutes old; pausing publishes as before.
+    func invalidate(routine: Bool = false) {
         guard enabled, authorized else { return }
+        if routine, Date().timeIntervalSince(lastPublish) < 300 { return }
         dirty = true
         guard pending == nil, let directory = KyroWidgetSnapshot.container else { return }
         let delay = max(2, KyroWidgetSnapshot.minimumPublishInterval - Date().timeIntervalSince(lastPublish))

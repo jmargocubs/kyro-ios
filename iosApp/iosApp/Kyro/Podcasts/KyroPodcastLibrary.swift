@@ -169,22 +169,51 @@ actor PodcastCacheDisk {
 
 /// Serial writes preserve checkpoint order with the existing on-disk key.
 /// Only the writer's queue uses its captured persistence dependencies.
+///
+/// Changing one preference rewrites the app's whole preferences file, about 1 MB, and playback saves
+/// its position every 15 seconds. Those saves go to a small file instead. The complete snapshot still
+/// goes to the existing key when playback pauses, seeks or ends, and every few minutes.
 private final class PodcastProgressWriter: @unchecked Sendable {
     private let defaults: UserDefaults
     private let key: String
+    private let recentFile: URL
     private let queue = DispatchQueue(label: "kyro.podcast.checkpoints", qos: .utility)
+    /// Positions saved since the last complete snapshot.
+    private var recent: [String: PodcastProgress] = [:]
+    private var lastSnapshot = Date.distantPast
+    private static let snapshotInterval: TimeInterval = 300
 
-    init(defaults: UserDefaults, key: String) {
+    init(defaults: UserDefaults, key: String, recentFile: URL) {
         self.defaults = defaults
         self.key = key
+        self.recentFile = recentFile
     }
 
-    func submit(_ snapshot: [String: PodcastProgress]) {
+    /// The complete snapshot with any later positions on top. Called before the first `submit`.
+    func load() -> [String: PodcastProgress] {
+        func decode(_ data: Data?) -> [String: PodcastProgress] {
+            data.flatMap { try? JSONDecoder().decode([String: PodcastProgress].self, from: $0) } ?? [:]
+        }
+        recent = decode(try? Data(contentsOf: recentFile))
+        return decode(defaults.data(forKey: key)).merging(recent) { $1 }
+    }
+
+    /// `position` is set for a routine save during playback: the one episode that moved.
+    func submit(_ snapshot: [String: PodcastProgress], position: (id: String, value: PodcastProgress)? = nil) {
         queue.async { [self] in
+            if let position, Date().timeIntervalSince(lastSnapshot) < Self.snapshotInterval {
+                recent[position.id] = position.value
+                if let data = try? JSONEncoder().encode(recent), (try? data.write(to: recentFile, options: .atomic)) != nil { return }
+            }
             #if os(iOS)
             let start = KyroPerformanceDiagnostics.isEnabled ? KyroPerformanceClock.now() : nil
             #endif
-            if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: key) }
+            if let data = try? JSONEncoder().encode(snapshot) {
+                defaults.set(data, forKey: key)
+                lastSnapshot = Date()
+                if !recent.isEmpty { try? FileManager.default.removeItem(at: recentFile) }
+                recent = [:]
+            }
             #if os(iOS)
             if let start {
                 let duration = (KyroPerformanceClock.now() - start) * 1000
@@ -256,14 +285,13 @@ final class KyroPodcastLibrary {
 
     init(defaults: UserDefaults = .standard, base: URL? = nil) {
         self.defaults = defaults
-        progressWriter = PodcastProgressWriter(defaults: defaults, key: Self.progressKey)
         let base = base ?? URL.applicationSupportDirectory.appendingPathComponent("KyroPodcasts", isDirectory: true)
+        progressWriter = PodcastProgressWriter(defaults: defaults, key: Self.progressKey,
+                                               recentFile: base.appendingPathComponent("positions.json"))
         disk = PodcastCacheDisk(directory: base.appendingPathComponent("Feeds", isDirectory: true))
         let decoder = JSONDecoder()
         var stored = defaults.data(forKey: Self.stateKey).flatMap { try? decoder.decode(State.self, from: $0) } ?? State()
-        stored.progress = defaults.data(forKey: Self.progressKey).flatMap {
-            try? decoder.decode([String: PodcastProgress].self, from: $0)
-        } ?? [:]
+        stored.progress = progressWriter.load()
         let prefs = defaults.data(forKey: Self.preferencesKey).flatMap { try? decoder.decode(PodcastPreferences.self, from: $0) }
         state = stored
         shows = stored.shows
@@ -358,8 +386,12 @@ final class KyroPodcastLibrary {
     }
 
     func restore(_ show: PodcastShow) async {
-        guard cache[show.id] == nil, let result = await disk.read(show.id),
-              isSubscribed(show), cache[show.id] == nil else { return }
+        guard cache[show.id] == nil, let result = await disk.read(show.id) else { return }
+        restored(result, for: show)
+    }
+
+    private func restored(_ result: PodcastFeedCache, for show: PodcastShow) {
+        guard isSubscribed(show), cache[show.id] == nil else { return }
         cache[show.id] = result
         setEpisodes(result)
         // Build 153: the cached feed already holds the show's categories. Copy
@@ -375,9 +407,16 @@ final class KyroPodcastLibrary {
     @ObservationIgnored private var categoriesRestored = false
 
     func restoreAll() async {
-        for show in shows {
+        // Each published feed redraws and re-sorts every page that lists episodes, so feeds are
+        // published a few at a time.
+        let missing = shows.filter { cache[$0.id] == nil }
+        for start in stride(from: 0, to: missing.count, by: 6) {
             guard !Task.isCancelled else { break }
-            await restore(show)
+            var batch: [(PodcastShow, PodcastFeedCache)] = []
+            for show in missing[start..<min(start + 6, missing.count)] {
+                if let result = await disk.read(show.id) { batch.append((show, result)) }
+            }
+            for (show, result) in batch { restored(result, for: show) }
         }
         if categoriesRestored {
             categoriesRestored = false
@@ -561,14 +600,16 @@ final class KyroPodcastLibrary {
         persist()
     }
 
-    func checkpoint(_ entry: PodcastEntry, position: Double, duration: Double, played: Bool, publish: Bool) {
+    /// `routine` marks the regular saves during playback, as opposed to a pause, seek or finish.
+    func checkpoint(_ entry: PodcastEntry, routine: Bool = false, position: Double, duration: Double,
+                    played: Bool, publish: Bool) {
         let safeDuration = duration.isFinite && duration > 0 ? min(604_800, duration) : 0
         let safePosition = min(604_800, PodcastProgress.clamped(position, duration: safeDuration))
         let value = PodcastProgress(position: safePosition, duration: safeDuration, played: played)
         if state.progress[entry.id] == value, !publish { return }
         if state.progress[entry.id] != value {
             state.progress[entry.id] = value
-            persistProgress()
+            persistProgress(position: routine ? (entry.id, value) : nil)
         }
         if publish, progress != state.progress { progress = state.progress }
         if state.retained[entry.id] == nil { retain(entry) }
@@ -676,10 +717,10 @@ final class KyroPodcastLibrary {
         if let data = try? JSONEncoder().encode(state) { defaults.set(data, forKey: Self.stateKey) }
     }
 
-    private func persistProgress() {
-        progressWriter.submit(state.progress)
+    private func persistProgress(position: (id: String, value: PodcastProgress)? = nil) {
+        progressWriter.submit(state.progress, position: position)
         #if os(iOS)
-        KyroWidgetPublisher.shared.invalidate()
+        KyroWidgetPublisher.shared.invalidate(routine: position != nil)
         #endif
     }
 

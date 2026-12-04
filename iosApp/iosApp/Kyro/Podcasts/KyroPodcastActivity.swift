@@ -312,7 +312,7 @@ final class PodcastActivityStore: @unchecked Sendable {
             self.pending.merge(batch)
             try? self.withDatabase { try self.writePending($0) }
             #if os(iOS)
-            Task { @MainActor in KyroWidgetPublisher.shared.invalidate() }
+            Task { @MainActor in KyroWidgetPublisher.shared.invalidate(routine: true) }
             #endif
         }
     }
