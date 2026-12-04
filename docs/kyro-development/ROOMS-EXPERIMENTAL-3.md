@@ -172,3 +172,35 @@ No Sports or networking change was made; the failure logging stays.
 - Unsigned IPA: `artifacts/kyro-rooms-exp4/Kyro-X-Rooms-iOS-v1.0.166-Build4-Unsigned.ipa`
 - Size 49665087; SHA-256 `550c50081f881b09d3604b10b434657f8ea4d68a71c49579174e4bf3b09d7744`
 - Tag `kyro-rooms-ios-v1.0.166-build4-exp4`; feather-apps commit `898b5a22`
+
+## After Experimental 4: podcast metadata, Radio, complete migration (uncommitted)
+
+### Podcast artwork and publisher
+
+Restore creates a subscription with only a feed address and title. A refresh
+skipped feeds with a fresh cache, and loading that cache copied categories only.
+On the test phone 7 of 19 subscriptions were bare although the cache held their
+artwork and publisher. Loading a cached feed now fills empty fields, and
+`hydrateMetadata()` runs after a restore and with the refresh coordinator (cache
+first, then one fetch per show per launch). A portable restore no longer moves
+episode progress backward.
+
+### Radio
+
+No code regression: Rooms uses the same Radio views as stable. Rooms had no Live
+TV provider (SiriusXM and Music Choice collections come from its catalog), and
+its iHeartRadio source was the disabled `example.invalid` placeholder that a
+standard restore leaves. The configuration was never transferred.
+
+### Complete migration backup
+
+Personal builds only (`KYRO_ROOMS_EXPERIMENTAL` or `KYRO_PERSONAL_BUILD`), in
+`Kyro/Migration/`. PBKDF2-SHA256 (600k) and AES-256-GCM. Import merges, deletes
+nothing, has no Undo, and applies at the next launch from a staged copy
+encrypted with a Keychain key. Server account sign-ins and other service keys
+are not included. `.kyrosettings` is unchanged and travels inside the file.
+
+Stable Kyro X cannot create this file: it needs the exporter ported to the
+stable branch, which was not modified.
+
+Checks: `scripts/run-migration-host-checks.sh`.

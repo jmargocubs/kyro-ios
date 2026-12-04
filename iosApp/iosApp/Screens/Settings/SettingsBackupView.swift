@@ -54,6 +54,15 @@ struct SettingsBackupView: View {
             }
             backupSection
             restoreSection
+            #if KYRO_ROOMS_EXPERIMENTAL || KYRO_PERSONAL_BUILD
+            Section {
+                NavigationLink("Complete Migration (Encrypted)") { KyroMigrationView(model: model) }
+                    .disabled(model.needsRecovery || model.isBusy)
+            } footer: {
+                Text("Personal builds only. Moves providers, sources, credentials and listening data in a password-protected file.")
+            }
+            .listRowBackground(Color.siloGroupedCell)
+            #endif
             if model.undoAvailable && !model.needsRecovery { undoSection }
         }
         .settingsListChrome()

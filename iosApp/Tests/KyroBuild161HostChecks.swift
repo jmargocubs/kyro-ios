@@ -20,6 +20,7 @@ enum KyroBuild161HostChecks {
         try await largeCatalog()
         backup()
         try restoreAcrossVariants()
+        try await metadataRepair()
         try await autoplay()
         try await downloads()
         trimSuspended()
@@ -92,6 +93,32 @@ enum KyroBuild161HostChecks {
         check(home.contains("KyroPodcastLibraryPersonalSections { shelf = .continueListening }")
               && !home.contains("static let shortcuts: [Shelf] = [.latest, .continueListening"),
               "See All routes to the existing destination without the duplicate row")
+    }
+
+    /// A restored subscription has only a title and feed; the cached feed repairs it.
+    private static func metadataRepair() async throws {
+        let base = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "kyro.161.metadata.\(UUID())")!
+        let feed = URL(string: "https://feeds.example.com/bare.xml")!
+        let id = PodcastAddress.fingerprint(feed.absoluteString)
+        let art = URL(string: "https://img.example.com/a.jpg")!
+        let full = PodcastShow(id: id, feed: feed, title: "Full", publisher: "Pub", summary: "About",
+                               artwork: art, portableFeed: feed)
+        try await PodcastCacheDisk(directory: base.appendingPathComponent("Feeds"))
+            .write(PodcastFeedCache(address: feed, fetched: now, etag: nil, modified: nil, show: full, episodes: []))
+        let library = KyroPodcastLibrary(defaults: defaults, base: base)
+        var state = KyroPodcastLibrary.State()
+        state.shows = [PodcastShow(id: id, feed: feed, title: "Kept title", portableFeed: feed)]
+        state.progress["\(id):e"] = .init(position: 9, duration: 60, played: false)
+        library.commitPortableRestore(state)
+        await library.hydrateMetadata()
+        let relaunched = KyroPodcastLibrary(defaults: defaults, base: base)
+        check(relaunched.shows.first?.artwork == art && relaunched.shows.first?.publisher == "Pub",
+              "cached feed repairs artwork and publisher, and the repair persists")
+        check(relaunched.shows.first?.title == "Kept title" && relaunched.progress["\(id):e"]?.position == 9,
+              "existing title and progress are untouched")
+        check(PodcastProgress(position: 5, duration: 60, played: false)
+            .isFurther(than: .init(position: 50, duration: 60, played: false)) == false, "older position is not further")
     }
 
     // MARK: Fixtures

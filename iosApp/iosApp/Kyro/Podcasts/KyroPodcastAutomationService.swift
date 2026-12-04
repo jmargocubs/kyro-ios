@@ -64,6 +64,7 @@ final class KyroPodcastRefreshCoordinator {
         automation.refreshStarted()
         defer { isRunning = false }
         await library.restoreAll()
+        await library.hydrateMetadata()
         KyroPodcastPlaylists.shared.reconcile(subscribed: library.shows.map(\.id))
         let result = await library.refreshAllDetailed(automatic: reason != .manual)
         automation.refreshFinished(attempted: result.attempted, failures: result.failures)

@@ -37,6 +37,11 @@ struct PodcastProgress: Codable, Equatable, Sendable {
     var fraction: Double {
         duration.isFinite && duration > 0 ? Self.clamped(position, duration: duration) / duration : 0
     }
+    /// Backups carry no per-episode time, so progress only ever moves forward:
+    /// a finished episode, or a later position.
+    func isFurther(than other: PodcastProgress) -> Bool {
+        played != other.played ? played : position > other.position
+    }
     var resumable: Double { played || (duration > 0 && duration - position < 2) ? 0 : position }
 }
 
@@ -404,23 +409,70 @@ final class KyroPodcastLibrary {
     func restore(_ show: PodcastShow) async {
         guard cache[show.id] == nil, let result = await disk.read(show.id) else { return }
         restored(result, for: show)
+        saveRestoredMetadata()
     }
 
     private func restored(_ result: PodcastFeedCache, for show: PodcastShow) {
         guard isSubscribed(show), cache[show.id] == nil else { return }
         cache[show.id] = result
         setEpisodes(result)
-        // Build 153: the cached feed already holds the show's categories. Copy
-        // them onto a subscription saved without them, so Discover sees every
-        // genre at once instead of as network refreshes finish.
-        if let categories = result.show.categories, !categories.isEmpty,
-           let index = shows.firstIndex(where: { $0.id == show.id }), (shows[index].categories ?? []).isEmpty {
-            shows[index].categories = categories
-            categoriesRestored = true
-        }
+        // The cached feed fills what the subscription lacks. A restored or
+        // imported subscription is otherwise bare until the cache goes stale.
+        if fillMetadata(show.id, from: result.show) { metadataRestored = true }
     }
 
-    @ObservationIgnored private var categoriesRestored = false
+    @ObservationIgnored private var metadataRestored = false
+
+    /// Fills empty fields only. Identity and feed addresses never change.
+    private func fillMetadata(_ id: String, from source: PodcastShow) -> Bool {
+        guard let index = shows.firstIndex(where: { $0.id == id }) else { return false }
+        var show = shows[index]
+        if (show.title.isEmpty || show.title == show.feed.host()), !source.title.isEmpty { show.title = source.title }
+        if show.publisher.isEmpty { show.publisher = source.publisher }
+        if show.summary.isEmpty { show.summary = source.summary }
+        if show.artwork == nil { show.artwork = source.artwork }
+        if (show.categories ?? []).isEmpty, !(source.categories ?? []).isEmpty { show.categories = source.categories }
+        guard show != shows[index] else { return false }
+        shows[index] = show
+        return true
+    }
+
+    private func saveRestoredMetadata() {
+        guard metadataRestored else { return }
+        metadataRestored = false
+        persist()
+    }
+
+    @ObservationIgnored private var hydrated = Set<String>()
+
+    /// Repairs subscriptions missing artwork or publisher details: from memory
+    /// or the cached feed first, then one fetch per show per launch, three at a
+    /// time. Listening data is untouched.
+    func hydrateMetadata() async {
+        let incomplete = shows.filter { ($0.artwork == nil || ($0.publisher.isEmpty && $0.summary.isEmpty))
+            && !hydrated.contains($0.id) }
+        guard !incomplete.isEmpty else { return }
+        var fetch: [PodcastShow] = []
+        for show in incomplete {
+            if cache[show.id] == nil { await restore(show) }
+            if let cached = cache[show.id] {
+                if fillMetadata(show.id, from: cached.show) { metadataRestored = true }
+                hydrated.insert(show.id)
+            } else {
+                fetch.append(show)
+            }
+        }
+        saveRestoredMetadata()
+        for start in stride(from: 0, to: fetch.count, by: 3) {
+            if Task.isCancelled { break }
+            await withTaskGroup(of: Void.self) { group in
+                for show in fetch[start..<min(start + 3, fetch.count)] {
+                    hydrated.insert(show.id)
+                    group.addTask { @MainActor in try? await self.refresh(show) }
+                }
+            }
+        }
+    }
 
     func restoreAll() async {
         // Each published feed redraws and re-sorts every page that lists episodes, so feeds are
@@ -434,10 +486,7 @@ final class KyroPodcastLibrary {
             }
             for (show, result) in batch { restored(result, for: show) }
         }
-        if categoriesRestored {
-            categoriesRestored = false
-            persist()
-        }
+        saveRestoredMetadata()
     }
 
     func refresh(_ show: PodcastShow, maxAge: TimeInterval = 0) async throws {
@@ -704,7 +753,9 @@ final class KyroPodcastLibrary {
             return show + ":" + parts[1]
         }
         for (id, value) in incomingProgress {
-            if let key = localID(id) { state.progress[key] = value }
+            guard let key = localID(id) else { continue }
+            if let current = state.progress[key], !value.isFurther(than: current) { continue }
+            state.progress[key] = value
         }
         state.saved.formUnion(incomingSaved.compactMap(localID))
         state.favoriteShows.formUnion(incomingFavorites.compactMap { mapping[$0] })
@@ -719,6 +770,11 @@ final class KyroPodcastLibrary {
         progress = state.progress
         progressWriter.commitRestore(state.progress)
         persist()
+        hydrated = []
+        #if os(iOS)
+        // Restored subscriptions arrive without artwork or publisher details.
+        Task { await hydrateMetadata() }
+        #endif
     }
 
     private func setEpisodes(_ result: PodcastFeedCache) {

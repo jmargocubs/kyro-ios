@@ -9,6 +9,11 @@ struct SiloApp: App {
     #endif
 
     init() {
+        #if os(iOS) && (KYRO_ROOMS_EXPERIMENTAL || KYRO_PERSONAL_BUILD)
+        // Before any store loads, so the imported data is what they read.
+        KyroMigrationStore.applyPendingImport()
+        #endif
+
         #if os(tvOS)
         ExitSentinel.shared.appDidLaunch()
         // No-op unless launched with `-perfHitchLog`.
