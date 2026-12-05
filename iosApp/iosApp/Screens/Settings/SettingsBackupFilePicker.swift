@@ -3,7 +3,7 @@ import OSLog
 import UIKit
 import UniformTypeIdentifiers
 
-/// Opens the Files picker for a settings backup with UIKit, presented straight from the top view
+/// Opens the Files picker for a backup with UIKit, presented straight from the top view
 /// controller.
 ///
 /// Builds 88–91 used SwiftUI's `.fileImporter`, attached to the same view as `.fileExporter`. On
@@ -21,13 +21,14 @@ final class SettingsBackupFilePicker: NSObject, UIDocumentPickerDelegate {
 
     /// Shows the picker. Returns false when there is no view controller to present from.
     @discardableResult
-    func present(completion: @escaping (URL?) -> Void) -> Bool {
+    func present(contentTypes: [UTType] = SettingsBackupFileType.importerTypes,
+                 completion: @escaping (URL?) -> Void) -> Bool {
         guard let presenter = Self.topViewController() else {
             Self.logger.error("import picker: no presenter")
             return false
         }
         let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: SettingsBackupFileType.importerTypes, asCopy: true)
+            forOpeningContentTypes: contentTypes, asCopy: true)
         picker.allowsMultipleSelection = false
         picker.shouldShowFileExtensions = true
         picker.delegate = self

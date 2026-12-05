@@ -2,6 +2,18 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct KyroMigrationDocument: FileDocument {
+    static let readableContentTypes = [KyroMigrationFile.documentType]
+    let data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw KyroMigrationError.notMigrationFile }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
 extension KyroMigrationStore {
     @MainActor static func live() -> KyroMigrationStore {
         let secrets = KeychainLiveTVSecretStore()
@@ -21,9 +33,9 @@ struct KyroMigrationView: View {
     let model: SettingsBackupModel
     @State private var password = ""
     @State private var confirmation = ""
-    @State private var document: SettingsBackupFileDocument?
+    @State private var document: KyroMigrationDocument?
     @State private var showsExporter = false
-    @State private var showsImporter = false
+    @State private var filePicker = SettingsBackupFilePicker()
     @State private var chosen: Data?
     @State private var payload: KyroMigrationPayload?
     @State private var preferBackupProgress = false
@@ -47,7 +59,7 @@ struct KyroMigrationView: View {
             }
             .listRowBackground(Color.siloGroupedCell)
             Section {
-                Button("Choose Migration Backup") { showsImporter = true }.disabled(isBusy)
+                Button("Choose Migration Backup") { presentFilePicker() }.disabled(isBusy)
                 if chosen != nil && payload == nil {
                     Button("Unlock With Password Above") { Task { await unlock() } }
                         .disabled(isBusy || password.isEmpty)
@@ -73,25 +85,40 @@ struct KyroMigrationView: View {
         .navigationTitle("Complete Migration")
         .siloNavigationTitleDisplayMode(.inline)
         .siloToolbarColorSchemeDark()
-        .fileExporter(isPresented: $showsExporter, document: document, contentType: .data,
-                      defaultFilename: "Kyro Migration.kyromigration") { result in
-            if case .success = result { message = "Encrypted backup saved." }
+        .fileExporter(isPresented: $showsExporter, document: document, contentType: KyroMigrationFile.documentType,
+                      defaultFilename: "Kyro Migration.\(KyroMigrationFile.filenameExtension)") { result in
+            switch result {
+            case .success: message = "Encrypted backup saved."
+            case .failure: message = "Kyro couldn't save the encrypted backup."
+            }
             document = nil
         }
-        .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.data]) { result in
-            payload = nil
-            chosen = nil
-            guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            guard size <= KyroMigrationCrypto.maximumBytes, let data = try? Data(contentsOf: url) else {
-                message = "Kyro couldn't read that file."
-                return
+    }
+
+    private func presentFilePicker() {
+        // As-copy import lets Files materialize iCloud Drive items and hand over
+        // a local copy; Kyro never requests access to the original in place.
+        let shown = filePicker.present(contentTypes: KyroMigrationFile.importerTypes) { url in
+            guard let url else { return }
+            Task {
+                isBusy = true
+                defer { isBusy = false }
+                payload = nil
+                chosen = nil
+                do {
+                    chosen = try await Task.detached {
+                        defer { SettingsBackupFilePicker.discardCopy(url) }
+                        return try KyroMigrationFile.readPickerCopy(url)
+                    }.value
+                    message = "Enter the backup's password above, then unlock."
+                } catch let error as KyroMigrationError {
+                    message = error.localizedDescription
+                } catch {
+                    message = "Kyro couldn't read that file. Check that it's available in Files and try again."
+                }
             }
-            chosen = data
-            message = "Enter the backup's password above, then unlock."
         }
+        if !shown { message = "Kyro couldn't open Files. Try again." }
     }
 
     private func export() async {
@@ -104,7 +131,7 @@ struct KyroMigrationView: View {
             let payload = try KyroMigrationStore.live().export(settings: settings)
             let secret = password
             let data = try await Task.detached { try KyroMigrationCrypto.seal(payload, password: secret) }.value
-            document = SettingsBackupFileDocument(data: data)
+            document = KyroMigrationDocument(data: data)
             password = ""
             confirmation = ""
             showsExporter = true

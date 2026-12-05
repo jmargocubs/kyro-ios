@@ -4,6 +4,33 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import SQLite3
+import UniformTypeIdentifiers
+
+enum KyroMigrationFile {
+    static let typeIdentifier = "com.cubbiestream.kyro.migration-backup"
+    static let filenameExtension = "kyromigration"
+    static let documentType = UTType(exportedAs: typeIdentifier, conformingTo: .data)
+    // Build 167 exported as public.data without declaring the extension. A file
+    // provider may still report a generic or dynamic type for that existing file.
+    static let importerTypes: [UTType] = [documentType, .data, .item]
+
+    /// Reads a local copy supplied by the Files picker, without changing the original.
+    static func readPickerCopy(_ url: URL) throws -> Data {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw KyroMigrationError.notMigrationFile }
+        let limit = KyroMigrationCrypto.maximumBytes
+        if let size = values.fileSize, size > limit { throw KyroMigrationError.tooLarge }
+
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let data = try file.read(upToCount: limit + 1) ?? Data()
+        guard data.count <= limit else { throw KyroMigrationError.tooLarge }
+        // The picker accepts generic types; only a migration envelope reaches
+        // the password step. Unlock still authenticates the entire envelope.
+        guard data.starts(with: KyroMigrationCrypto.magic) else { throw KyroMigrationError.notMigrationFile }
+        return data
+    }
+}
 
 /// Everything a migration file carries. Encoded only inside the encrypted envelope.
 struct KyroMigrationPayload: Codable {

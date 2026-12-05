@@ -1,6 +1,7 @@
 #if KYRO_MIGRATION_HOST_TESTS
 import Foundation
 import SQLite3
+import UniformTypeIdentifiers
 
 /// Encrypted migration backup: envelope, export, merge rules and staged apply.
 /// Synthetic data only; secrets live in dictionaries, not the Keychain.
@@ -73,6 +74,7 @@ enum KyroMigrationHostChecks {
 
         let password = "correct horse battery"
         let sealed = try KyroMigrationCrypto.seal(payload, password: password)
+        let pickerData = try checkPickerImport(sealed, in: old.support)
         check(sealed.range(of: Data("hunter2".utf8)) == nil && sealed.range(of: Data("real.example".utf8)) == nil,
               "no plaintext in the file")
         func error(_ data: Data, _ password: String) -> KyroMigrationError? {
@@ -89,7 +91,7 @@ enum KyroMigrationHostChecks {
         check(error(Data("{\"schemaVersion\":2}".utf8), password) == .notMigrationFile, "ordinary backup is not a migration")
         do { _ = try KyroMigrationCrypto.seal(payload, password: "short"); check(false, "weak password") }
         catch { check(error as? KyroMigrationError == .weakPassword, "weak password") }
-        let opened = try KyroMigrationCrypto.open(sealed, password: password)
+        let opened = try KyroMigrationCrypto.open(pickerData, password: password)
 
         let new = Device()
         new.set("kyrox.radio.customSources.v1", [["id": source, "name": "iHeart", "enabled": false,
@@ -157,6 +159,54 @@ enum KyroMigrationHostChecks {
         do { _ = try old.store.export(settings: nil); check(false, "missing secret") }
         catch { check(error as? KyroMigrationError == .storage, "export never silently omits a provider") }
         print("Migration: \(count) checks passed.")
+    }
+
+    private static func checkPickerImport(_ sealed: Data, in directory: URL) throws -> Data {
+        let plist = try Data(contentsOf: URL(fileURLWithPath: "iosApp/iosApp/Info.plist"))
+        let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
+        let declarations = info?["UTExportedTypeDeclarations"] as? [[String: Any]]
+        let type = KyroMigrationFile.documentType
+        let declaration = declarations?.first { $0["UTTypeIdentifier"] as? String == type.identifier }
+        let tags = declaration?["UTTypeTagSpecification"] as? [String: [String]]
+        check(tags?["public.filename-extension"] == ["kyromigration"], "iOS declares the Build 167 extension")
+        let conforms = declaration?["UTTypeConformsTo"] as? [String]
+        check(conforms?.contains(UTType.data.identifier) == true && conforms?.contains(UTType.content.identifier) == true,
+              "Files recognizes the declaration as a data document")
+        let accepted = KyroMigrationFile.importerTypes
+        check([type, .data, .item].allSatisfy { reported in accepted.contains { reported.conforms(to: $0) } },
+              "picker accepts declared backups and generic provider types")
+
+        // A synthetic fixture sealed by the legacy exporter at a8c80aaf,
+        // not by the implementation under test.
+        let legacyCopy = directory.appendingPathComponent("Kyro-Complete-Migration.kyromigration")
+        check(legacyCopy.pathExtension == KyroMigrationFile.filenameExtension, "new exports keep the legacy extension")
+        let legacyData = Data(base64Encoded: """
+            S1lST01JRzEACSfAIU3K4YLZ8dbQojpSWEppfMjIBcTHrt9LYxp/TQDbLA7ya/NpRZ+0hpgCGPZ99LG5qdNDAWotfqny2dUVP33h9MPjlFuQWXrx3bQFGPPsJIurKqARlFjUSF+dE9bFm8TrIfvt87tN++JtSllyWupyjlqM9jEi9JI8+ZXtErTNscd/q9cRSNRunCQXYtfQddI93Ot4KVAvGSV2k5s=
+            """)!
+        try legacyData.write(to: legacyCopy)
+        let legacyPayload = try KyroMigrationCrypto.open(
+            KyroMigrationFile.readPickerCopy(legacyCopy), password: "legacy fixture password")
+        check(legacyPayload.settings == Data("legacy synthetic settings".utf8), "the legacy envelope unlocks as-is")
+
+        let currentCopy = directory.appendingPathComponent("Kyro Migration.\(KyroMigrationFile.filenameExtension)")
+        try sealed.write(to: currentCopy)
+        let pickerData = try KyroMigrationFile.readPickerCopy(currentCopy)
+        check(pickerData == sealed, "the picker copy reaches unlock byte-for-byte")
+
+        let invalid = directory.appendingPathComponent("Not a backup.kyromigration")
+        try Data("{}".utf8).write(to: invalid)
+        func readError(_ url: URL) -> KyroMigrationError? {
+            do { _ = try KyroMigrationFile.readPickerCopy(url); return nil }
+            catch { return error as? KyroMigrationError }
+        }
+        check(readError(invalid) == .notMigrationFile, "renaming another file does not make it a migration")
+        check(readError(directory) == .notMigrationFile, "directories aren't migration backups")
+
+        let oversized = try FileHandle(forWritingTo: invalid)
+        try oversized.truncate(atOffset: UInt64(KyroMigrationCrypto.maximumBytes) + 1)
+        try oversized.close()
+        check(readError(invalid) == .tooLarge, "oversized files are rejected before unlock")
+        return pickerData
     }
 }
 #endif

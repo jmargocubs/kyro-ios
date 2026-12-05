@@ -96,6 +96,24 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key>
+			<string>com.cubbiestream.kyro.migration-backup</string>
+			<key>UTTypeDescription</key>
+			<string>Kyro Encrypted Migration Backup</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>kyromigration</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
 			<string>$(SILO_BACKUP_UTI)</string>
 			<key>UTTypeDescription</key>
 			<string>Kyro X Settings Backup</string>
