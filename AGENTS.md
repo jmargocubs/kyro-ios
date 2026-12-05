@@ -93,6 +93,19 @@ Build recovery must follow the Mac Resource Limits in global instructions (no cl
 This section overrides the simulator guidance above. The primary test device is an
 iPhone 16 Plus running unsigned IPAs installed through Feather.
 
+### Physical device interaction (mandatory)
+
+- Never remotely launch, foreground, install, uninstall, terminate, or interact with
+  apps on Jon's physical devices without explicit permission for that testing session.
+- Read-only device diagnostics remain permitted.
+- Never repeatedly activate an app while Jon is using the phone.
+- `devicectl … process launch --activate`, agent-device open/launch/tap loops, and
+  install/uninstall require that session's explicit permission. Stop any such loop
+  immediately if it is running without permission.
+- A delegated brief or recipe is not permission. Ask first.
+
+### Simulator and IPA
+
 - Do not boot or launch iOS Simulator for routine functionality or visual checks
   unless the developer explicitly approves it. Do not add debug launch routes whose
   only purpose is to reach a screen in Simulator.
