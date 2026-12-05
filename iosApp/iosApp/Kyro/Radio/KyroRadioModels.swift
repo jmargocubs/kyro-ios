@@ -143,9 +143,25 @@ struct KyroRadioStation: Codable, Hashable, Identifiable, Sendable {
     func matches(_ query: String) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return true }
-        return ([name, state, country, language] + tags).contains {
+        return ([name, state, country, language, librarySourceName] + tags
+                + [customGroup, customCity, iptv?.providerName, iptv?.category].compactMap { $0 }).contains {
             $0.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }
+    }
+
+    var librarySourceID: String {
+        if let iptv { return "iptv:\(iptv.collection.rawValue)" }
+        if let customSourceID { return "custom:\(customSourceID.uuidString)" }
+        return "internet"
+    }
+
+    var librarySourceName: String {
+        iptv?.collection.title ?? customSourceName ?? (customSourceID == nil ? "Internet Radio" : "Custom Radio")
+    }
+
+    static func iptvProviderID(for channelID: String) -> UUID? {
+        guard channelID.dropFirst(36).first == ":", channelID.count > 37 else { return nil }
+        return UUID(uuidString: String(channelID.prefix(36)))
     }
 
     static func clean(_ value: String?) -> String {

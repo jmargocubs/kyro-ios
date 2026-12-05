@@ -140,6 +140,7 @@ struct KyroMigrationStore {
          "iptvMusic", "iptvHistory", "importedTVHistory", "musicChoiceOCRPrototype"].map { "kyrox.radio.\($0).v1" }
         + ["library", "progress", "listening", "preferences", "automation", "playlists", "segments",
            "discoverRegion"].map { "kyrox.podcasts.\($0).v1" }
+        + ["kyrox.radio.iptvFavoriteMetadata.v1"]
         + ["kyro.podcasts.libraryLayout.v1", "kyrox.radio.libraryGrid.v1", "kyrox.podcasts.libraryGrid",
            providersKey, "liveTV.favorites.v1", "liveTV.recently-watched.v1", "liveTV.watchGuide.style.v1"])
     static let prefixes = ["kyrox.radio.sourcePage.", "kyro.liveTV.categoryPreferences."]
@@ -254,7 +255,7 @@ struct KyroMigrationStore {
             // Replace the disabled placeholder an ordinary restore leaves behind.
             let real = Self.array(mine).filter { !(($0["playlist"] as? String)?.hasPrefix("https://example.invalid/") ?? false) }
             return try Self.json(Self.union(real, Self.array(theirs)) { $0["id"] as? String })
-        case "kyrox.radio.favorites.v1":
+        case "kyrox.radio.favorites.v1", "kyrox.radio.iptvFavoriteMetadata.v1":
             return try Self.json(Self.union(Self.array(mine), Self.array(theirs), id: Self.stationID))
         case "kyrox.radio.history.v1":
             return try Self.json(Self.newest(Self.array(mine) + Self.array(theirs), id: Self.stationID))

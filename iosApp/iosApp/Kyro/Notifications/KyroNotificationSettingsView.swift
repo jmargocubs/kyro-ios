@@ -669,8 +669,11 @@ struct KyroNotificationDiagnosticsPage: View {
 
             Section("Silo Server Push") {
                 LabeledContent("Signing Push Entitlement", value: KyroPushDiagnostics.entitlementLabel)
-                LabeledContent("Bundle ID Matches Silo Topic", value: KyroPushDiagnostics.topicMatches ? "Yes" : "No")
+                LabeledContent("Installed APNs Topic", value: Bundle.main.bundleIdentifier ?? "Unknown")
+                LabeledContent("Bundle ID Matches Client Topic", value: KyroPushDiagnostics.topicMatches ? "Yes" : "No")
                 LabeledContent("Apple Push Token", value: KyroPushDiagnostics.shared.tokenLabel)
+                LabeledContent("Last Silo Registration Attempt", value: KyroPushDiagnostics.shared.serverRegistration)
+                LabeledContent("Last Remote Callback", value: KyroPushDiagnostics.shared.lastRemoteCallback?.formatted() ?? "None This Launch")
             }
             .kyroSettingsRowSurface()
 
@@ -678,7 +681,7 @@ struct KyroNotificationDiagnosticsPage: View {
                 Self.explain("Scheduled Reminder", "Program, game and listening reminders are scheduled on this iPhone and fire even when Kyro is closed. Game reminders come from cached ESPN schedules; rescheduled games move and postponed or canceled games lose their reminders at the next schedule refresh. A start reminder is the scheduled time, not proof a game began.")
                 Self.explain("Refresh-dependent", "New podcast episodes, game started, final scores, followed-series episodes, request availability and update checks are found when Kyro refreshes: while it's open, or in background time iOS chooses to grant. They are not real time and may arrive late or not at all while Kyro is suspended. Low Power Mode and Background App Refresh affect them. Kyro never polls continuously.")
                 Self.explain("On Completion", "Download alerts are posted when Kyro finishes the download.")
-                Self.explain("Remote Push", "Silo server alerts (including Notify Me) need a signing profile with the Push Notifications entitlement from a paid developer team, the com.cubbiestream.kyro bundle ID, and APNs credentials for that team on your Silo server. Sideloaded builds without the entitlement cannot receive them. Delivery is confirmed only by a real push arriving on a signed device.")
+                Self.explain("Remote Push", "Silo server alerts (including Notify Me) need a push-capable signature, a Silo server that accepts this app’s APNs topic, and a sender authorized for that topic and environment. Receiving a token or registering with Silo does not confirm delivery. Test a real alert with the iPhone locked.")
                 Self.explain("Not Offered", "Live score changes and team news need a server that watches games and pushes changes. Kyro has none, so they aren't offered.")
                 Self.explain("Quiet Hours", "Reminders you set yourself arrive silently. Automatic alerts arrive silently or not at all. Nothing is held for later. Kyro never uses critical alerts and doesn't override Focus.")
             }
@@ -748,6 +751,21 @@ final class KyroPushDiagnostics {
     static let shared = KyroPushDiagnostics()
     enum Token: Equatable { case unknown, registered, failed(String) }
     var token: Token = .unknown
+    var serverRegistration = "Not Attempted This Launch"
+    var lastRemoteCallback: Date?
+
+    func record(_ result: ApplePushRegistrar.Result) {
+        serverRegistration = switch result {
+        case .registered(let registration): registration.isActive ? "Accepted by Silo" : "Not Active on Silo"
+        case .unchanged: "No New Registration Sent"
+        case .unavailable: "Unavailable on This Server"
+        case .refused: "Refused by Silo"
+        case .held: "Deferred After Server Refusal"
+        case .uncertain: "No Confirmed Server Response"
+        case .notSent(let reason): reason == "invalid_apns_topic" ? "App Topic Not Supported by Client" : "Not Sent"
+        case .retirement: "Retired"
+        }
+    }
 
     var tokenLabel: String {
         switch token {
@@ -762,9 +780,9 @@ final class KyroPushDiagnostics {
         return "Simulator"
         #else
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-              let data = try? Data(contentsOf: url) else { return "No Provisioning Profile" }
-        return ApplePushRegistrationWire.apnsEnvironment(fromProvisioningProfile: data).map { $0 == "sandbox" ? "Development" : "Production" }
-            ?? "Missing"
+              let data = try? Data(contentsOf: url) else { return "Not Verified from Profile" }
+        return ApplePushRegistrationWire.apnsEnvironment(fromProvisioningProfile: data).map { $0 == "sandbox" ? "Development Profile" : "Production Profile" }
+            ?? "Not Found in Profile"
         #endif
     }
 

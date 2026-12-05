@@ -25,7 +25,6 @@ struct KyroRadioDiscoverShelves: View {
     let open: (KyroRadioShelfLink) -> Void
     @State private var featured = KyroRadioDiscoverModel()
     @State private var popular = KyroRadioDiscoverModel()
-    private let library = KyroRadioLibrary.shared
 
     var body: some View {
         KyroRadioPersonalizedDiscover(query: preferences.discoveryQuery, open: open)
@@ -36,12 +35,15 @@ struct KyroRadioDiscoverShelves: View {
         if preferences.countryCode != nil {
             directory("Local Stations", caption: preferences.regionTitle, model: local)
         }
-        if !library.history.isEmpty {
-            KyroRadioStationShelf(title: "Recently Played", stations: Array(library.history.prefix(12).map(\.station)),
+        let music = KyroIPTVMusicLibrary.shared
+        let recent = music.combinedRecentStations
+        let favorites = music.unifiedFavorites
+        if !recent.isEmpty {
+            KyroRadioStationShelf(title: "Recently Played", stations: Array(recent.prefix(12)),
                                   seeAll: { open(.history) })
         }
-        if !library.favorites.isEmpty {
-            KyroRadioStationShelf(title: "Favorite Stations", stations: Array(library.favorites.prefix(12).map(\.station)),
+        if !favorites.isEmpty {
+            KyroRadioStationShelf(title: "Favorite Stations", stations: Array(favorites.prefix(12).map(\.station)),
                                   seeAll: { open(.favorites) })
         }
     }
@@ -136,8 +138,12 @@ struct KyroRadioStationTile: View {
                    systemImage: library.isFavorite(station.id) ? "heart.slash" : "heart") {
                 library.toggleFavorite(station)
             }
-            KyroStationReminderButton(station: station)
-            KyroRadioAddToCollectionMenu(station: station)
+            if station.iptv != nil {
+                KyroIPTVChannelActions(station: station)
+            } else {
+                KyroStationReminderButton(station: station)
+                KyroRadioAddToCollectionMenu(station: station)
+            }
             if let dismiss {
                 Button("Dismiss Recommendation", systemImage: "xmark.circle", action: dismiss)
             }

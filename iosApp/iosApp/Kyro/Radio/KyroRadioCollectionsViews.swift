@@ -74,9 +74,8 @@ struct KyroRadioAddToCollectionMenu: View {
 // MARK: - Resolution
 
 /// Turns a collection's members into playable stations. IPTV channels are
-/// looked up by ID in the current catalog (bounded, indexed), so a channel
-/// that was removed, hidden in Live TV, excluded or reclassified as not music
-/// shows as unavailable instead of playing.
+/// looked up by ID in the current catalog (bounded, indexed). A missing
+/// channel keeps its saved collection row but cannot play.
 @MainActor @Observable
 final class KyroRadioCollectionResolver {
     private(set) var iptv: [String: KyroRadioStation] = [:]
@@ -89,8 +88,9 @@ final class KyroRadioCollectionResolver {
     func station(for member: KyroRadioCollectionMember) -> KyroRadioStation? {
         switch member.source {
         case .internetRadio:
-            guard let station = member.station, !station.playbackCandidates.isEmpty else { return nil }
-            return station
+            guard let station = member.station else { return nil }
+            let current = KyroRadioCustomSources.shared.resolve(station) ?? station
+            return current.playbackCandidates.isEmpty ? nil : current
         case .iptv:
             return iptv[member.id]
         }
@@ -110,22 +110,9 @@ final class KyroRadioCollectionResolver {
         guard key != resolvedKey else { return }
         isResolving = true
         defer { isResolving = false }
-        await music.refresh()
-        var found: [String: KyroRadioStation] = [:]
-        let active = Set(music.activeIndexes.map(\.providerID))
-        let byProvider = Dictionary(grouping: ids) { KyroIPTVMusicLibrary.providerID(of: $0) }
-        for (providerID, channelIDs) in byProvider {
-            guard let providerID, active.contains(providerID) else { continue }
-            for start in stride(from: 0, to: channelIDs.count, by: 200) {
-                let batch = Array(channelIDs[start..<min(start + 200, channelIDs.count)])
-                for channel in await LiveTVService.shared.musicChannels(providerID: providerID, ids: batch) {
-                    guard let collection = music.collection(of: channel),
-                          let station = music.station(for: channel, collection: collection) else { continue }
-                    found[channel.id] = station
-                }
-            }
-            guard !Task.isCancelled else { return }
-        }
+        let stations = await music.resolveRadioStations(Set(ids))
+        guard !Task.isCancelled else { return }
+        let found = Dictionary(stations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         iptv = found
         unavailable = Set(ids).subtracting(found.keys)
         resolvedKey = key

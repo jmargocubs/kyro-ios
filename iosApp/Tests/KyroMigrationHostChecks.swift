@@ -57,6 +57,7 @@ enum KyroMigrationHostChecks {
         old.set("kyrox.radio.favorites.v1", [["station": ["id": "s1"]], ["station": ["id": "s2"]]])
         old.set("kyrox.radio.history.v1", [["station": ["id": "s1"], "date": 50.0]])
         old.defaults.set(["c1", "c2"], forKey: "liveTV.favorites.v1")
+        old.set("kyrox.radio.iptvFavoriteMetadata.v1", [["station": ["id": "c1"]]])
         old.set("kyrox.podcasts.library.v1", [
             "shows": [["id": "old", "feed": "https://f.example.com/x", "title": "X", "publisher": "Pub", "artwork": "https://i.example.com/a"]],
             "saved": ["old:e1"], "history": [], "queue": ["entries": []]])
@@ -97,6 +98,7 @@ enum KyroMigrationHostChecks {
         new.set("kyrox.radio.customSources.v1", [["id": source, "name": "iHeart", "enabled": false,
                                                   "playlist": "https://example.invalid/reenter-radio-feed"]])
         new.set("kyrox.radio.favorites.v1", [["station": ["id": "s3"]]])
+        new.set("kyrox.radio.iptvFavoriteMetadata.v1", [["station": ["id": "c2"]]])
         new.set("kyrox.radio.history.v1", [["station": ["id": "s1"], "date": 90.0]])
         new.set("kyrox.podcasts.library.v1", [
             "shows": [["id": "new", "feed": "https://f.example.com/x", "title": "Mine", "publisher": ""]],
@@ -123,6 +125,7 @@ enum KyroMigrationHostChecks {
         check(new.rows("kyrox.radio.favorites.v1").count == 3, "favorites union")
         check(new.rows("kyrox.radio.history.v1").first?["date"] as? Double == 90, "newer history wins")
         check(new.defaults.stringArray(forKey: "liveTV.favorites.v1") == ["c1", "c2"], "channel favorites")
+        check(new.rows("kyrox.radio.iptvFavoriteMetadata.v1").count == 2, "encrypted migration merges IPTV favorite metadata")
         let library = new.object("kyrox.podcasts.library.v1")
         let shows = library["shows"] as! [[String: Any]]
         check(shows.count == 1 && shows[0]["id"] as? String == "new" && shows[0]["title"] as? String == "Mine"

@@ -50,6 +50,10 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     private(set) var isBuilding = false
     /// Increases when the listener changes a classification, so open pages reload.
     private(set) var revision = 0
+    private static let favoriteMetadataKey = "kyrox.radio.iptvFavoriteMetadata.v1"
+    private var favoriteMetadata: [String: KyroRadioSavedStation] = [:]
+    private var resolvedFavorites: [KyroRadioStation] = []
+    private var resolvedFavoritesKey: FavoritesLoadKey?
     @ObservationIgnored private var builtKey: String?
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -58,6 +62,7 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
         preferences = KyroIPTVMusicPreferences.load(from: defaults)
         history = defaults.data(forKey: KyroIPTVHistoryEntry.key)
             .flatMap { try? JSONDecoder().decode([KyroIPTVHistoryEntry].self, from: $0) } ?? []
+        loadFavoriteMetadata()
         KyroRadioLibrary.shared.external = self
         // A Settings Backup restore may have changed music source preferences.
         NotificationCenter.default.addObserver(forName: .kyroSettingsDidRestore, object: nil, queue: .main) { [weak self] _ in
@@ -123,7 +128,7 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
         builtKey = key
     }
 
-    static func providerID(of channelID: String) -> UUID? { UUID(uuidString: String(channelID.prefix(36))) }
+    static func providerID(of channelID: String) -> UUID? { KyroRadioStation.iptvProviderID(for: channelID) }
 
     /// The channel's collection, or nil when it isn't music, is hidden in Live
     /// TV, or its provider is excluded.
@@ -224,6 +229,12 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     func toggleFavorite(_ station: KyroRadioStation) {
         guard let source = station.iptv else { return }
         service.toggleFavorite(channelID: source.channelID)
+        if isFavorite(source.channelID) {
+            rememberFavorites([station], added: .now)
+        } else {
+            favoriteMetadata.removeValue(forKey: source.channelID)
+            saveFavoriteMetadata()
+        }
     }
 
     func recordPlay(_ station: KyroRadioStation) {
@@ -299,10 +310,15 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     /// recent listening), not browser visibility gates such as the Music
     /// Channels toggle, excluded providers, or hidden Live TV categories.
     func favoriteStations() async -> [KyroRadioStation] {
+        await resolveRadioStations(service.favoriteChannelIDs)
+    }
+
+    /// Resolve only requested channel IDs, regardless of Discover visibility.
+    func resolveRadioStations(_ channelIDs: Set<String>) async -> [KyroRadioStation] {
         var result: [KyroRadioStation] = []
         for provider in service.providers {
             let prefix = provider.id.uuidString + ":"
-            let ids = service.favoriteChannelIDs.filter { $0.hasPrefix(prefix) }.sorted()
+            let ids = channelIDs.filter { $0.hasPrefix(prefix) }.sorted()
             for offset in stride(from: 0, to: ids.count, by: 200) {
                 guard !Task.isCancelled else { return [] }
                 let page = Array(ids.dropFirst(offset).prefix(200))
@@ -315,6 +331,81 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
             }
         }
         return result
+    }
+
+    struct FavoritesLoadKey: Equatable {
+        let ids: Set<String>
+        let providers: [UUID]
+        let catalog: Int
+        let classification: Int
+    }
+
+    var favoritesLoadKey: FavoritesLoadKey {
+        .init(ids: service.favoriteChannelIDs, providers: service.providers.map(\.id),
+              catalog: service.channelCatalogRevision, classification: revision)
+    }
+
+    func refreshLibraryFavorites() async {
+        let key = favoritesLoadKey
+        guard key != resolvedFavoritesKey else { return }
+        let stations = await resolveRadioStations(key.ids)
+        guard !Task.isCancelled, key == favoritesLoadKey else { return }
+        rememberFavorites(stations, added: .distantPast)
+        // On an older install, prior listening or a collection can identify a
+        // migrated ID as radio before that provider's catalog is available.
+        rememberFavorites(referenceFavorites.filter { favoriteMetadata[$0.id] == nil }.map(\.station), added: .distantPast)
+        resolvedFavorites = stations
+        resolvedFavoritesKey = key
+    }
+
+    var unifiedFavorites: [KyroRadioSavedStation] {
+        let live = resolvedFavoritesKey == favoritesLoadKey ? resolvedFavorites : []
+        let fresh = live.map { KyroRadioSavedStation(station: $0, date: favoriteMetadata[$0.id]?.date ?? .distantPast) }
+        let included = service.favoriteChannelIDs.filter { preferences.channelOverrides[$0] != .excluded }
+        return KyroUnifiedRadioFavorites.entries(local: KyroRadioLibrary.shared.favorites, externalIDs: included,
+            metadata: fresh + Array(favoriteMetadata.values) + referenceFavorites)
+    }
+
+    private var referenceFavorites: [KyroRadioSavedStation] {
+        let ids = service.favoriteChannelIDs
+        let fromHistory = history.filter { ids.contains($0.id) }.map {
+            KyroRadioSavedStation(station: KyroRadioCollectionActions.station(for: $0), date: .distantPast)
+        }
+        let fromCollections = KyroRadioCollectionsStore.shared.collections.flatMap(\.members).compactMap { member -> KyroRadioSavedStation? in
+            guard member.source == .iptv, ids.contains(member.id), let provider = Self.providerID(of: member.id) else { return nil }
+            var station = KyroRadioStation(id: member.id, name: member.name, streamURL: nil, favicon: member.logo)
+            station.iptv = .init(providerID: provider, providerName: member.providerName ?? providerName(provider),
+                                 channelID: member.id, collection: member.musicCollection ?? .otherRadio,
+                                 category: member.category ?? "", guideID: nil)
+            return .init(station: station, date: .distantPast)
+        }
+        return fromHistory + fromCollections
+    }
+
+    private func rememberFavorites(_ stations: [KyroRadioStation], added: Date) {
+        var updated = favoriteMetadata
+        for station in stations {
+            guard isFavorite(station.id), let safe = KyroUnifiedRadioFavorites.metadata(for: station) else { continue }
+            updated[station.id] = .init(station: safe, date: updated[station.id]?.date ?? added)
+        }
+        guard updated != favoriteMetadata else { return }
+        favoriteMetadata = updated
+        saveFavoriteMetadata()
+    }
+
+    private func loadFavoriteMetadata() {
+        let saved = defaults.data(forKey: Self.favoriteMetadataKey)
+            .flatMap { try? JSONDecoder().decode([KyroRadioSavedStation].self, from: $0) } ?? []
+        favoriteMetadata = Dictionary(saved.compactMap { entry -> (String, KyroRadioSavedStation)? in
+            guard let safe = KyroUnifiedRadioFavorites.metadata(for: entry.station) else { return nil }
+            return (entry.id, .init(station: safe, date: entry.date))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func saveFavoriteMetadata() {
+        if let data = try? JSONEncoder().encode(favoriteMetadata.values.sorted { $0.id < $1.id }) {
+            defaults.set(data, forKey: Self.favoriteMetadataKey)
+        }
     }
 
     // MARK: Manual management
@@ -362,6 +453,7 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     /// Settings Backup restored new preferences.
     func reload() {
         preferences = KyroIPTVMusicPreferences.load(from: defaults)
+        loadFavoriteMetadata()
         revision &+= 1
     }
 }
@@ -740,30 +832,6 @@ struct KyroIPTVSearchResults: View {
     }
 }
 
-/// Favorite IPTV music channels, from Live TV's favorite store.
-struct KyroIPTVFavoriteRows: View {
-    let searchText: String
-    @State private var stations: [KyroRadioStation] = []
-    private let library = KyroIPTVMusicLibrary.shared
-
-    var body: some View {
-        let shown = stations.filter { searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) }
-        Group {
-            if !shown.isEmpty {
-                Text("Favorite Music Channels").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                ForEach(shown) { station in
-                    KyroRadioStationRow(station: station).contextMenu { KyroIPTVChannelActions(station: station) }
-                }
-                .kyroRadioContext("Favorite Music Channels", shown)
-            }
-        }
-        .task(id: "\(LiveTVService.shared.favoriteChannelIDs.count)|\(library.revision)|\(LiveTVService.shared.channelCatalogRevision)") {
-            stations = await library.favoriteStations()
-        }
-    }
-}
-
 /// A played IPTV music channel in Radio History.
 struct KyroIPTVHistoryRow: View {
     let entry: KyroIPTVHistoryEntry
@@ -795,9 +863,7 @@ struct KyroIPTVHistoryRow: View {
             .accessibilityLabel("Play \(entry.name)")
             .accessibilityHint("\(entry.collection.title) from \(entry.providerName)")
             Button {
-                LiveTVService.shared.toggleFavorite(LiveTVChannel(id: entry.channelID, guideID: entry.guideID, name: entry.name,
-                                                                  streamURL: URL(string: "https://invalid.local")!,
-                                                                  logoURL: nil, category: entry.category))
+                library.toggleFavorite(KyroRadioCollectionActions.station(for: entry))
             } label: {
                 Image(systemName: library.isFavorite(entry.channelID) ? "heart.fill" : "heart")
                     .font(.title3).foregroundStyle(KyroTheme.accentInk).frame(width: 44, height: 44).contentShape(Rectangle())

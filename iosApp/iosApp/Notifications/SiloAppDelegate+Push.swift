@@ -139,6 +139,7 @@ extension SiloAppDelegate: UNUserNotificationCenterDelegate {
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
         Task { @MainActor in
+            KyroPushDiagnostics.shared.lastRemoteCallback = .now
             let deadline = Self.backgroundSyncDeadlineSeconds
             // The push may come from a server this device retired; retrying
             // now runs beside the sync, inside the same budget.
@@ -163,6 +164,7 @@ extension SiloAppDelegate: UNUserNotificationCenterDelegate {
         // remote push kicks the sync.
         if notification.request.trigger is UNPushNotificationTrigger {
             Task { @MainActor in
+                KyroPushDiagnostics.shared.lastRemoteCallback = .now
                 await ApplePushNotificationSyncCoordinator.shared.refreshFromRemoteNotification()
             }
         }
@@ -183,6 +185,7 @@ extension SiloAppDelegate: UNUserNotificationCenterDelegate {
         ApplePushDeepLinkCoordinator.postDeepLink(from: userInfo)
         if response.notification.request.trigger is UNPushNotificationTrigger {
             Task { @MainActor in
+                KyroPushDiagnostics.shared.lastRemoteCallback = .now
                 await ApplePushNotificationSyncCoordinator.shared.refreshFromRemoteNotification()
             }
         }

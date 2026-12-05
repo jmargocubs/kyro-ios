@@ -1268,10 +1268,12 @@ final class ApplePushRegistrationCoordinator {
         if let owner = await TokenStore.shared.captureDurableAccountAuth() {
             activeServerID = ApplePushIntentOwner(owner)?.serverID
             let result = await registrar.register(body, owner: owner)
+            KyroPushDiagnostics.shared.record(result)
             if case .notSent(let reason) = result {
                 Self.logger.info("Apple push registration not sent: \(reason, privacy: .public)")
             }
         } else {
+            KyroPushDiagnostics.shared.serverRegistration = "No Verified Account"
             Self.logger.info("Skipping Apple push registration: no verified account owner to register under")
         }
         await registrar.registerSavedServers(body, among: ServerRegistry.shared.entries.map(\.id),

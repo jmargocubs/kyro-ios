@@ -121,7 +121,9 @@ struct KyroRadioCollectionMember: Codable, Hashable, Identifiable, Sendable {
     var channelNumber: Int? { source == .iptv ? KyroRadioChannelNumber.parse(name) : nil }
 
     /// Internet Radio members that need their details from Radio Browser.
-    var needsDetails: Bool { source == .internetRadio && (station?.playbackCandidates.isEmpty ?? true) }
+    var needsDetails: Bool {
+        source == .internetRadio && station?.customSourceID == nil && (station?.playbackCandidates.isEmpty ?? true)
+    }
 
     func matches(_ query: String) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)

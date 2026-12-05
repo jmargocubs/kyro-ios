@@ -222,6 +222,11 @@ enum KyroBuild151HostChecks {
         let newer = KyroAlertDiff.newerBuild(in: source, bundleID: "com.cubbiestream.kyro", installed: 151)
         check(newer?.build == 152 && newer?.version == "1.0.152", "newer iOS build found, tvOS ignored")
         check(KyroAlertDiff.newerBuild(in: source, bundleID: "com.cubbiestream.kyro", installed: 152) == nil, "no alert when current")
+        let promotedSource = Data(#"{"apps":[{"bundleIdentifier":"com.cubbiestream.kyro","versions":[{"version":"1.0.166","buildVersion":"166"}]},{"bundleIdentifier":"com.cubbiestream.kyro.rooms","versions":[{"version":"1.0.166","buildVersion":"7"}]}]}"#.utf8)
+        check(KyroAlertDiff.newerBuild(in: promotedSource, bundleID: "com.cubbiestream.kyro.rooms", installed: 7) == nil,
+              "the official app does not announce the legacy 166 listing as an upgrade")
+        check(KyroAlertDiff.newerBuild(in: promotedSource, bundleID: "com.cubbiestream.kyro.rooms", installed: 6)?.build == 7,
+              "a newer build of the same app identity still produces an update")
         check(KyroAlertDiff.newerBuild(in: Data("nope".utf8), bundleID: "x", installed: 1) == nil, "malformed source ignored")
 
         // Categories describe their delivery honestly.

@@ -56,6 +56,7 @@ final class KyroNotifications {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var rescheduleTask: Task<Void, Never>?
+    @ObservationIgnored private var postingAlertKeys: Set<String> = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init(defaults: UserDefaults = .standard) {
@@ -409,8 +410,8 @@ final class KyroNotifications {
               expectedScope.map({ $0 == scope }) ?? true else { return false }
         let decision = preferences.quietHours.decision(at: Date(), calendar: .current, userScheduled: false)
         guard decision != .skip else { return false }
-        guard state.dedup.claim(key) else { return false }
-        saveState()
+        guard !state.dedup.contains(key), postingAlertKeys.insert(key).inserted else { return false }
+        defer { postingAlertKeys.remove(key) }
         let generic = preferences.preview == .generic
         let silent = decision == .silent || !preferences.sound
         let content = Self.content(title: generic ? "Kyro" : title, body: generic ? genericBody : body,
@@ -418,8 +419,15 @@ final class KyroNotifications {
         if route == nil { content.userInfo = [:] }
         for (key, value) in extraInfo { content.userInfo[key] = value }
         let id = KyroReminderPlanner.prefix + "event." + KyroAlertHash.hex(key).prefix(24)
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
-        return true
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            _ = state.dedup.claim(key)
+            saveState()
+            return true
+        } catch {
+            Self.logger.error("iOS refused a local notification request")
+            return false
+        }
     }
 
     /// How a non-Kyro-category alert (podcasts, Silo downloads) should look,
@@ -714,7 +722,8 @@ final class KyroNotifications {
         request.setValue("Kyro", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200, data.count < 2_000_000 else { return "Updates: source unavailable" }
-        guard let newer = KyroAlertDiff.newerBuild(in: data, bundleID: "com.cubbiestream.kyro", installed: installed) else {
+        guard let bundleID = Bundle.main.bundleIdentifier,
+              let newer = KyroAlertDiff.newerBuild(in: data, bundleID: bundleID, installed: installed) else {
             return "Updates: current"
         }
         await post(.appUpdates, key: "update.\(newer.build)", title: "Kyro X \(newer.version) Is Available",

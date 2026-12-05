@@ -96,6 +96,7 @@ enum KyroBuild128HostChecks {
         try await step("caching", caching)
         try await step("discoverPagination", discoverPagination)
         library()
+        try unifiedFavorites()
         backup()
         try customSourceRestore()
         machine()
@@ -424,6 +425,49 @@ enum KyroBuild128HostChecks {
               "invalid country code falls back to worldwide")
         defaults.set(Data("garbage".utf8), forKey: KyroRadioLibrary.favoritesKey)
         check(KyroRadioLibrary(defaults: defaults).favorites.isEmpty, "corrupt storage reads as empty, never crashes")
+    }
+
+    static func unifiedFavorites() throws {
+        let providers = [UUID(), UUID()]
+        let sameName = "Classic Christmas"
+        let url = URL(string: "https://user:password@example.invalid/audio?token=secret")!
+        let local = (0..<6).map { index -> KyroRadioSavedStation in
+            var station = KyroRadioStation(id: RadioFixture.uuid(index), name: index == 0 ? sameName : "Station \(index)", streamURL: url)
+            if index >= 4 {
+                station.customSourceID = providers[index - 4]
+                station.customSourceName = index == 4 ? "iHeartRadio" : "Custom M3U"
+            }
+            return .init(station: station, date: .now)
+        }
+        let stations = (0..<6).map { index -> KyroRadioStation in
+            let provider = providers[index % 2]
+            let id = "\(provider.uuidString):channel\(index / 2)"
+            var station = KyroRadioStation(id: id, name: index == 2 ? sameName : "Channel \(index)",
+                                           streamURL: url, resolvedURL: url, favicon: url)
+            station.streamHeaders = ["Authorization": "secret"]
+            station.iptv = .init(providerID: provider, providerName: "Provider \(index % 2)", channelID: id,
+                collection: KyroMusicCollection.allCases[index % KyroMusicCollection.allCases.count], category: "Music", guideID: nil)
+            return station
+        }
+        let cached = stations.compactMap(KyroUnifiedRadioFavorites.metadata(for:)).map {
+            KyroRadioSavedStation(station: $0, date: .distantPast)
+        }
+        let disk = try JSONDecoder().decode([KyroRadioSavedStation].self, from: JSONEncoder().encode(cached))
+        check(disk == cached && disk.allSatisfy {
+            $0.station.playbackCandidates.isEmpty && $0.station.streamHeaders == nil && $0.station.favicon == nil
+        }, "offline IPTV metadata round trips without credential-bearing fields")
+        let ids = Set(stations.map(\.id)).union(["\(providers[0].uuidString):not-known-to-be-radio"])
+        let all = KyroUnifiedRadioFavorites.entries(local: local, externalIDs: ids, metadata: disk + disk)
+        check(all.count == 12 && Set(all.map(\.id)).count == 12, "12 favorites from all sources with no catalog; an unrelated TV star is not counted")
+        check(KyroUnifiedRadioFavorites.matching(all, query: sameName, sourceID: nil, sort: .name).count == 2,
+              "same-name stations in different sources remain independently searchable")
+        check(KyroUnifiedRadioFavorites.matching(all, query: "iHeartRadio", sourceID: nil, sort: .name).count == 1,
+              "search recognizes provider labels")
+        check(KyroUnifiedRadioFavorites.matching(all, query: "", sourceID: "iptv:stingray", sort: .name).count == 1,
+              "source filter applies to the unified library")
+        let changed = ids.subtracting([stations[0].id])
+        check(KyroUnifiedRadioFavorites.entries(local: local, externalIDs: changed, metadata: disk).count == 11,
+              "an external unfavorite immediately removes its cached row without affecting other providers")
     }
 
     // MARK: Backup

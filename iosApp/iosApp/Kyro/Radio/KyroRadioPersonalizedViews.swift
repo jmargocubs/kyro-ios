@@ -30,20 +30,7 @@ private enum KyroRadioPersonalizationInputs {
     /// Only resolve IDs actually needed by the shelf, through the catalog's
     /// indexed lookup. Never show a stale IPTV URL or a removed channel.
     static func resolveIPTV(_ ids: [String]) async -> [KyroRadioStation] {
-        guard !ids.isEmpty else { return [] }
-        await music.refresh()
-        var result: [KyroRadioStation] = []
-        for index in music.activeIndexes {
-            let matching = ids.filter { KyroIPTVMusicLibrary.providerID(of: $0) == index.providerID }
-            guard !matching.isEmpty else { continue }
-            let channels = await LiveTVService.shared.musicChannels(providerID: index.providerID, ids: matching)
-            for channel in channels {
-                if let collection = music.collection(of: channel), let station = music.station(for: channel, collection: collection) {
-                    result.append(station)
-                }
-            }
-        }
-        return result
+        await music.resolveRadioStations(Set(ids))
     }
 
     static func iptvCandidates(for genres: [KyroRadioGenre]) async -> [KyroRadioStation] {
@@ -197,28 +184,32 @@ struct KyroRadioFavoriteGenreShelf: View {
 struct KyroRadioLibraryPersonalization: View {
     let section: KyroRadioLibrarySection
     let report: KyroRadioActivityReport?
-    let iptvFavorites: [KyroRadioStation]
     let open: (KyroRadioShelfLink) -> Void
     @State private var resolved: [KyroRadioStation] = []
-    private let library = KyroRadioLibrary.shared
+    private let music = KyroIPTVMusicLibrary.shared
 
     var body: some View {
         switch section {
         case .favoriteGenres:
-            let taste = KyroRadioTaste(report: report, favorites: library.favorites.map(\.station) + iptvFavorites,
+            let taste = KyroRadioTaste(report: report, favorites: music.unifiedFavorites.map(\.station),
                                      recent: KyroRadioPersonalizationInputs.recent)
             KyroRadioFavoriteGenreShelf(genres: Array(taste.genres.prefix(6)), open: open)
         case .mostListened:
             let ranks = report?.stations.prefix(20) ?? []
             let ids = ranks.map(\.id)
-            let known = Dictionary((library.history + library.favorites).map { ($0.id, $0.station) }
-                                   + resolved.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let known = Dictionary((resolved + music.unifiedFavorites.map(\.station) + music.combinedRecentStations)
+                                   .map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let stations = ranks.compactMap { rank -> KyroRadioStation? in
                 if let station = known[rank.id] { return station }
                 // A public directory record can outlast the station history.
                 // Resolve on an explicit play, never send ranked IDs on entry.
-                guard UUID(uuidString: rank.id) != nil else { return nil }
-                return KyroRadioStation(id: rank.id, name: rank.title, streamURL: nil)
+                var station = KyroRadioStation(id: rank.id, name: rank.title, streamURL: nil)
+                if let provider = KyroRadioStation.iptvProviderID(for: rank.id) {
+                    station.iptv = .init(providerID: provider, providerName: music.providerName(provider), channelID: rank.id,
+                                         collection: KyroMusicClassifier.brand(rank.subtitle ?? rank.title) ?? .otherRadio,
+                                         category: "", guideID: nil)
+                }
+                return station
             }
             Group {
                 if !stations.isEmpty {
@@ -231,7 +222,7 @@ struct KyroRadioLibraryPersonalization: View {
             }
             .task(id: Resolution(ids: ids, catalog: LiveTVService.shared.channelCatalogRevision,
                                  music: KyroIPTVMusicLibrary.shared.revision)) {
-                let stations = await KyroRadioPersonalizationInputs.resolveIPTV(ids.filter { UUID(uuidString: $0) == nil })
+                let stations = await KyroRadioPersonalizationInputs.resolveIPTV(ids.filter { KyroRadioStation.iptvProviderID(for: $0) != nil })
                 if !Task.isCancelled { resolved = stations }
             }
         case .statistics:

@@ -10,7 +10,6 @@ import SwiftUI
 struct KyroRadioLibraryPersonalSections: View {
     let open: (KyroRadioShelfLink) -> Void
     let showHistory: () -> Void
-    @State private var iptvFavorites: [KyroRadioStation] = []
     @State private var report: KyroRadioActivityReport?
     private let layout = KyroRadioLibraryLayoutStore.shared
     private let music = KyroIPTVMusicLibrary.shared
@@ -21,17 +20,14 @@ struct KyroRadioLibraryPersonalSections: View {
             ForEach(layout.layout.visible) { section in
                 switch section {
                 case .recentStations: KyroRadioRecentStationsGrid()
-                case .favoriteStations: KyroRadioFavoriteStationsShelf(iptv: iptvFavorites) { open(.favoriteStations) }
+                case .favoriteStations: KyroRadioFavoriteStationsShelf { open(.favoriteStations) }
                 case .collections: KyroRadioCollectionsShelf(open: open)
                 case .recentSongs: KyroRadioRecentSongsPreview { open(.recentSongs) }
                 case .sources: KyroRadioLibraryDestinations(open: open, showHistory: showHistory)
                 case .mostListened, .favoriteGenres, .statistics:
-                    KyroRadioLibraryPersonalization(section: section, report: report, iptvFavorites: iptvFavorites, open: open)
+                    KyroRadioLibraryPersonalization(section: section, report: report, open: open)
                 }
             }
-        }
-        .task(id: "\(LiveTVService.shared.favoriteChannelIDs.count)|\(music.revision)|\(LiveTVService.shared.channelCatalogRevision)") {
-            iptvFavorites = await music.favoriteStations()
         }
         .task(id: "\(music.revision)|\(LiveTVService.shared.channelCatalogRevision)") {
             await music.reconcileLegacyHistory()
@@ -70,7 +66,7 @@ struct KyroRadioRecentStationsGrid: View {
         let ids = KyroRadioLibraryShelves.recent(library.history.map { .init(id: $0.id, date: $0.date) },
                                                  music.history.map { .init(id: $0.channelID, date: $0.date) })
         let items: [Item] = ids.compactMap { id in radio[id].map(Item.radio) ?? iptv[id].map(Item.iptv) }
-        let stations = library.history.map(\.station)
+        let stations = music.combinedRecentStations
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 KyroAudioShelfHeader(title: KyroRadioLibrarySection.recentStations.title)
@@ -139,13 +135,12 @@ private struct KyroRadioRecentCell: View {
 
 /// Radio favorites and favorite IPTV music channels, large artwork.
 struct KyroRadioFavoriteStationsShelf: View {
-    let iptv: [KyroRadioStation]
     let seeAll: () -> Void
     static let limit = 20
-    private let library = KyroRadioLibrary.shared
+    private let music = KyroIPTVMusicLibrary.shared
 
     var body: some View {
-        let stations = library.favorites.map(\.station) + iptv
+        let stations = music.unifiedFavorites.map(\.station)
         VStack(alignment: .leading, spacing: 10) {
             KyroAudioShelfHeader(title: KyroRadioLibrarySection.favoriteStations.title,
                                  caption: stations.isEmpty ? nil : "\(stations.count) saved",
@@ -329,6 +324,7 @@ struct KyroRadioRecentSongsPage: View {
 struct KyroRadioFavoriteStationsPage: View {
     @Environment(\.nowPlayingShelfCoversPushedPages) private var shelfCoversPushedPages
     @State private var text = ""
+    private let music = KyroIPTVMusicLibrary.shared
 
     var body: some View {
         List { KyroRadioFavoritesList(searchText: text) }
@@ -342,6 +338,7 @@ struct KyroRadioFavoriteStationsPage: View {
             .navigationTitle("Favorite Stations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
+            .task(id: music.favoritesLoadKey) { await music.refreshLibraryFavorites() }
     }
 }
 

@@ -10,6 +10,43 @@ struct KyroRadioSavedStation: Codable, Equatable, Identifiable, Sendable {
     var id: String { station.id }
 }
 
+/// A single presentation of both stores. Live TV owns IPTV membership; saved
+/// metadata is evidence that an ID is a radio station, not another favorite flag.
+enum KyroUnifiedRadioFavorites {
+    static func metadata(for station: KyroRadioStation) -> KyroRadioStation? {
+        guard let iptv = station.iptv, iptv.channelID == station.id,
+              KyroRadioStation.iptvProviderID(for: station.id) == iptv.providerID else { return nil }
+        var snapshot = KyroRadioStation(id: station.id, name: station.name, streamURL: nil,
+                                        favicon: station.favicon.flatMap {
+            $0.query == nil && $0.user == nil && $0.password == nil
+                && ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil
+        }, tags: station.tags)
+        snapshot.iptv = iptv
+        return snapshot
+    }
+
+    static func entries(local: [KyroRadioSavedStation], externalIDs: Set<String>,
+                        metadata: [KyroRadioSavedStation]) -> [KyroRadioSavedStation] {
+        var seen = Set<String>()
+        let external = metadata.filter {
+            $0.station.iptv?.channelID == $0.id && externalIDs.contains($0.id) && seen.insert($0.id).inserted
+        }
+        return (external + local.filter { seen.insert($0.id).inserted }).sorted {
+            $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date
+        }
+    }
+
+    static func matching(_ entries: [KyroRadioSavedStation], query: String, sourceID: String?,
+                         sort: KyroRadioLibrary.Sort) -> [KyroRadioSavedStation] {
+        let filtered = entries.filter { $0.station.matches(query) && (sourceID == nil || $0.station.librarySourceID == sourceID) }
+        guard sort == .name else { return filtered }
+        return filtered.sorted {
+            let comparison = $0.station.name.localizedCaseInsensitiveCompare($1.station.name)
+            return comparison == .orderedSame ? $0.id < $1.id : comparison == .orderedAscending
+        }
+    }
+}
+
 /// Discover's preferred starting point. Device-local and portable in backups.
 struct KyroRadioPreferences: Codable, Equatable, Sendable {
     /// ISO 3166-1 code; nil is worldwide.
@@ -88,7 +125,7 @@ final class KyroRadioLibrary {
     /// IDs ("<provider>:<channel>"), never Radio Browser UUIDs.
     @ObservationIgnored weak var external: KyroRadioExternalStations?
 
-    static func isExternalID(_ id: String) -> Bool { id.contains(":") }
+    static func isExternalID(_ id: String) -> Bool { KyroRadioStation.iptvProviderID(for: id) != nil }
 
     init(defaults: UserDefaults = .standard, now: @escaping () -> Date = { Date() }) {
         self.defaults = defaults
@@ -135,7 +172,7 @@ final class KyroRadioLibrary {
 
     /// Saved stations without a stream address (restored from a backup).
     var stationsNeedingDetails: [String] {
-        (favorites + history).filter { $0.station.playbackCandidates.isEmpty }.map(\.id)
+        (favorites + history).filter { $0.station.customSourceID == nil && $0.station.playbackCandidates.isEmpty }.map(\.id)
     }
 
     /// Updates saved details from fresh directory rows. Order, dates and

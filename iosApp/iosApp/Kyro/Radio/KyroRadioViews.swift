@@ -117,6 +117,9 @@ struct KyroRadioView: View {
             }
         }
         .listStyle(.plain)
+        .task(id: KyroIPTVMusicLibrary.shared.favoritesLoadKey) {
+            await KyroIPTVMusicLibrary.shared.refreshLibraryFavorites()
+        }
         .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
         .background {
@@ -582,14 +585,18 @@ private struct KyroRadioLibraryContent: View {
 struct KyroRadioFavoritesList: View {
     let searchText: String
     @State private var sort: KyroRadioLibrary.Sort = .recentlyAdded
+    @State private var sourceID: String?
     @AppStorage("kyrox.radio.libraryGrid.v1") private var grid = true
     private let library = KyroRadioLibrary.shared
+    private let music = KyroIPTVMusicLibrary.shared
 
     var body: some View {
-        let saved = library.favorites(matching: searchText, sort: sort)
-        // Build 139: favorite IPTV music channels (Live TV's favorites) share this page.
-        KyroIPTVFavoriteRows(searchText: searchText)
-        if library.favorites.isEmpty {
+        let all = music.unifiedFavorites
+        let sources = Dictionary(all.map { ($0.station.librarySourceID, $0.station.librarySourceName) },
+                                 uniquingKeysWith: { first, _ in first })
+        let activeSource = sourceID.flatMap { sources[$0] == nil ? nil : $0 }
+        let saved = KyroUnifiedRadioFavorites.matching(all, query: searchText, sourceID: activeSource, sort: sort)
+        if all.isEmpty {
             ContentUnavailableView("No Favorite Stations", systemImage: "heart",
                 description: Text("Tap the heart on a station in Discover to save it here."))
                 .listRowBackground(Color.clear)
@@ -601,11 +608,19 @@ struct KyroRadioFavoritesList: View {
                     Picker("Sort", selection: $sort) {
                         ForEach(KyroRadioLibrary.Sort.allCases) { Text($0.title).tag($0) }
                     }
+                    if sources.count > 1 {
+                        Picker("Source", selection: $sourceID) {
+                            Text("All Sources").tag(nil as String?)
+                            ForEach(sources.keys.sorted { (sources[$0] ?? $0) < (sources[$1] ?? $1) }, id: \.self) { id in
+                                Text(sources[id] ?? id).tag(Optional(id))
+                            }
+                        }
+                    }
                 } label: {
                     Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
                         .background { KyroControlSurface() }
                 }
-                .accessibilityLabel("Sort")
+                .accessibilityLabel("Sort and Filter")
                 .accessibilityValue(sort.title)
                 Button { grid.toggle() } label: {
                     Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44, height: 44)
@@ -629,13 +644,22 @@ struct KyroRadioFavoritesList: View {
                 .listRowSeparator(.hidden)
             } else {
                 ForEach(saved) { entry in
-                    KyroRadioStationRow(station: entry.station)
+                    favoriteRow(entry.station)
                         .swipeActions {
                             Button("Remove", role: .destructive) { library.setFavorite(entry.station, false) }
                         }
                 }
                 .kyroRadioContext("Favorites", saved.map(\.station))
             }
+        }
+    }
+
+    @ViewBuilder
+    private func favoriteRow(_ station: KyroRadioStation) -> some View {
+        if station.iptv != nil {
+            KyroRadioStationRow(station: station).contextMenu { KyroIPTVChannelActions(station: station) }
+        } else {
+            KyroRadioStationRow(station: station)
         }
     }
 }
@@ -656,9 +680,7 @@ private struct KyroRadioHistoryContent: View {
 
     var body: some View {
         let radio = library.history.filter { $0.station.matches(searchText) }.map(Item.radio)
-        let iptv = music.history.filter {
-            searchText.isEmpty || $0.name.localizedCaseInsensitiveContains(searchText) || $0.collection.title.localizedCaseInsensitiveContains(searchText)
-        }.map(Item.iptv)
+        let iptv = music.history.filter { KyroRadioCollectionActions.station(for: $0).matches(searchText) }.map(Item.iptv)
         let entries = (radio + iptv).sorted { $0.date > $1.date }
         if library.history.isEmpty && music.history.isEmpty {
             ContentUnavailableView("No Listening History", systemImage: "clock",
@@ -677,7 +699,7 @@ private struct KyroRadioHistoryContent: View {
                 switch item {
                 case .radio(let entry):
                     KyroRadioStationRow(station: entry.station, playedAt: entry.date)
-                        .kyroRadioContext("Recently Played", library.history.map(\.station))
+                        .kyroRadioContext("Recently Played", music.combinedRecentStations)
                         .swipeActions {
                             Button("Remove", role: .destructive) { library.removeFromHistory(entry.id) }
                         }
@@ -973,7 +995,7 @@ struct KyroRadioSettingsRow: View {
                 subtitle: KyroRadioSettingsEntry.subtitle,
                 systemImage: KyroRadioSettingsEntry.systemImage,
                 value: KyroRadioSettingsEntry.summary(preferences: library.preferences,
-                                                    favoriteCount: library.favorites.count)
+                                                    favoriteCount: KyroIPTVMusicLibrary.shared.unifiedFavorites.count)
             )
         }
         .accessibilityIdentifier("kyroSettingsRadio")

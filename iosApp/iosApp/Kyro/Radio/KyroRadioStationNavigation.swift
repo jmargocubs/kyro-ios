@@ -207,7 +207,6 @@ final class KyroRadioStationNavigator {
     static let shared = KyroRadioStationNavigator()
     private(set) var context: KyroRadioStationContext?
     private var player: KyroRadioPlayer { .shared }
-    private var library: KyroRadioLibrary { .shared }
 
     /// Starts `station` and remembers `context` for Previous and Next. Without
     /// a context, an older context that still contains the station is kept.
@@ -225,9 +224,9 @@ final class KyroRadioStationNavigator {
     var activeContext: KyroRadioStationContext? {
         let id = player.station?.id
         if let context, context.contains(id) { return context }
-        let favorites = KyroRadioStationContext(title: "Favorites", stations: library.favorites.map(\.station))
+        let favorites = KyroRadioStationContext(title: "Favorites", stations: KyroIPTVMusicLibrary.shared.unifiedFavorites.map(\.station))
         if favorites.contains(id) { return favorites }
-        let recent = KyroRadioStationContext(title: "Recently Played", stations: library.history.map(\.station))
+        let recent = KyroRadioStationContext(title: "Recently Played", stations: KyroIPTVMusicLibrary.shared.combinedRecentStations)
         return recent.contains(id) ? recent : nil
     }
 
