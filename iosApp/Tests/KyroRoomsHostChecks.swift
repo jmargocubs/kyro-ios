@@ -231,6 +231,20 @@ enum KyroRoomsHostChecks {
               "verified credits can match below title tiers")
         check(KyroSearchMatch.relevance(title: "Cast Away", metadata: ["Tom Hanks", "Drama"], normalized: "han") == .none,
               "partial actor names do not create false title hits")
+        check(CatalogSearchOrderPolicy.prefersServerOrder(provider: "meilisearch", fallbackReason: nil),
+              "meilisearch without fallback keeps server order")
+        check(CatalogSearchOrderPolicy.prefersServerOrder(provider: "meilisearch", fallbackReason: ""),
+              "empty fallback reason still trusts meilisearch")
+        check(!CatalogSearchOrderPolicy.prefersServerOrder(provider: "meilisearch", fallbackReason: "search index rebuild required"),
+              "meilisearch fallback uses local ranking")
+        check(!CatalogSearchOrderPolicy.prefersServerOrder(provider: "postgres", fallbackReason: nil),
+              "postgres keeps Build 8 native ranking")
+        check(!CatalogSearchOrderPolicy.prefersServerOrder(provider: nil, fallbackReason: nil),
+              "missing provider keeps local ranking")
+        check(KyroSearchGroup.ordered([.titles: .word, .channels: .exact]) == [.channels, .titles],
+              "server-ordered titles at .word still sit below an exact channel")
+        check(KyroSearchGroup.ordered([.titles: .word, .channels: .metadata]) == [.titles, .channels],
+              "server-ordered titles lead a metadata-only channel")
         var revision = KyroSearchRevision()
         let first = revision.advance(), second = revision.advance(), latest = revision.advance()
         check(!revision.contains(first) && !revision.contains(second) && revision.contains(latest),

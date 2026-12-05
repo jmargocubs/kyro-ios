@@ -387,8 +387,19 @@ struct SearchView: View {
         if shows(.moviesAndTV) {
             if failed(coordinator.siloState) { matches[.titles] = KyroSearchMatch.none }
             if coordinator.isSiloIdentityCurrent {
-                add(.titles, viewModel.results.prefix(12).map(\.title) + viewModel.people.map(\.name))
-                if matches[.titles] == nil, !requestsViewModel.results.isEmpty || viewModel.hasMore { matches[.titles] = KyroSearchMatch.none }
+                // Meilisearch already ranked titles; pin the group at `.word` so
+                // cast/keyword/year hits stay visible while exact channels can still lead.
+                if viewModel.usesServerTitleOrder {
+                    if !viewModel.results.isEmpty || !viewModel.people.isEmpty
+                        || !requestsViewModel.results.isEmpty || viewModel.hasMore {
+                        matches[.titles] = .word
+                    }
+                } else {
+                    add(.titles, viewModel.results.prefix(12).map(\.title) + viewModel.people.map(\.name))
+                    if matches[.titles] == nil, !requestsViewModel.results.isEmpty || viewModel.hasMore {
+                        matches[.titles] = KyroSearchMatch.none
+                    }
+                }
             }
         }
         if shows(.liveTV) {
@@ -456,6 +467,13 @@ struct SearchView: View {
             : []
         let channels = shows(.liveTV) ? coordinator.liveTVResults.prefix(12).map(RoomsTopResult.channel) : []
         let stations = roomsResultsCurrent && KyroRoomsStore.shows(.radio) ? roomsSearch.stations.prefix(12).map(RoomsTopResult.station) : []
+        // Meilisearch title hits may be cast/keyword/year matches with a weak
+        // local title score; keep the server's first two, then strong local hits.
+        if viewModel.usesServerTitleOrder {
+            let titleHits = Array(titles.prefix(2))
+            let local = strongest(podcasts) + strongest(channels) + strongest(stations)
+            return Array((titleHits + local.rankedByMatch(term, title: \.name)).prefix(4))
+        }
         return Array((strongest(titles) + strongest(podcasts) + strongest(channels) + strongest(stations))
             .rankedByMatch(term, title: \.name).prefix(4))
     }

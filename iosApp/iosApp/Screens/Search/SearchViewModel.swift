@@ -92,6 +92,9 @@ class SearchViewModel {
     var hasSearched = false
     var hasMore = false
     var total = 0
+    /// True while the current title pages came from Meilisearch without a
+    /// fallback, so iOS keeps server order and totals. Reset on a new search.
+    private(set) var usesServerTitleOrder = false
 
     var contentState: SearchContentState {
         let hasNothing = results.isEmpty && people.isEmpty && boxSets.isEmpty
@@ -249,10 +252,15 @@ class SearchViewModel {
             }
             guard !Task.isCancelled, myGeneration == generation else { return }
             let response = page.response
+            let replacing = reset || page.startsOver
+            if replacing {
+                usesServerTitleOrder = CatalogSearchOrderPolicy.prefersServerOrder(page.searchDiagnostics)
+            }
 
             #if os(iOS)
-            if usesTitleRelevance {
-                if reset || page.startsOver { results = []; resultRanks = [:] }
+            let applyLocalTitleRanking = usesTitleRelevance && !usesServerTitleOrder
+            if applyLocalTitleRanking {
+                if replacing { results = []; resultRanks = [:] }
                 let term = KyroSearchMatch.normalize(trimmed)
                 for item in response.items where resultRanks[item.contentId] == nil {
                     let match = KyroSearchMatch.relevance(title: item.title,
@@ -264,14 +272,18 @@ class SearchViewModel {
                 }
                 results = results.rankedByRelevance { resultRanks[$0.contentId] ?? .none }
             } else {
-                appendServerResults(response.items, replacing: reset || page.startsOver)
+                appendServerResults(response.items, replacing: replacing)
             }
             #else
-            appendServerResults(response.items, replacing: reset || page.startsOver)
+            appendServerResults(response.items, replacing: replacing)
             #endif
 
             continuation = page.continuation
-            total = usesTitleRelevance ? results.count : (response.total ?? results.count)
+            #if os(iOS)
+            total = applyLocalTitleRanking ? results.count : (response.total ?? results.count)
+            #else
+            total = response.total ?? results.count
+            #endif
             hasMore = page.continuation != nil
             hasSearched = true
         } catch let err {
@@ -279,6 +291,7 @@ class SearchViewModel {
             self.error = ErrorState(err)
             if reset {
                 results = []
+                usesServerTitleOrder = false
                 cancelPeopleSearch()
                 cancelBoxSetSearch()
                 total = 0
@@ -418,6 +431,7 @@ class SearchViewModel {
     private func resetState() {
         generation += 1
         results = []
+        usesServerTitleOrder = false
         #if os(iOS)
         resultRanks = [:]
         #endif
