@@ -1,14 +1,20 @@
 import Foundation
 
+struct KyroSearchRevision {
+    private var value = 0
+    mutating func advance() -> Int { value &+= 1; return value }
+    func contains(_ token: Int) -> Bool { value == token }
+}
+
 /// How well a title matches what was typed. Search lists an exact or strong match first whatever
 /// kind of thing it is, so a podcast's own name is not buried under loosely related movies.
 enum KyroSearchMatch: Int, Comparable, Sendable {
-    case none, partial, word, prefix, exact
+    case none, metadata, fuzzy, partial, alternate, allWords, word, prefix, exact
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
     /// Worth a place in Top Results.
-    var isStrong: Bool { self >= .prefix }
+    var isStrong: Bool { self >= .word }
 
     init(_ title: String, _ term: String) { self.init(title, normalized: Self.normalize(term)) }
 
@@ -19,13 +25,63 @@ enum KyroSearchMatch: Int, Comparable, Sendable {
             self = .none
         } else if title == term {
             self = .exact
-        } else if title.hasPrefix(term + " ") || (term.count >= 3 && title.hasPrefix(term)) {
+        } else if title.hasPrefix(term + " ") {
             self = .prefix
-        } else if " \(title)".contains(" " + term) {
+        } else if " \(title) ".contains(" \(term) ") {
             self = .word
         } else {
-            self = title.contains(term) ? .partial : .none
+            let wanted = term.split(separator: " ")
+            let words = title.split(separator: " ")
+            if wanted.count > 1, Set(wanted).isSubset(of: Set(words)) {
+                self = .allWords
+            } else if let last = wanted.last, last.count >= 3,
+                      wanted.dropLast().allSatisfy(words.contains),
+                      words.contains(where: { $0.hasPrefix(last) }) {
+                self = .partial
+            } else if wanted.count <= 8,
+                      wanted.filter({ !words.contains($0) }).count == 1,
+                      let missing = wanted.first(where: { !words.contains($0) }), (5...30).contains(missing.count),
+                      words.contains(where: { Self.oneTypo(missing, $0) }) {
+                self = .fuzzy
+            } else {
+                self = .none
+            }
         }
+    }
+
+    /// One insertion, deletion, substitution or adjacent transposition. A
+    /// typo never licenses a short word or a missing second query term.
+    private static func oneTypo(_ lhs: Substring, _ rhs: Substring) -> Bool {
+        guard abs(lhs.count - rhs.count) <= 1, lhs.first == rhs.first else { return false }
+        let a = Array(lhs), b = Array(rhs)
+        if a.count == b.count {
+            let different = a.indices.filter { a[$0] != b[$0] }
+            if different.count == 1 { return true }
+            guard different.count == 2 else { return false }
+            let i = different[0], j = different[1]
+            return j == i + 1 && a[i] == b[j] && a[j] == b[i]
+        }
+        let (shorter, longer) = a.count < b.count ? (a, b) : (b, a)
+        let mismatch = shorter.indices.first { shorter[$0] != longer[$0] } ?? shorter.count
+        return shorter.dropFirst(mismatch).elementsEqual(longer.dropFirst(mismatch + 1))
+    }
+
+    static func relevance(title: String, alternateTitles: [String] = [], metadata: [String] = [],
+                          normalized term: String) -> Self {
+        let primary = Self(title, normalized: term)
+        if primary >= .allWords { return primary }
+        if best(alternateTitles, normalized: term) >= .partial { return .alternate }
+        if primary != .none { return primary }
+        guard !term.isEmpty else { return .none }
+        // Metadata requires the whole phrase or all whole query words.
+        // Never use substring or fuzzy matching in descriptions or names.
+        for field in metadata {
+            let value = normalize(field)
+            if " \(value) ".contains(" \(term) ") || Set(term.split(separator: " ")).isSubset(of: Set(value.split(separator: " "))) {
+                return .metadata
+            }
+        }
+        return .none
     }
 
     /// Letters and digits only, without accents, case, punctuation or a leading article.
@@ -47,8 +103,15 @@ extension Sequence {
     /// Best matches first; equal ones keep the order the source gave them.
     func rankedByMatch(_ term: String, title: (Element) -> String) -> [Element] {
         let term = KyroSearchMatch.normalize(term)
+        return rankedByRelevance { KyroSearchMatch(title($0), normalized: term) }
+    }
+
+    func rankedByRelevance(_ match: (Element) -> KyroSearchMatch) -> [Element] {
         var groups: [KyroSearchMatch: [Element]] = [:]
-        for element in self { groups[KyroSearchMatch(title(element), normalized: term), default: []].append(element) }
+        for element in self {
+            let rank = match(element)
+            if rank != .none { groups[rank, default: []].append(element) }
+        }
         return groups.sorted { $0.key > $1.key }.flatMap(\.value)
     }
 }
@@ -62,8 +125,9 @@ enum KyroSearchGroup: String, CaseIterable, Identifiable, Sendable {
     /// Groups with something to show. Those that hold the typed words come before those a source
     /// returned as loosely related; otherwise the usual order stands, so results do not jump about.
     static func ordered(_ matches: [Self: KyroSearchMatch]) -> [Self] {
-        let shown = allCases.filter { matches[$0] != nil }
-        func isRelated(_ group: Self) -> Bool { (matches[group] ?? .none) >= .word }
-        return shown.filter(isRelated) + shown.filter { !isRelated($0) }
+        allCases.enumerated().filter { matches[$0.element] != nil }.sorted {
+            let a = matches[$0.element] ?? .none, b = matches[$1.element] ?? .none
+            return a == b ? $0.offset < $1.offset : a > b
+        }.map(\.element)
     }
 }

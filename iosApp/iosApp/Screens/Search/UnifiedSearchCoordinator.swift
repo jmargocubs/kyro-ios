@@ -115,9 +115,14 @@ struct UnifiedSearchLiveTVSource {
     @MainActor static func live(service: LiveTVService) -> Self {
         Self(search: { query, providerID, revision in
             guard service.selectedProviderID == providerID, service.channelCatalogRevision == revision else { return nil }
+            #if os(iOS)
+            let page = await service.channelPage(providerID: providerID, query: query, limit: 200)
+            let result = (page, page.count)
+            #else
             async let page = service.channelPage(providerID: providerID, query: query, limit: 200)
             async let count = service.channelCount(providerID: providerID, query: query)
             let result = await (page, count)
+            #endif
             guard service.selectedProviderID == providerID, service.channelCatalogRevision == revision else { return nil }
             return (channels: result.0, total: result.1)
         }, resolve: { channelID, providerID, revision in
@@ -708,11 +713,23 @@ final class UnifiedSearchCoordinator {
             guard let found = await liveTVSource.search(query, providerID, expected.catalogRevision),
                   !Task.isCancelled, queryToken == queryGeneration, liveToken == liveTVGeneration,
                   catalogSnapshot().identity == expected else { return }
-            liveTVResults = found.channels.enumerated().map { ordinal, channel in
+            #if os(iOS)
+            let term = KyroSearchMatch.normalize(query)
+            let channels = found.channels.rankedByRelevance {
+                KyroSearchMatch.relevance(title: $0.name, metadata: [$0.category], normalized: term)
+            }
+            #else
+            let channels = found.channels
+            #endif
+            liveTVResults = channels.enumerated().map { ordinal, channel in
                 UnifiedLiveTVSearchResult(id: channel.id, name: channel.name, category: channel.category,
                                           ordinal: ordinal, logoURL: Self.safeLogoURL(channel.logoURL))
             }
+            #if os(iOS)
+            liveTVState = UnifiedSearchSourceStatus(phase: .loaded, resultCount: liveTVResults.count)
+            #else
             liveTVState = UnifiedSearchSourceStatus(phase: .loaded, resultCount: found.total)
+            #endif
             return
         }
         guard await installIndex(for: snapshot, identity: expected),
@@ -956,11 +973,28 @@ final class UnifiedSearchCoordinator {
         let providerID = key.identity.providerID
         let searchedAt = Date()
         if let liveTVSource {
+            #if os(iOS)
+            let term = KyroSearchMatch.normalize(query)
+            let relevant = matches.rankedByRelevance {
+                KyroSearchMatch.relevance(title: $0.title, metadata: [$0.subtitle].compactMap { $0 }, normalized: term)
+            }
+            #else
+            let relevant = matches
+            #endif
             var resolved: [UnifiedProgramSearchResult] = []
-            resolved.reserveCapacity(matches.count)
-            for match in matches {
-                guard let channel = await liveTVSource.resolve(match.channelID, providerID,
-                                                               key.identity.catalogRevision) else { continue }
+            var channels: [String: LiveTVChannel] = [:]
+            var missing = Set<String>()
+            resolved.reserveCapacity(relevant.count)
+            for match in relevant {
+                guard !Task.isCancelled else { return }
+                if channels[match.channelID] == nil, !missing.contains(match.channelID) {
+                    if let channel = await liveTVSource.resolve(match.channelID, providerID, key.identity.catalogRevision) {
+                        channels[match.channelID] = channel
+                    } else {
+                        missing.insert(match.channelID)
+                    }
+                }
+                guard let channel = channels[match.channelID] else { continue }
                 resolved.append(UnifiedProgramSearchResult(
                     id: "\(match.channelID)|\(match.programID)", programID: match.programID,
                     channelID: match.channelID, channelKey: match.channelKey, channelName: match.channelName,

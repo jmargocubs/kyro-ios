@@ -552,24 +552,38 @@ final class KyroIPTVMusicSearch {
     private(set) var results: [KyroRadioStation] = []
     private(set) var isSearching = false
     private let library = KyroIPTVMusicLibrary.shared
+    private var revision = KyroSearchRevision()
 
     func search(_ text: String, in scope: KyroMusicCollection?) async {
-        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard term.count >= 2 else { results = []; return }
+        let token = revision.advance()
+        results = []
         isSearching = true
-        defer { isSearching = false }
+        defer { if revision.contains(token) { isSearching = false } }
+        let candidates = await findStations(text, in: scope)
+        guard !Task.isCancelled, revision.contains(token) else { return }
+        let term = KyroSearchMatch.normalize(text)
+        results = Array(candidates.rankedByRelevance {
+            KyroSearchMatch.relevance(title: KyroRadioStationPresentation.title($0), alternateTitles: [$0.name],
+                                      metadata: [$0.librarySourceName, $0.location], normalized: term)
+        }.prefix(60))
+    }
+
+    func findStations(_ text: String, in scope: KyroMusicCollection?) async -> [KyroRadioStation] {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 2 else { return [] }
         await library.refresh()
         var found: [KyroRadioStation] = []
         for index in library.activeIndexes {
+            guard !Task.isCancelled else { return [] }
             let page = await LiveTVService.shared.channelPage(providerID: index.providerID, query: term, limit: 120)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return [] }
             for channel in page {
                 guard let collection = library.collection(of: channel), scope == nil || scope == collection,
                       let station = library.station(for: channel, collection: collection) else { continue }
                 found.append(station)
             }
         }
-        results = Array(found.prefix(60))
+        return found
     }
 }
 

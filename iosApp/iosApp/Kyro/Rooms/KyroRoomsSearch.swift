@@ -99,6 +99,13 @@ struct KyroRoomsSearchSection: View {
                 }
             case .podcasts:
                 ForEach(shown(model.podcasts)) { KyroRoomsSearchPodcastRow(podcast: $0, model: model) }
+                ForEach(shown(model.episodes)) { episode in
+                    KyroPodcastEpisodeLink(entry: episode) {
+                        KyroRoomsSearchRow(title: episode.episode.title, detail: episode.showTitle) {
+                            KyroPodcastArtwork(url: episode.artwork, size: 52)
+                        }
+                    }
+                }
             case .radio:
                 ForEach(shown(model.stations)) { KyroRadioStationRow(station: $0) }
                     .kyroRadioContext("Search", model.stations)
@@ -157,15 +164,18 @@ struct KyroRoomsSearchHost: ViewModifier {
     @Bindable var model: KyroRoomsSearchModel
     let query: String
     let isActive: Bool
+    let scope: KyroRoomsSearchScope?
 
     @State private var pendingWatch: KyroSportsGame?
     @State private var detailStore = KyroSportsEventDetailStore()
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let term = isActive ? query.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let request = isActive ? KyroRoomsSearchModel.Request(term: query.trimmingCharacters(in: .whitespacesAndNewlines), scope: scope) : nil
         content
-            .task(id: term) { if let term { await model.search(term) } }
+            .task(id: request) {
+                if let request { await model.search(request) } else { model.clearSearch() }
+            }
             .sheet(item: $model.opening) { request in
                 NavigationStack {
                     KyroPodcastOpeningPage(request: request)
@@ -187,65 +197,104 @@ struct KyroRoomsSearchHost: ViewModifier {
 
 @MainActor @Observable
 final class KyroRoomsSearchModel {
+    struct Request: Equatable {
+        let term: String
+        let scope: KyroRoomsSearchScope?
+        func includes(_ candidate: KyroRoomsSearchScope) -> Bool { scope == nil || scope == candidate }
+    }
+
     private(set) var games: [KyroSportsGame] = []
     private(set) var podcasts: [PodcastShowOpeningRequest] = []
+    private(set) var episodes: [PodcastEntry] = []
     private(set) var stations: [KyroRadioStation] = []
     private(set) var isSearching = false
     var opening: PodcastShowOpeningRequest?
     var event: KyroSportsEventSelection?
-    @ObservationIgnored private var finished: String?
+    private(set) var activeRequest: Request?
+    @ObservationIgnored private var revision = KyroSearchRevision()
     @ObservationIgnored private let music = KyroIPTVMusicSearch()
 
     func isEmpty(_ scope: KyroRoomsSearchScope) -> Bool {
         switch scope {
         case .sports: games.isEmpty
-        case .podcasts: podcasts.isEmpty
+        case .podcasts: podcasts.isEmpty && episodes.isEmpty
         case .radio: stations.isEmpty
         }
     }
 
-    /// Runs inside the view's task, so a new query cancels the one before it.
-    func search(_ term: String) async {
-        guard finished != term else { return }
-        finished = nil
-        guard term.count >= 2 else {
-            games = []; podcasts = []; stations = []
-            isSearching = false
-            return
-        }
-        isSearching = true
-        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-
-        let followed = KyroPodcastLibrary.shared.shows.filter {
-            Self.matches([$0.title, $0.publisher], term)
-        }.map { PodcastShowOpeningRequest(title: $0.title, artwork: $0.artwork, feed: $0.feed, appleID: nil, fromDirectory: false) }
-        let library = KyroRadioLibrary.shared
-        let saved = (library.favorites + library.history).map(\.station).filter { $0.matches(term) }
-        games = KyroRoomsStore.shows(.sports) ? Self.games(term) : []
-        podcasts = KyroRoomsStore.shows(.podcasts) ? followed : []
-        stations = KyroRoomsStore.shows(.radio) ? Self.ranked(saved, term) : []
-
-        if KyroRoomsStore.shows(.radio) {
-            await music.search(term, in: nil)
-            guard !Task.isCancelled else { return }
-            stations = Self.ranked(saved + music.results, term)
-        }
-        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-        // Both clients cache and space out their requests. A directory that fails leaves the rest.
-        async let directory = KyroRoomsStore.shows(.radio)
-            ? try? KyroRadioBrowserClient.shared.stations(KyroRadioQuery(text: term, field: .name), offset: 0, limit: 20) : nil
-        async let shows = KyroRoomsStore.shows(.podcasts)
-            ? try? PodcastDirectory.shared.search(term, country: PodcastRegionStore.shared.storefront) : nil
-        let found = await directory ?? []
-        guard !Task.isCancelled else { return }
-        stations = Self.ranked(saved + music.results + found, term)
-        let results = await shows ?? []
-        guard !Task.isCancelled else { return }
-        let known = Set(followed.compactMap { $0.feed?.absoluteString })
-        podcasts = (followed + results.map(\.opening).filter { !known.contains($0.feed?.absoluteString ?? "") })
-            .rankedByMatch(term) { $0.title }
+    func clearSearch() {
+        _ = revision.advance()
+        activeRequest = nil
+        games = []; podcasts = []; episodes = []; stations = []
         isSearching = false
-        finished = term
+    }
+
+    /// Cancellation saves work; the token prevents any late source from
+    /// publishing to a different query, including A → B → A.
+    func search(_ request: Request) async {
+        let token = revision.advance()
+        games = []; podcasts = []; episodes = []; stations = []
+        activeRequest = request
+        let term = request.term
+        let normalized = KyroSearchMatch.normalize(term)
+        guard !normalized.isEmpty else { isSearching = false; return }
+        func isCurrent() -> Bool { !Task.isCancelled && revision.contains(token) }
+        isSearching = true
+        defer { if revision.contains(token) { isSearching = false } }
+        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        guard isCurrent() else { return }
+        let radio = request.includes(.radio) && KyroRoomsStore.shows(.radio)
+        let podcast = request.includes(.podcasts) && KyroRoomsStore.shows(.podcasts)
+        async let directory = radio && normalized.count >= 2
+            ? try? KyroRadioBrowserClient.shared.stations(KyroRadioQuery(text: term, field: .name), offset: 0, limit: 20) : nil
+        async let shows = podcast && normalized.count >= 2
+            ? try? PodcastDirectory.shared.search(term, country: PodcastRegionStore.shared.storefront) : nil
+        async let iptv = radio && normalized.count >= 2 ? music.findStations(term, in: nil) : []
+        games = request.includes(.sports) && KyroRoomsStore.shows(.sports) ? Self.games(term) : []
+
+        let library = KyroPodcastLibrary.shared
+        let followed = podcast ? library.shows : []
+        let requests = followed.map {
+            (PodcastShowOpeningRequest(title: $0.title, artwork: $0.artwork, feed: $0.feed, appleID: nil, fromDirectory: false), $0.publisher)
+        }
+        func rankShows(_ results: [PodcastShowOpeningRequest]) -> [PodcastShowOpeningRequest] {
+            var seen = Set<String>()
+            return (requests + results.map { ($0, "") }).rankedByRelevance {
+                KyroSearchMatch.relevance(title: $0.0.title, metadata: [$0.1], normalized: normalized)
+            }.compactMap { row in
+                let key = row.0.feed?.absoluteString ?? row.0.appleID ?? row.0.title
+                return seen.insert(key).inserted ? row.0 : nil
+            }
+        }
+        podcasts = rankShows([])
+        if podcast {
+            let snapshots = followed.map { ($0, library.episodes[$0.id] ?? []) }
+            let worker = Task.detached(priority: .userInitiated) {
+                snapshots.lazy.flatMap { show, entries in entries.lazy.map { PodcastEntry($0, show: show) } }
+                    .rankedByRelevance {
+                        guard !Task.isCancelled else { return .none }
+                        return KyroSearchMatch.relevance(title: $0.episode.title, normalized: normalized)
+                    }.prefix(60).map { $0 }
+            }
+            let found = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+            if isCurrent() { episodes = found }
+        }
+        if radio {
+            await KyroRadioCustomSources.shared.hydrate(refresh: false)
+            guard isCurrent() else { return }
+            let musicLibrary = KyroIPTVMusicLibrary.shared
+            let saved = musicLibrary.unifiedFavorites.map(\.station) + musicLibrary.combinedRecentStations
+            let local = KyroRadioCustomSources.shared.stations + saved
+            let found = await Self.rankedStations(local, normalized)
+            guard isCurrent() else { return }
+            stations = found
+            let combined = await Self.rankedStations(found + (await iptv) + (await directory ?? []), normalized)
+            guard isCurrent() else { return }
+            stations = combined
+        }
+        let results = await shows ?? []
+        guard isCurrent() else { return }
+        podcasts = rankShows(results.map(\.opening))
     }
 
     /// The games Home already loaded: today, tomorrow and the user's teams.
@@ -263,9 +312,18 @@ final class KyroRoomsSearchModel {
         fields.contains { $0.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
-    private static func ranked(_ stations: [KyroRadioStation], _ term: String) -> [KyroRadioStation] {
-        var seen = Set<String>()
-        return Array(stations.filter { seen.insert($0.id).inserted }.rankedByMatch(term) { $0.name }.prefix(60))
+    private static func rankedStations(_ stations: [KyroRadioStation], _ term: String) async -> [KyroRadioStation] {
+        let worker = Task.detached(priority: .userInitiated) {
+            let ranked = stations.rankedByRelevance { station in
+                guard !Task.isCancelled else { return .none }
+                return KyroSearchMatch.relevance(title: KyroRadioStationPresentation.title(station),
+                    alternateTitles: [station.name], metadata: [station.librarySourceName, station.location] + station.tags,
+                    normalized: term)
+            }
+            var seen = Set<String>()
+            return Array(ranked.lazy.filter { seen.insert($0.id).inserted }.prefix(60))
+        }
+        return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
     }
 }
 #endif

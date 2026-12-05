@@ -213,18 +213,67 @@ enum KyroRoomsHostChecks {
         check(match("Pokémon", "pokemon") == .exact && match("The Office", "office") == .exact && match("Schitt’s Creek", "schitts creek") == .exact,
               "accents, articles and apostrophes do not matter")
         check(match("Pardon My Take Daily", "pardon my take") == .prefix && match("Take Shelter", "pardon my take") == .none, "unrelated titles do not match")
-        check(match("US | ESPN HD", "espn") == .word && match("Respn", "espn") == .partial, "a word beats letters inside one")
+        check(match("US | ESPN HD", "espn") == .word && match("Respn", "espn") == .none, "a word is not letters inside another")
         check(match("Up", "u") == .none || match("Up", "u") < .prefix, "one letter is not a strong match")
         check(match("ESPN", "") == .none, "an empty query matches nothing")
         let ranked = ["Take Two", "Pardon My Take", "My Take"].rankedByMatch("pardon my take") { $0 }
-        check(ranked == ["Pardon My Take", "Take Two", "My Take"], "the exact title leads and the rest keep their order")
+        check(ranked == ["Pardon My Take"], "unrelated directory returns do not pad the list")
         check(KyroSearchGroup.ordered([.titles: .none, .podcasts: .exact, .radio: .none]) == [.podcasts, .titles, .radio],
               "loosely related movies follow the podcast")
-        check(KyroSearchGroup.ordered([.titles: .word, .podcasts: .exact]) == [.titles, .podcasts], "related kinds keep their usual order")
+        check(KyroSearchGroup.ordered([.titles: .word, .podcasts: .exact]) == [.podcasts, .titles], "the best group leads across providers")
+        check(match("The Return of the King", "king return") == .allWords, "reordered whole words")
+        check(match("Pokémon", "pokem") == .partial && match("Pokémon", "pokmeon") == .fuzzy, "partial and transposed titles")
+        check(match("Pokémon Journeys", "pokmeon news") == .none, "a typo cannot replace two missing words")
+        check(match("Heartland", "art") == .none, "short embedded text is not a result")
+        check(KyroSearchMatch.relevance(title: "Spirited Away", alternateTitles: ["Sen to Chihiro"], normalized: "sen to chihiro") == .alternate,
+              "known original titles are eligible")
+        check(KyroSearchMatch.relevance(title: "Cast Away", metadata: ["Tom Hanks", "Drama"], normalized: "tom hanks") == .metadata,
+              "verified credits can match below title tiers")
+        check(KyroSearchMatch.relevance(title: "Cast Away", metadata: ["Tom Hanks", "Drama"], normalized: "han") == .none,
+              "partial actor names do not create false title hits")
+        var revision = KyroSearchRevision()
+        let first = revision.advance(), second = revision.advance(), latest = revision.advance()
+        check(!revision.contains(first) && !revision.contains(second) && revision.contains(latest),
+              "late A or B cannot publish when A is typed again")
+        benchmarkSearch()
 
         var trace = KyroSwitchTrace(at: 10)
         for time in [10.12, 10.137, 10.153] { trace.frame(at: time) }
         check(trace.journalState == "first_frame_ms=120 max_gap_ms=120 hitches=1 frames=3", "a switch reports how long the screen stood still")
+    }
+
+    private static func benchmarkSearch() {
+        let query = "classic christmas"
+        let page = ["Summer Film", "Music Choice Classic Christmas", "Exploring Winter",
+                    "Classic Christmas", "Classic Christmas Live", "Respn", "Christmas Classics"] +
+            (0..<113).map { "Unrelated station \($0)" }
+        // The old full list retained the raw response. Its supplemental sorter
+        // also kept every candidate, including the no-match bucket.
+        func previousSort(_ items: [String]) -> [String] {
+            let term = KyroSearchMatch.normalize(query)
+            var buckets: [Int: [String]] = [:]
+            for item in items {
+                let title = KyroSearchMatch.normalize(item)
+                let rank = title == term ? 4 : title.hasPrefix(term) ? 3
+                    : " \(title)".contains(" " + term) ? 2 : title.contains(term) ? 1 : 0
+                buckets[rank, default: []].append(item)
+            }
+            return buckets.sorted { $0.key > $1.key }.flatMap(\.value)
+        }
+        let ranked = page.rankedByMatch(query) { $0 }
+        check(ranked == ["Classic Christmas", "Classic Christmas Live", "Music Choice Classic Christmas", "Christmas Classics"],
+              "movie, public radio and IPTV title tiers beat the related fuzzy hit and exclude unrelated candidates")
+        func timed(_ rank: () -> [String]) -> (Double, Int) {
+            let start = ContinuousClock.now
+            var count = 0
+            for _ in 0..<100 { count += rank().count }
+            let elapsed = start.duration(to: .now).components
+            let milliseconds = Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
+            return (milliseconds / 100, count / 100)
+        }
+        let before = timed { previousSort(page) }, after = timed { page.rankedByMatch(query) { $0 } }
+        print(String(format: "Search fixture (120 rows, mean of 100 runs): previous %.3f ms / %d rows; current %.3f ms / %d rows",
+                     before.0, before.1, after.0, after.1))
     }
 
     private static func source(_ path: String) throws -> String {
@@ -243,8 +292,8 @@ enum KyroRoomsHostChecks {
         check(search.contains("if KyroRoomsStore.isActive {\n            Group { if shouldShowFilters { roomsContent }"), "the added results are Rooms only")
         check(search.contains("usesInlineSearchField") && search.contains("siloPinnedTopHeader"), "the approved pinned field is kept")
         let results = try source("Kyro/Rooms/KyroRoomsSearch.swift")
-        check(results.contains(".task(id: term)") && results.contains("guard finished != term"),
-              "a new query cancels the last, and a finished one is not repeated")
+        check(results.contains(".task(id: request)") && results.contains("revision.contains(token)") && search.contains("roomsResultsCurrent"),
+              "query or scope changes cancel the last task and hide its stale results")
         for path in ["Kyro/Rooms/KyroRoomsShell.swift", "Kyro/Rooms/KyroWatchLanding.swift"] {
             check(try source(path).hasPrefix("#if os(iOS)"), "\(path) is iOS only")
         }

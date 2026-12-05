@@ -113,6 +113,10 @@ class SearchViewModel {
     private let includesEpisodes: Bool
     /// Only the Search screen shows box sets.
     private let includesBoxSets: Bool
+    private let usesTitleRelevance: Bool
+    #if os(iOS)
+    private var resultRanks: [String: KyroSearchMatch] = [:]
+    #endif
     private let pageSize = 60
     private let peopleLimit = 20
     private let boxSetLimit = 5
@@ -136,12 +140,14 @@ class SearchViewModel {
         api: SiloAPI = .shared,
         includesPeople: Bool = false,
         includesEpisodes: Bool = false,
-        includesBoxSets: Bool = false
+        includesBoxSets: Bool = false,
+        usesTitleRelevance: Bool = false
     ) {
         self.api = api
         self.includesPeople = includesPeople
         self.includesEpisodes = includesEpisodes
         self.includesBoxSets = includesBoxSets
+        self.usesTitleRelevance = usesTitleRelevance
     }
 
     /// Debounced search triggered on query change.
@@ -244,15 +250,28 @@ class SearchViewModel {
             guard !Task.isCancelled, myGeneration == generation else { return }
             let response = page.response
 
-            if reset || page.startsOver {
-                results = response.items
+            #if os(iOS)
+            if usesTitleRelevance {
+                if reset || page.startsOver { results = []; resultRanks = [:] }
+                let term = KyroSearchMatch.normalize(trimmed)
+                for item in response.items where resultRanks[item.contentId] == nil {
+                    let match = KyroSearchMatch.relevance(title: item.title,
+                        alternateTitles: (item.alternateTitles ?? []) + [item.originalTitle].compactMap { $0 },
+                        metadata: (item.genres ?? []) + (item.studios ?? []) + (item.networks ?? [])
+                            + [item.seriesTitle, item.overview].compactMap { $0 }, normalized: term)
+                    resultRanks[item.contentId] = match
+                    if match != .none { results.append(item) }
+                }
+                results = results.rankedByRelevance { resultRanks[$0.contentId] ?? .none }
             } else {
-                let existingIds = Set(results.map(\.contentId))
-                results.append(contentsOf: response.items.filter { !existingIds.contains($0.contentId) })
+                appendServerResults(response.items, replacing: reset || page.startsOver)
             }
+            #else
+            appendServerResults(response.items, replacing: reset || page.startsOver)
+            #endif
 
             continuation = page.continuation
-            total = response.total ?? results.count
+            total = usesTitleRelevance ? results.count : (response.total ?? results.count)
             hasMore = page.continuation != nil
             hasSearched = true
         } catch let err {
@@ -269,6 +288,15 @@ class SearchViewModel {
             }
         }
         isSearching = false
+    }
+
+    private func appendServerResults(_ items: [BrowseItem], replacing: Bool) {
+        if replacing {
+            results = items
+        } else {
+            let existingIds = Set(results.map(\.contentId))
+            results.append(contentsOf: items.filter { !existingIds.contains($0.contentId) })
+        }
     }
 
     /// The `type` for a new search, also sent as the people `media_scope`.
@@ -296,6 +324,7 @@ class SearchViewModel {
         searchFeaturesTask = task
         do {
             let features = try await task.value
+            guard searchFeaturesTask == task else { throw CancellationError() }
             searchFeatures = features
             return features
         } catch {
@@ -331,7 +360,12 @@ class SearchViewModel {
     private func matchingPeople(for query: String, mediaScope: String?) async -> [Person] {
         do {
             guard try await loadSearchFeatures().peopleMediaScope else { return [] }
-            return try await api.searchPeople(query: query, mediaScope: mediaScope, limit: peopleLimit)
+            let results = try await api.searchPeople(query: query, mediaScope: mediaScope, limit: peopleLimit)
+            #if os(iOS)
+            return usesTitleRelevance ? results.rankedByMatch(query, title: \.name) : results
+            #else
+            return results
+            #endif
         } catch {
             if !Task.isCancelled {
                 Self.logger.error("people search failed: \(error.localizedDescription, privacy: .public)")
@@ -384,6 +418,9 @@ class SearchViewModel {
     private func resetState() {
         generation += 1
         results = []
+        #if os(iOS)
+        resultRanks = [:]
+        #endif
         cancelPeopleSearch()
         cancelBoxSetSearch()
         isSearching = false

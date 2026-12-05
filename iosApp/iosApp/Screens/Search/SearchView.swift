@@ -66,11 +66,16 @@ struct SearchView: View {
 
     @MainActor
     static func makeCoordinator(liveTVService: LiveTVService, programSearchEnabled: Bool) -> UnifiedSearchCoordinator {
-        let searchModel = SearchViewModel(includesPeople: true, includesEpisodes: true)
+        #if os(iOS)
+        let usesTitleRelevance = true
+        #else
+        let usesTitleRelevance = false
+        #endif
+        let searchModel = SearchViewModel(includesPeople: true, includesEpisodes: true, usesTitleRelevance: usesTitleRelevance)
         // The unified search has only All / Movies & TV / Live TV filters. Its Silo scope is video
         // with episodes, not audiobooks, regardless of the device's optional audiobook tab.
         searchModel.audiobooksEnabled = false
-        let requestModel = RequestSearchSectionViewModel()
+        let requestModel = RequestSearchSectionViewModel(usesTitleRelevance: usesTitleRelevance)
         // TV program search is shown on iPhone and iPad only; elsewhere it never runs.
         #if os(iOS)
         let programs: UnifiedSearchProgramSource? = programSearchEnabled ? .live(service: liveTVService) : nil
@@ -323,7 +328,8 @@ struct SearchView: View {
         #if os(iOS)
         if KyroRoomsStore.isActive {
             Group { if shouldShowFilters { roomsContent } else { standardContent } }
-                .modifier(KyroRoomsSearchHost(model: roomsSearch, query: viewModel.query, isActive: selectedFilter == .all))
+                .modifier(KyroRoomsSearchHost(model: roomsSearch, query: viewModel.query,
+                                              isActive: selectedFilter == .all, scope: roomsScope))
         } else {
             standardContent
         }
@@ -340,7 +346,11 @@ struct SearchView: View {
     private var roomsContent: some View {
         VStack(alignment: .leading, spacing: SiloTheme.largePadding) {
             if let roomsScope {
-                KyroRoomsSearchSection(item: roomsScope, model: roomsSearch, isPreview: false)
+                if roomsResultsCurrent {
+                    KyroRoomsSearchSection(item: roomsScope, model: roomsSearch, isPreview: false)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+                }
             } else if selectedFilter != .all {
                 if shows(.moviesAndTV) { moviesAndTVSection }
                 if shows(.liveTV) { liveTVSection }
@@ -359,8 +369,12 @@ struct SearchView: View {
     }
 
     private var roomsIsSearching: Bool {
-        roomsSearch.isSearching || [coordinator.siloState, coordinator.liveTVState, coordinator.programState]
+        !roomsResultsCurrent || roomsSearch.isSearching || [coordinator.siloState, coordinator.liveTVState, coordinator.programState]
             .contains { $0.phase == .debouncing || $0.phase == .loading }
+    }
+
+    private var roomsResultsCurrent: Bool {
+        roomsSearch.activeRequest == .init(term: viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines), scope: roomsScope)
     }
 
     private var roomsGroups: [KyroSearchGroup] {
@@ -374,7 +388,7 @@ struct SearchView: View {
             if failed(coordinator.siloState) { matches[.titles] = KyroSearchMatch.none }
             if coordinator.isSiloIdentityCurrent {
                 add(.titles, viewModel.results.prefix(12).map(\.title) + viewModel.people.map(\.name))
-                if matches[.titles] == nil, !requestsViewModel.results.isEmpty { matches[.titles] = KyroSearchMatch.none }
+                if matches[.titles] == nil, !requestsViewModel.results.isEmpty || viewModel.hasMore { matches[.titles] = KyroSearchMatch.none }
             }
         }
         if shows(.liveTV) {
@@ -382,11 +396,13 @@ struct SearchView: View {
             add(.channels, coordinator.liveTVResults.prefix(12).map(\.name))
             if showsPrograms { add(.programs, coordinator.programResults.prefix(12).map(\.title)) }
         }
-        if KyroRoomsStore.shows(.sports) {
+        if roomsResultsCurrent, KyroRoomsStore.shows(.sports) {
             add(.sports, roomsSearch.games.prefix(12).flatMap { [$0.home.team.fullName, $0.away.team.fullName] })
         }
-        if KyroRoomsStore.shows(.podcasts) { add(.podcasts, roomsSearch.podcasts.prefix(12).map(\.title)) }
-        if KyroRoomsStore.shows(.radio) { add(.radio, roomsSearch.stations.prefix(12).map(\.name)) }
+        if roomsResultsCurrent, KyroRoomsStore.shows(.podcasts) {
+            add(.podcasts, roomsSearch.podcasts.prefix(12).map(\.title) + roomsSearch.episodes.prefix(12).map(\.episode.title))
+        }
+        if roomsResultsCurrent, KyroRoomsStore.shows(.radio) { add(.radio, roomsSearch.stations.prefix(12).map(\.name)) }
         return KyroSearchGroup.ordered(matches)
     }
 
@@ -403,13 +419,15 @@ struct SearchView: View {
     }
 
     private enum RoomsTopResult: Identifiable {
-        case title(BrowseItem), channel(UnifiedLiveTVSearchResult), podcast(PodcastShowOpeningRequest), station(KyroRadioStation)
+        case title(BrowseItem), channel(UnifiedLiveTVSearchResult), podcast(PodcastShowOpeningRequest),
+             episode(PodcastEntry), station(KyroRadioStation)
 
         var id: String {
             switch self {
             case .title(let item): "title-\(item.contentId)"
             case .channel(let channel): "channel-\(channel.id)"
             case .podcast(let podcast): "podcast-\(podcast.feed?.absoluteString ?? podcast.title)"
+            case .episode(let episode): "podcast-episode-\(episode.id)"
             case .station(let station): "station-\(station.id)"
             }
         }
@@ -419,6 +437,7 @@ struct SearchView: View {
             case .title(let item): item.title
             case .channel(let channel): channel.name
             case .podcast(let podcast): podcast.title
+            case .episode(let episode): episode.episode.title
             case .station(let station): station.name
             }
         }
@@ -432,9 +451,11 @@ struct SearchView: View {
                 .rankedByMatch(term, title: \.name).prefix(2))
         }
         let titles = shows(.moviesAndTV) && coordinator.isSiloIdentityCurrent ? viewModel.results.prefix(12).map(RoomsTopResult.title) : []
-        let podcasts = KyroRoomsStore.shows(.podcasts) ? roomsSearch.podcasts.prefix(12).map(RoomsTopResult.podcast) : []
+        let podcasts = roomsResultsCurrent && KyroRoomsStore.shows(.podcasts)
+            ? roomsSearch.podcasts.prefix(12).map(RoomsTopResult.podcast) + roomsSearch.episodes.prefix(12).map(RoomsTopResult.episode)
+            : []
         let channels = shows(.liveTV) ? coordinator.liveTVResults.prefix(12).map(RoomsTopResult.channel) : []
-        let stations = KyroRoomsStore.shows(.radio) ? roomsSearch.stations.prefix(12).map(RoomsTopResult.station) : []
+        let stations = roomsResultsCurrent && KyroRoomsStore.shows(.radio) ? roomsSearch.stations.prefix(12).map(RoomsTopResult.station) : []
         return Array((strongest(titles) + strongest(podcasts) + strongest(channels) + strongest(stations))
             .rankedByMatch(term, title: \.name).prefix(4))
     }
@@ -459,6 +480,12 @@ struct SearchView: View {
                         .buttonStyle(.plain)
                     case .channel(let channel): liveTVResultRow(channel)
                     case .podcast(let podcast): KyroRoomsSearchPodcastRow(podcast: podcast, model: roomsSearch)
+                    case .episode(let episode):
+                        KyroPodcastEpisodeLink(entry: episode) {
+                            KyroRoomsSearchRow(title: episode.episode.title, detail: episode.showTitle) {
+                                KyroPodcastArtwork(url: episode.artwork, size: 52)
+                            }
+                        }
                     case .station(let station):
                         KyroRadioStationRow(station: station).kyroRadioContext("Search", roomsSearch.stations)
                     }
@@ -517,14 +544,21 @@ struct SearchView: View {
             if !coordinator.isSiloIdentityCurrent {
                 sourceMessage("Updating Silo results for this profile…", symbol: "arrow.clockwise")
             } else {
+                #if !os(iOS)
                 if !viewModel.people.isEmpty { peopleSection }
+                #endif
                 if !visibleItems.isEmpty {
                     titleResults(items: visibleItems, showsPagination: !isCombined)
+                } else if !isCombined, viewModel.hasMore, !viewModel.isSearching {
+                    Button("Search next page") { Task { await coordinator.loadMoreSilo() } }
                 }
+                #if os(iOS)
+                if !viewModel.people.isEmpty { peopleSection }
+                #endif
                 if !requestsViewModel.results.isEmpty {
                     RequestSearchSectionView(viewModel: requestsViewModel)
                 }
-                if contentCount == 0 {
+                if contentCount == 0, !viewModel.hasMore || viewModel.isSearching {
                     siloEmptyOrStatus
                 } else if coordinator.siloState.phase == .partialFailure,
                           let message = coordinator.siloState.message {
