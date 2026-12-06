@@ -7,6 +7,7 @@ struct KyroSportsSettingsView: View {
     private let settings = KyroSportsDashboardSettings.shared
     private let host = KyroHomeShelfHost.shared
     @AppStorage(LiveTVEmbeddedGuideStyle.defaultsKey) private var guideStyle = LiveTVEmbeddedGuideStyle.list.rawValue
+    @AppStorage(KyroSportsBroadcastPreference.defaultsKey) private var broadcastQuality = KyroSportsBroadcastPreference.bestAvailable.rawValue
     @State private var categoryPreferences = LiveTVCategoryPreferences.load(providerID: nil)
     var body: some View {
         Group {
@@ -67,10 +68,15 @@ struct KyroSportsSettingsView: View {
                     }
                     NavigationLink("Customize Home") { KyroHomeCustomizationView(host: host) }
                 }
-                Section("Playback & Channels") {
+                Section {
+                    Picker("Preferred broadcast quality", selection: $broadcastQuality) {
+                        ForEach(KyroSportsBroadcastPreference.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
                     NavigationLink("Live TV providers & preferences") { LiveTVSettingsView(service: .shared, presentation: .pushed) }
-                    Text("Sports uses your active Live TV provider and automatic event matching. There is no separate matching or sports-player preference store. Use an event’s stream chooser for alternatives; playback controls remain in the player. Scores and directories do not require a provider.")
-                        .font(.caption).foregroundStyle(.secondary)
+                } header: {
+                    Text("Playback & Channels")
+                } footer: {
+                    Text("\((KyroSportsBroadcastPreference(rawValue: broadcastQuality) ?? .bestAvailable).summary) A channel that clearly carries the game always comes before a better-quality channel that might not. Quality marked “listed” comes from the channel name; “measured” comes from earlier playback on this device. Your own choice in an event’s stream chooser always plays. Scores and directories do not require a provider.")
                 }
             }
             .navigationTitle("Sports Settings")

@@ -37,6 +37,10 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
     let isCurrent: Bool
     /// Build 162: it did not play because the provider answered "not found" for it.
     var isUnavailableAtSource = false
+    /// The ranking's pick: "Recommended" for a confirmed match, "Best possible match" otherwise.
+    let recommendation: String?
+    /// Kind of broadcast, quality (listed or measured) and feed, e.g. "Game feed · 4K HDR · listed".
+    let broadcastDetail: String?
 
     var statusLabel: String {
         switch status {
@@ -64,7 +68,7 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
     var isSelectable: Bool { !isCurrent || status == .didNotPlay }
 
     var accessibilityLabel: String {
-        var parts = [fullName, statusLabel, evidence]
+        var parts = [fullName, statusLabel, evidence] + [recommendation, broadcastDetail].compactMap { $0 }
         if let programmeTitle { parts.insert("Showing \(programmeTitle)", at: 1) }
         return parts.joined(separator: ", ")
     }
@@ -89,6 +93,25 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
         self.isCurrent = isCurrent
         evidence = Self.evidence(for: match)
         status = Self.status(match: match, playback: playback, isCurrent: isCurrent)
+        recommendation = Self.recommendation(for: match)
+        broadcastDetail = Self.broadcastDetail(for: match)
+    }
+
+    static func recommendation(for match: KyroSportsStreamMatch) -> String? {
+        guard let broadcast = match.broadcast, match.source == .guide || match.source == .channelName else { return nil }
+        if broadcast.isRememberedPick { return "You watched this" }
+        guard broadcast.isRecommended else { return nil }
+        return match.isAutoPlayEligible ? "Recommended" : "Best possible match"
+    }
+
+    static func broadcastDetail(for match: KyroSportsStreamMatch) -> String? {
+        guard let broadcast = match.broadcast else { return nil }
+        var parts: [String] = []
+        if match.source != .broadcaster { parts.append(broadcast.kind.label) }
+        if let quality = broadcast.qualityLabel { parts.append(quality) }
+        if let feed = broadcast.feed { parts.append(feed.label) }
+        if broadcast.isFailing { parts.append("Failed recently") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static func status(match: KyroSportsStreamMatch, playback: KyroSportsStreamStatus, isCurrent: Bool) -> Status {

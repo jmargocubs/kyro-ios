@@ -24,10 +24,14 @@ protocol KyroSportsPlaybackDriving: AnyObject {
     /// Retunes the presented player through its own channel-switch route.
     func sportsRetunePresentedPlayer(_ channel: LiveTVChannel) -> Bool
     func sportsStopPlayback()
+    /// What the player measured for the stream now playing (height, frame rate, HDR). Nil until
+    /// it knows. Read only after a stream plays; never probes.
+    var sportsPlaybackVideoFacts: KyroSportsVideoFacts? { get }
 }
 
 extension KyroSportsPlaybackDriving {
     var sportsPlaybackFailureIsUnavailableAtSource: Bool { false }
+    var sportsPlaybackVideoFacts: KyroSportsVideoFacts? { nil }
 }
 
 /// Build 162: reads the session's privacy-safe failure token ("sourceRefused 404"). Not found
@@ -169,6 +173,9 @@ final class KyroSportsPlaybackCoordinator {
     @ObservationIgnored private var switchingChannelID: String?
     /// The stream the viewer picked on the discovery screen, while it is the latest attempt.
     @ObservationIgnored private var chosenChannelID: String?
+    /// Passive playback history for broadcast ranking. Nil in tests that do not check it.
+    @ObservationIgnored var health: KyroSportsStreamHealthStore?
+    @ObservationIgnored private var attemptStartedAt: Double = 0
 
     init(scheduler: any LiveTVScheduling) {
         self.scheduler = scheduler
@@ -302,13 +309,21 @@ final class KyroSportsPlaybackCoordinator {
         guard phase == .presented, var context else { return }
         guard let channelID = driver.sportsPlaybackChannelID else { return }
         context.currentChannelID = channelID
+        let previous = context.status(of: channelID)
         switch driver.sportsPlaybackState {
         case .playing:
             context.setStatus(.verified, for: channelID)
+            // A stream the viewer switched to and watched is remembered for this event.
+            if previous != .verified, context.match(for: channelID) != nil {
+                health?.recordSuccess(channelID: channelID, startup: nil, video: driver.sportsPlaybackVideoFacts,
+                                      chosenFor: switchingChannelID == channelID ? context.game.id.description : nil)
+            }
             if switchingChannelID == channelID { switchingChannelID = nil }
         case .failed:
             if context.match(for: channelID) != nil {
-                context.markFailed(channelID, unavailableAtSource: driver.sportsPlaybackFailureIsUnavailableAtSource)
+                let unavailable = driver.sportsPlaybackFailureIsUnavailableAtSource
+                context.markFailed(channelID, unavailableAtSource: unavailable)
+                if previous != .failed { health?.recordFailure(channelID: channelID, unavailableAtSource: unavailable) }
             }
             if switchingChannelID == channelID { switchingChannelID = nil }
         case .connecting, .buffering:
@@ -385,6 +400,7 @@ final class KyroSportsPlaybackCoordinator {
             attemptTimer = scheduler.schedule(after: min(Self.attemptTimeoutSeconds, remaining)) { [weak self] in
                 self?.attemptTimedOut(token: token, channelID: channel.id)
             }
+            attemptStartedAt = scheduler.now
             driver.sportsStartPlayback(channel)
             // The session may already have answered (a refused stream fails synchronously).
             sessionDidChange()
@@ -399,6 +415,9 @@ final class KyroSportsPlaybackCoordinator {
         attemptChannelID = nil
         queue = []
         context?.setStatus(.verified, for: channelID)
+        health?.recordSuccess(channelID: channelID, startup: scheduler.now - attemptStartedAt,
+                              video: driver?.sportsPlaybackVideoFacts,
+                              chosenFor: chosenChannelID == channelID ? context?.game.id.description : nil)
         guard let driver, let match = context?.match(for: channelID),
               let channel = driver.sportsResolve(match.channel) else { return exhaust() }
         phase = .presented
@@ -410,6 +429,7 @@ final class KyroSportsPlaybackCoordinator {
         let isUnavailable = driver?.sportsPlaybackState == .failed
             && driver?.sportsPlaybackFailureIsUnavailableAtSource == true
         context?.markFailed(channelID, unavailableAtSource: isUnavailable)
+        health?.recordFailure(channelID: channelID, unavailableAtSource: isUnavailable)
         attemptChannelID = nil
         tryNext()
     }

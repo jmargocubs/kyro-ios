@@ -213,6 +213,13 @@ enum SettingsBackupLiveRegistry {
                 }))
         }
 
+        // Which broadcast Sports Hub recommends first. Event evidence always ranks ahead of it.
+        settings.append(enumSetting(
+            "sports.broadcastQuality", .sports, "Preferred broadcast quality",
+            label: { (value: KyroSportsBroadcastPreference) in value.title },
+            read: { KyroSportsBroadcastPreference.load(from: d.defaults) },
+            write: { $0.save(to: d.defaults) }))
+
         // MARK: Downloads (portable)
         settings.append(BackupSetting(
             id: "downloads.preferredFormat", group: .downloads, title: "Download quality",
