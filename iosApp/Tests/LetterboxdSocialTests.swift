@@ -211,6 +211,23 @@ final class LetterboxdSocialTests: XCTestCase {
         XCTAssertEqual(stats.calls, 0)
     }
 
+    /// Watch keeps a way to the setup invitation until members exist; only a user who picked
+    /// members and then turned Letterboxd off loses the entry.
+    @MainActor
+    func testWatchEntryStaysReachableUntilTurnedOffWithMembers() throws {
+        let suite = "LetterboxdSocialTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = LetterboxdSocialStore(defaults: defaults, loader: { _ in [] })
+        XCTAssertTrue(store.offersWatchEntry, "fresh install")
+        store.update { $0.enabled = true }
+        XCTAssertTrue(store.offersWatchEntry, "on, nobody picked")
+        XCTAssertNil(store.add("dave"))
+        XCTAssertTrue(store.isInUse && store.offersWatchEntry, "on with members")
+        store.update { $0.enabled = false }
+        XCTAssertFalse(store.offersWatchEntry, "turned off with members")
+    }
+
     @MainActor
     func testOldScopeCannotPublishAfterSwitchEvenIfProviderReturnsResults() async throws {
         let suite = "LetterboxdSocialTests.\(UUID().uuidString)"

@@ -50,7 +50,7 @@ struct KyroWatchLanding: View {
                 chip("Collections", "square.stack", .collections)
                 chip("Calendar", "calendar", .secondaryDestination(.app(.calendar)))
                 if RequestsFeatureStore.shared.isEnabled { chip("Requests", "plus.bubble", .requestsHub) }
-                if LetterboxdSocialStore.shared.isInUse { chip("Letterboxd", "person.2", .letterboxd) }
+                if LetterboxdSocialStore.shared.offersWatchEntry { chip("Letterboxd", "person.2", .letterboxd) }
                 chip("History", "clock.arrow.circlepath", .history)
                 if DownloadManager.shared.downloadsEnabled {
                     chip("Downloads", "arrow.down.circle", .secondaryDestination(.app(.downloads)))

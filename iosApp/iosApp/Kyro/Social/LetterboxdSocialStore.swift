@@ -170,6 +170,10 @@ final class LetterboxdSocialStore {
     /// Whether anything of Letterboxd shows at all. Off until the user turns it on and picks members.
     var isInUse: Bool { settings.enabled && !members.isEmpty }
 
+    /// Whether Watch offers its Letterboxd entry. Also true before anyone is picked, so the page's
+    /// setup invitation can be reached; false only once members exist and the user turned it off.
+    var offersWatchEntry: Bool { isInUse || members.isEmpty }
+
     /// For a page that shows activity. Does nothing while the last load is recent.
     func refreshIfNeeded() async {
         guard isInUse else { return }
