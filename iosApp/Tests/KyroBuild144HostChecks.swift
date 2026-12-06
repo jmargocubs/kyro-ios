@@ -319,7 +319,14 @@ enum KyroBuild144HostChecks {
 
         let plist = try source("Info.plist")
         let delegate = try source("Notifications/SiloAppDelegate+Push.swift")
-        check(plist.contains("com.cubbiestream.kyro.podcasts-refresh") && delegate.contains("KyroPodcastBackgroundRefresh.register()"),
+        // Since 26b71542 the permitted ID is $(SILO_BG_TASK_PREFIX).podcasts-refresh; the standard
+        // target's tracked xcconfig must resolve it to the ID the app registers.
+        let signing = try String(contentsOfFile: "iosApp/Signing/Silo.xcconfig", encoding: .utf8)
+        let automation = try source("Kyro/Podcasts/KyroPodcastAutomationService.swift")
+        check(plist.contains("<string>$(SILO_BG_TASK_PREFIX).podcasts-refresh</string>")
+              && signing.contains("\nSILO_BG_TASK_PREFIX = com.cubbiestream.kyro\n")
+              && automation.contains("#else\n    static let identifier = \"com.cubbiestream.kyro.podcasts-refresh\"")
+              && delegate.contains("KyroPodcastBackgroundRefresh.register()"),
               "background refresh is permitted and registered at launch")
         check(delegate.contains("KyroPodcastNotifications.handleTap(userInfo)"), "notification taps open the episode")
         let service = try source("Kyro/Podcasts/KyroPodcastAutomationService.swift")

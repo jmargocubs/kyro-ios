@@ -422,8 +422,14 @@ enum KyroBuild121HostChecks {
         check(capacity.contains("productionMaximumChannels = 100_000"), "100K production capacity retained")
         let project = try source("iosApp/project.yml")
         check(project.contains("revision: f470d8dc610537929c83ef31877287e9d2ad9d28"), "accepted Aether revision retained")
-        check(project.components(separatedBy: "CURRENT_PROJECT_VERSION: 140").count == 4, "app and two extensions target Build 140")
-        check(project.components(separatedBy: "MARKETING_VERSION: \"1.0.140\"").count == 4, "version 1.0.140")
+        // Also a regression gate for later builds (as 5bd1d6cb did for Build 165). The widget
+        // extension made it four iOS products after Build 140.
+        let projectLines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let builds = projectLines.compactMap { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") ? Int($0.dropFirst(25)) : nil }.filter { $0 >= 140 }
+        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: \"1.0.") && $0 != "MARKETING_VERSION: \"1.0.0\"" }
+        check(builds.count >= 3 && Set(builds).count == 1, "app and extensions share one build of at least 140")
+        check(!builds.isEmpty && versions == Array(repeating: "MARKETING_VERSION: \"1.0.\(builds[0])\"", count: builds.count),
+              "version 1.0.140 or later, matching the build")
         let libraries = try source("iosApp/iosApp/Screens/Browse/LibrariesTabView.swift")
         check(libraries.contains("LibraryDockModel()") && libraries.contains(".floatingPageDock(dock, isShown: usesDock && !dockIsInSlot)"),
               "accepted navigation pills untouched")

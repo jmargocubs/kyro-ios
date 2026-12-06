@@ -135,7 +135,8 @@ enum KyroBuild141HostChecks {
               "paused transport is retained and stale queued events cannot route after ownership changes")
         check(arbiter.contains("if !isCurrentClaimant(owner)") && arbiter.contains("next.restore()"),
               "suspended owner cannot disable a current owner's commands")
-        check(sources.contains("KyroMusicSourceCover(style: .style(for: collection))") &&
+        // Build 159 (ed72127c) draws the cover from the source brand; sizing and labels unchanged.
+        check(sources.contains("KyroRadioSourceCover(brand: brand)") && sources.contains("brand: .music(collection)") &&
               sources.contains("size: 132") && sources.contains("library.providerNames(collection)"),
               "offline cover replaces art only and keeps sizing and provider labels")
         check(content.contains("KyroGlobalDestination.moreDestinations(primary: kyroNavigation.tabDestinations)") &&

@@ -477,7 +477,11 @@ enum KyroBuild155HostChecks {
         func source(_ path: String) throws -> String { try String(contentsOfFile: root + "/iosApp/iosApp/Kyro/" + path, encoding: .utf8) }
         let player = try source("Radio/KyroRadioPlayer.swift")
         check(player.components(separatedBy: "AVPlayer(playerItem:").count == 2, "one AVPlayer per station: no extra stream for metadata")
-        check(player.contains("center.nextTrackCommand.isEnabled = false") && player.contains("center.changePlaybackPositionCommand.isEnabled = false"),
+        // Next/previous switch stations (Build 143 station controls, af402c2e); never songs or seeking.
+        check(player.contains("add(center.nextTrackCommand) { _ in KyroRadioStationNavigator.shared.step(1) }")
+              && player.contains("center.changePlaybackPositionCommand.isEnabled = false")
+              && player.contains("center.skipForwardCommand.isEnabled = false")
+              && player.contains("center.skipBackwardCommand.isEnabled = false"),
               "no next-song, seek or scrub commands on a live stream")
         check(!player.contains("shuffleCommand") && !player.contains("repeatCommand"), "no shuffle or repeat")
         check(player.contains("clearTrack(publish: false)\n        tapContext = nil"), "tearing down a connection clears the song")

@@ -167,7 +167,11 @@ enum KyroBuild130HostChecks {
         check(player.contains("status.publish(machine)"), "every transition publishes through the status")
         check(player.contains("if machine != beforeMachine { updateSystemMedia() }"),
               "no-op transitions skip the Lock Screen update")
-        check(player.contains("guard next != track else { return }"), "stream metadata only writes a changed track")
+        // Build 155 (a7927a54) compares song identity and rewrites only when a later
+        // observation adds album details; the same song otherwise returns early.
+        check(player.contains("if let track, track.identity == next.identity {")
+              && player.contains("/// Makes `next` the current song unless it is the same song."),
+              "stream metadata only writes a changed track")
 
         let shelf = try source("iosApp/iosApp/Control/iOS/NowPlayingShelf.swift")
         check(shelf.contains("KyroRadioPlayer.shared.hasSession"), "the app-wide slot reads only hasSession")

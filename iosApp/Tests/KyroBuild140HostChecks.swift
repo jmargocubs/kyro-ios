@@ -145,7 +145,11 @@ enum KyroBuild140HostChecks {
         check(engine.contains("LoadOptions(isLive: plan.isLive, audioOnly: plan.audioOnly")
               && engine.contains("preferredDecodePath: plan.softwareDecode ? .software : .automatic"),
               "IPTV loads use the live audio-only plan")
-        check(!engine.contains("ownsSoftwareNowPlaying = true") && !engine.contains("audioNowPlayingSession"),
+        // Build 162 (af402c2e) routes Radio's metadata into the audio route's own
+        // MPNowPlayingSession; the wrapper may only read that session, never claim it.
+        check(!engine.contains("ownsSoftwareNowPlaying = true")
+              && engine.components(separatedBy: "audioNowPlayingSession").count == 2
+              && engine.contains("var nowPlayingSession: MPNowPlayingSession? { engine?.audioNowPlayingSession }"),
               "the engine never takes Now Playing from Radio")
         check(engine.contains("AetherAudioSessionOwnership.Claim(engine: engine)")
               && engine.contains("canReleaseSharedSession(excluding:"), "shared audio session ownership respected")
@@ -155,7 +159,8 @@ enum KyroBuild140HostChecks {
         // Player integration: one session, AVPlayer kept for Radio Browser.
         check(player.contains("if station.iptv != nil {\n            startIPTV(url, generation: generation)"),
               "IPTV stations go to AetherEngine")
-        check(player.contains("let item = AVPlayerItem(asset: AVURLAsset(url: url))")
+        // Build 158 (be535fc3) adds only the station's own M3U headers to the asset.
+        check(player.contains("let options: [String: Any]? = station?.streamHeaders.map { [\"AVURLAssetHTTPHeaderFieldsKey\": $0] }\n        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))")
               && player.contains("item.preferredForwardBufferDuration = 8"), "Internet Radio's AVPlayer path is unchanged")
         check(player.contains("iptvEngine?.stop(releaseAudioSession: false)"), "every teardown stops the IPTV engine too")
         check(player.contains("guard generation == machine.generation, machine.isActive else { return }"),

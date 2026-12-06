@@ -9,7 +9,8 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -parse-as-library -o "$OUTPUT/build129" \
   iosApp/iosApp/Kyro/LiveTVNavigation/KyroLiveTVDestination.swift \
   iosApp/iosApp/Kyro/LiveTVNavigation/KyroNavigationHandleTrace.swift \
   iosApp/iosApp/LiveTV/LiveTVModels.swift \
-  iosApp/iosApp/LiveTV/Archive/LiveTVArchiveModels.swift \
+  iosApp/iosApp/LiveTV/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline,QualityVariants}.swift \
+  iosApp/iosApp/LiveTV/EPG/*.swift \
   iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift \
   iosApp/iosApp/Shared/KyroLifecycleJournal.swift \
   iosApp/iosApp/Kyro/Radio/KyroRadioModels.swift \

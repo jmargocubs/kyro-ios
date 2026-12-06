@@ -95,7 +95,11 @@ enum KyroBuild153PodcastChecks {
         check(discover.contains("recommendationControls.latest(for:") && discover.contains("remember(result"), "shelves stay stable")
         check(discover.contains("await library.restoreAll()") && discover.contains("categorized:"), "categories restored before ranking")
         let library = source("iosApp/iosApp/Kyro/Podcasts/KyroPodcastLibrary.swift")
-        check(library.contains("result.show.categories") && library.contains("categoriesRestored"), "cached categories restored")
+        // cfd29e1d generalized this to fillMetadata (categories plus other empty fields), saved after restoreAll.
+        check(library.contains("if fillMetadata(show.id, from: result.show) { metadataRestored = true }")
+              && library.contains("if (show.categories ?? []).isEmpty, !(source.categories ?? []).isEmpty { show.categories = source.categories }")
+              && library.contains("for (show, result) in batch { restored(result, for: show) }\n        }\n        saveRestoredMetadata()"),
+              "cached categories restored")
         let catalogSource = source("iosApp/iosApp/Kyro/Podcasts/KyroPodcastRecommendationCatalog.swift")
         check(!catalogSource.contains("subscription") || catalogSource.contains("never shows"), "catalogue receives only genres")
 
@@ -305,8 +309,13 @@ enum KyroBuild153AlertChecks {
         check(widgetView.contains("kind != .podcastLauncher") && widgetView.contains("kind == .radio || kind == .podcastLauncher"),
               "launchers do not depend on the shared container")
         let project = source("iosApp/project.yml")
-        check(project.components(separatedBy: "CURRENT_PROJECT_VERSION: 161").count == 5, "four iOS products are Build 161")
-        check(project.components(separatedBy: "MARKETING_VERSION: \"1.0.161\"").count == 5, "version 1.0.161")
+        // Also a regression gate for later builds (as 5bd1d6cb did for Build 165).
+        let projectLines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let builds = projectLines.compactMap { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") ? Int($0.dropFirst(25)) : nil }.filter { $0 >= 161 }
+        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: \"1.0.") && $0 != "MARKETING_VERSION: \"1.0.0\"" }
+        check(builds.count == 4 && Set(builds).count == 1, "four iOS products share one build of at least 161")
+        check(builds.count == 4 && versions == Array(repeating: "MARKETING_VERSION: \"1.0.\(builds[0])\"", count: 4),
+              "marketing version matches the build (1.0.161 or later)")
 
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try status(.needsProfile).write(to: folder)

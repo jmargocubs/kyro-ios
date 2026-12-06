@@ -112,7 +112,9 @@ enum KyroBuild136HostChecks {
         let home = try read("Kyro/Home/KyroHomeShelves.swift")
         check(shells.contains("LazyHStack") && shells.contains("prefix(12)") && shells.contains("decodeSize: 144"),
               "directory previews cap items and reuse a fixed artwork decode size")
-        check(radio.contains("LazyVGrid") && radio.contains(".swipeActions") && radio.contains("favorites(matching: searchText, sort: sort)"),
+        // ff69dbf9 unified Internet Radio and IPTV favorites behind one search/sort.
+        check(radio.contains("LazyVGrid") && radio.contains(".swipeActions")
+              && radio.contains("KyroUnifiedRadioFavorites.matching(all, query: searchText, sourceID: activeSource, sort: sort)"),
               "grid and list share existing search/sort with removal retained")
         check(podcast.contains("KyroAudioHeader") && radio.contains("KyroAudioHeader") &&
               podcast.contains("KyroRadioPageNowPlayingBar()") && radio.contains("KyroRadioPageNowPlayingBar()"),

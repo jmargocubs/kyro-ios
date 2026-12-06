@@ -3,14 +3,8 @@ import AppKit
 import Foundation
 import SwiftUI
 
-struct EPGProgram {
-    let id = ""
-    let channelID = ""
-    let title = ""
-    let start = Date()
-    let end = Date()
-    let summary: String? = nil
-}
+// EPGProgram comes from LiveTV/EPG (compiled by the runner) since catch-up
+// archive models (Build 165) depend on the real programme type.
 
 enum KyroPerformanceDiagnostics {
     static func playbackBuffering(_ isBuffering: Bool) {}

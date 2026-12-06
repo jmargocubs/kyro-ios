@@ -213,7 +213,8 @@ enum KyroBuild143HostChecks {
         check(browser.contains("case library = \"Library\", discover = \"Discover\", upNext = \"Up Next\"")
               && !browser.contains("playlists = \"Playlists\""), "exactly three Podcast sections")
         check(discover.contains("case .playlists: KyroPodcastPlaylistsHome()")
-              && discover.contains("static let shortcuts: [Shelf] = [.latest, .continueListening, .downloads, .saved, .playlists, .history, .statistics]"),
+              // 86c46dbf moved Continue Listening into the resume shelf (Build 161 checks cover it).
+              && discover.contains("static let shortcuts: [Shelf] = [.latest, .downloads, .saved, .playlists, .history, .statistics]"),
               "Playlists and the other shortcuts live in Library, with Statistics directly below History")
         for name in ["Shows", "Latest", "Saved", "Downloads", "History"] {
             check(discover.contains("\"\(name)\""), "Build 135 shelf name \(name) kept")

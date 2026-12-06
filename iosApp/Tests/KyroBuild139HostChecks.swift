@@ -309,7 +309,8 @@ enum KyroBuild139HostChecks {
         check(player.contains("guard station.iptv == nil, station.customSourceID == nil else { return }"),
               "IPTV (and custom-source) plays are never reported to Radio Browser")
         check(player.contains("KyroPlaybackExclusivity.shared.register(self, source: .radio)"), "Radio exclusivity unchanged")
-        check(views.contains("case .iptv(let entry):") && views.contains("KyroIPTVFavoriteRows(searchText: searchText)"),
+        // ff69dbf9: one favorites list holds both sources (music.unifiedFavorites).
+        check(views.contains("case .iptv(let entry):") && views.contains("let all = music.unifiedFavorites"),
               "Library and History show both sources")
         check(views.contains("KyroRadioSourcesShelf(") && views.contains("KyroIPTVSearchResults(text: searchText, scope: scope)"),
               "Discover sources and unified search")
