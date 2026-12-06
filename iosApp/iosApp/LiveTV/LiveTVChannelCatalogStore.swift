@@ -437,6 +437,50 @@ actor LiveTVChannelCatalogStore {
         return channels
     }
 
+    /// Light rows for ranking a search: every match of `page`'s predicate, in catalog order, without
+    /// stream or logo URLs. Nil for an unusable query; stops at `limit` (the caller then keeps
+    /// catalog order).
+    struct SearchCandidate: Sendable {
+        let id: String
+        let guideID: String?
+        let name: String
+        let category: String
+        let ordinal: Int
+    }
+
+    func searchCandidates(providerID: UUID, query: String, category: String? = nil,
+                          favoritesOnly: Bool = false, limit: Int) -> [SearchCandidate]? {
+        guard let search = Self.expression(query) else { return nil }
+        let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
+        let categoryFilter = category == nil ? "" : " AND i.category=?"
+        guard let statement = try? prepare("""
+            SELECT i.id,i.guide_id,i.name,i.category,i.ordinal
+            FROM channel_items i JOIN channel_active a
+              ON i.provider=a.provider AND i.generation=a.generation
+            \(favoriteJoin)
+            WHERE i.provider=?\(categoryFilter)
+              AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)
+            ORDER BY i.ordinal LIMIT ?
+            """) else { return nil }
+        defer { sqlite3_finalize(statement) }
+        bind(providerID.uuidString, 1, statement)
+        var next: Int32 = 2
+        if let category { bind(category, next, statement); next += 1 }
+        bind(search, next, statement)
+        sqlite3_bind_int(statement, next + 1, Int32(max(limit, 1)))
+        var rows: [SearchCandidate] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if rows.count.isMultiple(of: 1_024), Task.isCancelled { return nil }
+            guard let id = sqlite3_column_text(statement, 0), let name = sqlite3_column_text(statement, 2),
+                  let category = sqlite3_column_text(statement, 3) else { continue }
+            rows.append(SearchCandidate(id: String(cString: id),
+                                        guideID: sqlite3_column_text(statement, 1).map { String(cString: $0) },
+                                        name: String(cString: name), category: String(cString: category),
+                                        ordinal: Int(sqlite3_column_int64(statement, 4))))
+        }
+        return rows
+    }
+
     func channel(providerID: UUID, id: String) -> LiveTVChannel? {
         guard id.hasPrefix(providerID.uuidString + ":") else { return nil }
         guard let statement = try? prepare("""

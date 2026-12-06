@@ -116,7 +116,7 @@ struct UnifiedSearchLiveTVSource {
         Self(search: { query, providerID, revision in
             guard service.selectedProviderID == providerID, service.channelCatalogRevision == revision else { return nil }
             #if os(iOS)
-            let page = await service.channelPage(providerID: providerID, query: query, limit: 200)
+            let page = await service.channelPage(providerID: providerID, query: query, limit: 200, ranked: true)
             let result = (page, page.count)
             #else
             async let page = service.channelPage(providerID: providerID, query: query, limit: 200)
@@ -713,14 +713,9 @@ final class UnifiedSearchCoordinator {
             guard let found = await liveTVSource.search(query, providerID, expected.catalogRevision),
                   !Task.isCancelled, queryToken == queryGeneration, liveToken == liveTVGeneration,
                   catalogSnapshot().identity == expected else { return }
-            #if os(iOS)
-            let term = KyroSearchMatch.normalize(query)
-            let channels = found.channels.rankedByRelevance {
-                KyroSearchMatch.relevance(title: $0.name, metadata: [$0.category], normalized: term)
-            }
-            #else
+            // iOS pages arrive ranked by `LiveTVChannelRelevance`, the order the Live TV tab uses;
+            // a generic title ranking here would lift numbered event feeds above the network.
             let channels = found.channels
-            #endif
             liveTVResults = channels.enumerated().map { ordinal, channel in
                 UnifiedLiveTVSearchResult(id: channel.id, name: channel.name, category: channel.category,
                                           ordinal: ordinal, logoURL: Self.safeLogoURL(channel.logoURL))

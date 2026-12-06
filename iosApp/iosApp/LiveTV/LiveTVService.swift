@@ -285,12 +285,23 @@ final class LiveTVService {
 
     /// Provider-scoped bounded query for the in-progress iOS UI migration. The actor keeps all
     /// SQL work off the main actor; callers discard results if the provider or revision changes.
+    ///
+    /// `ranked` orders a search by `LiveTVChannelRelevance` (the Live TV tab and Search). Other
+    /// lookups (Sports matching, Radio) keep the provider's order and their result sets.
     func channelPage(providerID: UUID, query: String = "", category: String? = nil,
-                     favoritesOnly: Bool = false, offset: Int = 0, limit: Int = 100) async -> [LiveTVChannel] {
+                     favoritesOnly: Bool = false, offset: Int = 0, limit: Int = 100,
+                     ranked: Bool = false) async -> [LiveTVChannel] {
         guard providers.contains(where: { $0.id == providerID }) else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore(),
            await store.count(providerID: providerID) > 0 {
             guard await synchronizeFavoritesIfNeeded(providerID: providerID, store: store) else { return [] }
+            if ranked, let ids = await rankedSearchIDs(providerID: providerID, query: query, category: category,
+                                                       favoritesOnly: favoritesOnly, store: store,
+                                                       firstPage: offset == 0) {
+                let start = min(max(0, offset), ids.count)
+                let end = min(start + min(max(limit, 1), 200), ids.count)
+                return await store.channels(providerID: providerID, ids: Array(ids[start..<end]), limit: 200)
+            }
             return await store.page(providerID: providerID, query: query, category: category,
                                     favoritesOnly: favoritesOnly, offset: offset, limit: limit)
         }
@@ -298,9 +309,17 @@ final class LiveTVService {
         // updating. Keep that bounded-to-40K compatibility path until the next successful import.
         let catalog = channelCatalogs[providerID] ?? []
         let favorites = favoriteChannelIDs
+        let rankedIDs = ranked
+            ? await rankedSearchIDs(providerID: providerID, query: query, category: category,
+                                    favoritesOnly: favoritesOnly, store: nil, firstPage: offset == 0)
+            : nil
         return await Task.detached(priority: .userInitiated) {
-            let filtered = LiveTVChannelFiltering.filter(catalog, query: query, category: category,
+            var filtered = LiveTVChannelFiltering.filter(catalog, query: query, category: category,
                                                          favoritesOnly: favoritesOnly, favoriteIDs: favorites)
+            if let rankedIDs {
+                let byID = Dictionary(filtered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                filtered = rankedIDs.compactMap { byID[$0] }
+            }
             let start = min(max(0, offset), filtered.count)
             let end = min(start + min(max(limit, 1), 200), filtered.count)
             return Array(filtered[start..<end])
@@ -333,17 +352,97 @@ final class LiveTVService {
     }
 
     func channelOffset(providerID: UUID, channelID: String, query: String = "", category: String? = nil,
-                       favoritesOnly: Bool = false) async -> Int? {
+                       favoritesOnly: Bool = false, ranked: Bool = false) async -> Int? {
         guard providers.contains(where: { $0.id == providerID }) else { return nil }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
+            if ranked, let ids = await rankedSearchIDs(providerID: providerID, query: query, category: category,
+                                                       favoritesOnly: favoritesOnly, store: store, firstPage: false) {
+                return ids.firstIndex(of: channelID)
+            }
             return await store.offset(providerID: providerID, channelID: channelID, query: query,
                                       category: category, favoritesOnly: favoritesOnly)
+        }
+        if ranked, let ids = await rankedSearchIDs(providerID: providerID, query: query, category: category,
+                                                   favoritesOnly: favoritesOnly, store: nil, firstPage: false) {
+            return ids.firstIndex(of: channelID)
         }
         let catalog = channelCatalogs[providerID] ?? []
         let filtered = LiveTVChannelFiltering.filter(catalog, query: query, category: category,
                                                      favoritesOnly: favoritesOnly,
                                                      favoriteIDs: favoriteChannelIDs)
         return filtered.firstIndex { $0.id == channelID }
+    }
+
+    private struct RankedSearchKey: Equatable {
+        let providerID: UUID
+        let revision: Int
+        let query: String
+        let category: String?
+        let favoritesOnly: Bool
+        let usesStore: Bool
+    }
+
+    /// The last search's ranked IDs (nil: keep catalog order), so later pages and offsets read the
+    /// order the first page did. A first page reranks after five minutes for fresher guide evidence.
+    @ObservationIgnored private var rankedSearch: (key: RankedSearchKey, ids: [String]?, at: Date)?
+    @ObservationIgnored private var rankedSearchTask: (key: RankedSearchKey, task: Task<[String]?, Never>)?
+
+    /// Channel search order (`LiveTVChannelRelevance`). Reads only the channel database or the
+    /// legacy snapshot and the guide already on the device; never probes a stream.
+    private func rankedSearchIDs(providerID: UUID, query: String, category: String?, favoritesOnly: Bool,
+                                 store: LiveTVChannelCatalogStore?, firstPage: Bool) async -> [String]? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let key = RankedSearchKey(providerID: providerID, revision: channelCatalogRevision, query: trimmed,
+                                  category: category, favoritesOnly: favoritesOnly, usesStore: store != nil)
+        if let cached = rankedSearch, cached.key == key,
+           !firstPage || Date().timeIntervalSince(cached.at) < 300 { return cached.ids }
+        if let pending = rankedSearchTask, pending.key == key { return await pending.task.value }
+
+        let favorites = favoriteChannelIDs
+        let guide = guideIndexes[providerID]
+        let legacy = store == nil ? (channelCatalogs[providerID] ?? []) : []
+        let limit = LiveTVChannelRelevance.maximumRankedMatches
+        let task = Task.detached(priority: .userInitiated) { () -> [String]? in
+            var candidates: [LiveTVChannelRelevance.Candidate] = []
+            if let store {
+                guard let rows = await store.searchCandidates(providerID: providerID, query: trimmed,
+                                                              category: category, favoritesOnly: favoritesOnly,
+                                                              limit: limit + 1),
+                      rows.count <= limit else { return nil }
+                candidates = rows.map {
+                    .init(id: $0.id, name: $0.name, category: $0.category, ordinal: $0.ordinal,
+                          isFavorite: favorites.contains($0.id), guideID: $0.guideID)
+                }
+            } else {
+                let filtered = LiveTVChannelFiltering.filter(legacy, query: trimmed, category: category,
+                                                             favoritesOnly: favoritesOnly, favoriteIDs: favorites)
+                guard filtered.count <= limit else { return nil }
+                candidates = filtered.enumerated().map {
+                    .init(id: $1.id, name: $1.name, category: $1.category, ordinal: $0,
+                          isFavorite: favorites.contains($1.id), guideID: $1.guideID)
+                }
+            }
+            guard !Task.isCancelled else { return nil }
+            let now = Date()
+            var lookups = 0
+            let ranked = LiveTVChannelRelevance.ranked(candidates, query: trimmed) { candidate in
+                // Guide evidence for event feeds only, from guide data already loaded; a feed
+                // the guide has not loaded stays unknown rather than inactive.
+                guard let guide, lookups < 400,
+                      let channelKey = guide.channelKey(guideID: candidate.guideID, name: candidate.name),
+                      guide.isResident(channelKey: channelKey) else { return .unknown }
+                lookups += 1
+                let pair = guide.nowNext(channelKey: channelKey, at: now)
+                return pair.current != nil ? .airing : (pair.next != nil ? .upcoming : .finished)
+            }
+            return Task.isCancelled ? nil : ranked.map(\.id)
+        }
+        rankedSearchTask = (key, task)
+        let ids = await task.value
+        if rankedSearchTask?.key == key { rankedSearchTask = nil }
+        rankedSearch = (key, ids, Date())
+        return ids
     }
 
     func programSearchAssociations(providerID: UUID) async -> [EPGProgramChannel] {
@@ -2326,7 +2425,20 @@ extension LiveTVService {
 
 #if os(iOS)
 /// Build 162: the paged channel lists read the catalog through this narrow interface.
-extension LiveTVService: LiveTVChannelPageSource {}
+extension LiveTVService: LiveTVChannelPageSource {
+    /// Paged lists show searches in relevance order; an empty query is unaffected.
+    func channelPage(providerID: UUID, query: String, category: String?, favoritesOnly: Bool,
+                     offset: Int, limit: Int) async -> [LiveTVChannel] {
+        await channelPage(providerID: providerID, query: query, category: category, favoritesOnly: favoritesOnly,
+                          offset: offset, limit: limit, ranked: true)
+    }
+
+    func channelOffset(providerID: UUID, channelID: String, query: String, category: String?,
+                       favoritesOnly: Bool) async -> Int? {
+        await channelOffset(providerID: providerID, channelID: channelID, query: query, category: category,
+                            favoritesOnly: favoritesOnly, ranked: true)
+    }
+}
 #endif
 
 #if os(iOS)
