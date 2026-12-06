@@ -615,7 +615,7 @@ enum XtreamResponseParser {
 enum LiveTVPlaybackFailure: Equatable {
     case itemFailure, stalled, startupTimeout, authentication, network, timeout, unknown
     case refused, rateLimited, unsupportedStream, audioUnavailable, streamEnded, sourceLost
-    case otherVideoActive, engineUnavailable
+    case otherVideoActive, engineUnavailable, storageFull
 
     static func classify(domain: String, code: Int) -> Self {
         if domain == NSURLErrorDomain {
@@ -646,6 +646,7 @@ enum LiveTVPlaybackFailure: Equatable {
         case .sourceLost: "The live stream keeps dropping. Try the channel again."
         case .otherVideoActive: "A video is still playing in Picture in Picture. Close it, then try again."
         case .engineUnavailable: "The Live TV player could not start. Try again."
+        case .storageFull: "This device is out of storage space for the stream. Free up some space, then try again."
         case .authentication: "The provider rejected this stream request. Check the account or channel access."
         case .network: "The channel could not be reached. Check your connection or provider availability."
         case .timeout: "The channel request timed out. The provider may be slow or unavailable."
@@ -664,9 +665,19 @@ extension LiveTVPlaybackFailure {
         case "sourceOpenFailed", "liveSourceUnavailable", "sourceCertificateRejected": return .network
         case "noPlayableTrackWithinBudget", "nativeItemFailed", "masterPlaylistRejected",
              "softwarePipelineFailed", "hlsPlaylistOnRawLivePath", "demuxedAudioLiveUnsupported",
-             "dolbyVisionRequiresHardware", "customSourceProbeFailed": return .unsupportedStream
-        case "audioSessionFailed", "audioBridgeProducedNoOutput": return .audioUnavailable
+             "dolbyVisionRequiresHardware", "customSourceProbeFailed",
+             // The stream's segment or encryption layout, or an origin whose byte ranges point
+             // elsewhere: retrying the same stream cannot help.
+             "hlsFormatUnsupported", "sourceFabricatesRanges": return .unsupportedStream
+        case "audioSessionFailed", "audioBridgeProducedNoOutput", "audioTrackSwitchFailed": return .audioUnavailable
         case "liveReloadNeverReady", "reloadFailed": return .sourceLost
+        // A non-live source (catch-up) died without producing, or after its revive budget.
+        case "vodSourceFailed": return .streamEnded
+        // An HLS ingest validation, decryption or stall failure; the code says which.
+        case "hlsIngestFailed": return .itemFailure
+        // The segment cache's volume is full. The stream is fine; the same load works once space
+        // is freed, so the viewer is told that rather than to pick another channel.
+        case "storageExhausted": return .storageFull
         default: return .unknown
         }
     }

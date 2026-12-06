@@ -130,3 +130,9 @@ If Build 10 is rejected, Build 9 stays installable from its catalog row. The
 source baseline is `kyro/ios-accepted-build9`. Moving `kyro/ios` back is a branch
 rewind and needs Jon's explicit approval. Nothing is lost, since `4e5e6191`
 stays on its tag and the staging branches.
+
+### Staged after Build 10
+
+| Change | Evidence |
+| --- | --- |
+| Live TV maps every AetherEngine error kind to a specific message. Six kinds (`storageExhausted`, `vodSourceFailed`, `hlsIngestFailed`, `hlsFormatUnsupported`, `sourceFabricatesRanges`, `audioTrackSwitchFailed`) used to show "Playback failed for an unknown reason". A full device now says to free storage instead of suggesting another channel. The catch-up URL fallback and the music audio-only fallback are unchanged. | `scripts/run-livetv-failure-host-checks.sh`: 44 checks, including one per engine kind read from the engine source. It fails on the old mapping. Live TV 165/166, Build 129, channel relevance and Rooms suites pass. Rooms Release compile succeeded. |
