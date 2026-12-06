@@ -1,4 +1,5 @@
 import AetherEngine
+import OSLog
 import SwiftUI
 
 /// Full-screen video player. Thin shell around `PlayerViewModel` that picks
@@ -36,11 +37,14 @@ struct PlayerView: View {
     let onPlaybackStarted: (() -> Void)?
     let onDismissRequested: (() -> Void)?
 
+    #if os(iOS)
+    @State private var startup = PlayerStartup<PlayerViewModel>()
+    private static let startupLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.cubbiestream.kyro",
+                                              category: "Player")
+    #else
     @StateObject private var viewModelBox: PlayerViewModelBox
-    private var viewModel: PlayerViewModel {
-        get { viewModelBox.model }
-        nonmutating set { viewModelBox.model = newValue }
-    }
+    private var viewModel: PlayerViewModel { viewModelBox.model }
+    #endif
     @State private var didNotifyPlaybackStarted = false
     @State private var showsPartyPanel = false
     /// The loading spinner is up, on its show delay and minimum time.
@@ -106,7 +110,9 @@ struct PlayerView: View {
     ) {
         self.contentId = contentId
         self.libraryId = libraryId
+        #if !os(iOS)
         _viewModelBox = StateObject(wrappedValue: PlayerViewModelBox(PlayerViewModel(libraryId: libraryId)))
+        #endif
         self.preferredFileId = preferredFileId
         self.pinsVersion = pinsVersion
         self.preferredAudioTrackIndex = preferredAudioTrackIndex
@@ -125,11 +131,59 @@ struct PlayerView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        ZStack {
+            Color.black.ignoresSafeArea()
+            switch startup.state {
+            case .idle:
+                EmptyView()
+            case .ready(let model):
+                playbackBody(model)
+            case .failed:
+                errorView(
+                    AppLanguage.string(.playerErrorCouldNotStartRetry),
+                    retry: (AppLanguage.string(.commonTryAgain), {
+                        startup.allowRetry()
+                        startPresentation()
+                    }),
+                    goBack: { closePresentation() }
+                )
+                .padding(.horizontal)
+            }
+        }
+        .background {
+            MovieCoverAppearanceHost { scene in
+                appearedPlayerScene = scene
+                orientationCoordinator.movieCoverDidAppear(in: scene)
+            }
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
+        .onAppear { startPresentation() }
+        .onDisappear {
+            if case .ready(let model) = startup.state {
+                model.playerPresentationDidDisappear()
+            }
+            if didActivatePlayerOrientation {
+                orientationCoordinator.deactivatePlayer()
+                didActivatePlayerOrientation = false
+                PlayerScreenBrightness.shared.restore()
+            }
+        }
+        .siloStatusBarHidden()
+        .navigationBarHidden(true)
+        .preferredColorScheme(.dark)
+        #else
+        playbackBody(viewModel)
+        #endif
+    }
+
+    private func playbackBody(_ viewModel: PlayerViewModel) -> some View {
         PlayerSurfaceLayout(
             isPreview: viewModel.showNextUpScreen,
             fitsSafeArea: viewModel.settings.videoGravity == .fit
         ) {
-            playerSurface()
+            playerSurface(viewModel)
                 .opacity(viewModel.error == nil ? 1 : 0)
                 .accessibilityHidden(viewModel.error != nil)
         } content: {
@@ -150,10 +204,10 @@ struct PlayerView: View {
                         // Close always leaves the player. Keep Watching is its own
                         // pill wherever the screen offers it (`nextUpOffersKeepWatching`).
                         // The tvOS Menu button still keeps watching (onExitCommand).
-                        onClose: { dismissPlayer() },
+                        onClose: { dismissPlayer(viewModel) },
                         onStopShuffling: {
                             viewModel.stopShuffling()
-                            dismissPlayer()
+                            dismissPlayer(viewModel)
                         }
                     )
                 }
@@ -165,18 +219,22 @@ struct PlayerView: View {
                 // Build 163: the cinematic loading screen until the first frame, and the
                 // artwork behind a start that failed. Its own container scopes the fade.
                 ZStack {
-                    if cinematicPhase != .hidden {
-                        PlayerCinematicLoadingView(content: cinematicContent, phase: cinematicPhase,
+                    if cinematicPhase(viewModel) != .hidden {
+                        PlayerCinematicLoadingView(content: cinematicContent(viewModel), phase: cinematicPhase(viewModel),
                                                    // Build 164: no portrait artwork before a landscape start turns.
                                                    holdsArtwork: holdsStartupArtwork,
-                                                   onCancel: { dismissPlayer() })
+                                                   onCancel: { dismissPlayer(viewModel) })
                             .transition(.opacity)
                     }
                 }
-                .animation(.easeOut(duration: 0.35), value: cinematicPhase)
+                .animation(.easeOut(duration: 0.35), value: cinematicPhase(viewModel))
                 #endif
                 if let error = viewModel.error {
-                    errorView(error)
+                    errorView(
+                        error,
+                        retry: viewModel.errorIsRetryable ? (viewModel.retryButtonTitle, { viewModel.retry() }) : nil,
+                        goBack: { dismissPlayer(viewModel) }
+                    )
                         #if os(iOS)
                         // Centred in the player rather than pinned to the top
                         // edge, where it ran under the status bar in portrait
@@ -184,7 +242,7 @@ struct PlayerView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         #endif
                     #if os(iOS)
-                    loadingCloseButton
+                    loadingCloseButton(viewModel)
                     #endif
                 } else {
                     if !viewModel.showNextUpScreen {
@@ -309,7 +367,7 @@ struct PlayerView: View {
                                 bufferingPillFocus: $focusedBufferingAction,
                                 showsCornerCapsule: showsWatchPartySyncCapsule,
                                 onTimelineScrubbingChange: { isTimelineScrubbing = $0 },
-                                onDismiss: { dismissPlayer() }
+                                onDismiss: { dismissPlayer(viewModel) }
                             )
                         }
 
@@ -336,7 +394,7 @@ struct PlayerView: View {
                         // controls. tvOS gets this via Menu in `onExitCommand`.
                         if viewModel.isStartingPlayback {
                             // The cinematic screen carries its own always-visible Cancel.
-                            if cinematicPhase != .preparing { loadingCloseButton }
+                            if cinematicPhase(viewModel) != .preparing { loadingCloseButton(viewModel) }
                         } else {
                             // Invisible gestures (tap-to-toggle, double-tap skip,
                             // hold-2×, edge swipes, pinch) live in a dedicated
@@ -352,12 +410,12 @@ struct PlayerView: View {
                             MobilePlayerControls(
                                 viewModel: viewModel,
                                 showsLoadingSpinner: showsLoadingSpinner,
-                                onDismiss: { dismissPlayer() }
+                                onDismiss: { dismissPlayer(viewModel) }
                             )
                         }
                         #endif
 
-                        subtitleSyncIndicator
+                        subtitleSyncIndicator(viewModel)
                     }
 
                     // Outside the playback-only branch, so an end that stopped
@@ -394,7 +452,7 @@ struct PlayerView: View {
                             if let notice = viewModel.presentedNotice {
                                 PlayerNoticeOverlay(notice: notice)
                             }
-                            mobileBufferingPill
+                            mobileBufferingPill(viewModel)
                         }
                         // Slides in, and out when its timer runs out; a tap
                         // takes it down at once (see `selectBufferingPrimary`).
@@ -404,10 +462,10 @@ struct PlayerView: View {
                     #endif
                     #if os(iOS)
                     // Above the notice, which starts at the same corner.
-                    if viewModel.showNextUpScreen { loadingCloseButton }
+                    if viewModel.showNextUpScreen { loadingCloseButton(viewModel) }
                     #endif
 
-                    loadingSpinner
+                    loadingSpinner(viewModel)
 
                     // A party wait names its reason in the corner. The buffering
                     // pill, which already says playback is buffering, takes its
@@ -420,7 +478,7 @@ struct PlayerView: View {
                 }
             }
         }
-        .playerLoadingSpinnerVisibility(isActive: isLoadingSpinnerActive, isVisible: $showsLoadingSpinner)
+        .playerLoadingSpinnerVisibility(isActive: isLoadingSpinnerActive(viewModel), isVisible: $showsLoadingSpinner)
         #if os(iOS)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
             orientationCoordinator.refreshInterfaceOrientation()
@@ -472,7 +530,7 @@ struct PlayerView: View {
         .onExitCommand {
             if viewModel.showNextUpScreen {
                 if !viewModel.keepWatchingCurrentEpisode() {
-                    dismissPlayer()
+                    dismissPlayer(viewModel)
                 }
             } else if viewModel.isHoldSeeking {
                 viewModel.cancelHoldSeek()
@@ -487,7 +545,7 @@ struct PlayerView: View {
                 // load starts, and Menu answers it instead of exiting. The
                 // press ends there; the next Menu behaves normally.
             } else if viewModel.isStartingPlayback {
-                dismissPlayer()
+                dismissPlayer(viewModel)
             } else if viewModel.dismissIntroSkipPrompt() {
                 // The intro pill is the most transient thing on screen: Menu
                 // takes it down and the press ends there, so it can neither
@@ -497,11 +555,11 @@ struct PlayerView: View {
             } else if !viewModel.isPlaying {
                 // While paused, Menu exits the player instead of hiding the
                 // controls over a frozen frame.
-                dismissPlayer()
+                dismissPlayer(viewModel)
             } else if viewModel.showControls {
                 viewModel.dismissControls()
             } else {
-                dismissPlayer()
+                dismissPlayer(viewModel)
             }
         }
         #endif
@@ -552,7 +610,7 @@ struct PlayerView: View {
         #endif
         .onChange(of: viewModel.remoteDismissToken) { _, newValue in
             guard newValue != nil else { return }
-            dismissPlayer()
+            dismissPlayer(viewModel)
         }
         #if os(tvOS)
         // A tvOS sheet is a narrow centered card; the lobby needs the screen.
@@ -567,22 +625,9 @@ struct PlayerView: View {
             orientationCoordinator.setPlayerCovered(isPresented)
         }
         #endif
-        #if os(iOS)
-        .background {
-            MovieCoverAppearanceHost { scene in
-                appearedPlayerScene = scene
-                orientationCoordinator.movieCoverDidAppear(in: scene)
-            }
-            .frame(width: 0, height: 0)
-            .accessibilityHidden(true)
-        }
-        #endif
+        #if !os(iOS)
         .onAppear {
             if let context = watchPartyContext {
-                #if os(iOS)
-                activatePlayerOrientation()
-                viewModel.playerPresentationDidAppear()
-                #endif
                 let adapter = WatchPartyPlaybackAdapter(player: viewModel)
                 WatchPartySession.shared.bind(adapter, context: context)
                 #if os(tvOS)
@@ -590,44 +635,15 @@ struct PlayerView: View {
                 #endif
                 return
             }
-            #if os(iOS)
-            // A Picture in Picture restore re-presents this cover for a session
-            // that is still playing. Adopt that view model instead of minting a
-            // new one, and skip the load — the session never stopped.
-            if let restored = PlayerPresentationRestoration.consumeAdoption(matching: contentId) {
-                viewModel = restored
-                activatePlayerOrientation()
-                restored.playerPresentationDidAppear()
-                bindPictureInPicture(to: restored)
-                return
-            }
-            #endif
             let activeViewModel: PlayerViewModel
             if viewModel.needsReplacementForPresentation {
                 let replacement = PlayerViewModel(libraryId: libraryId)
-                viewModel = replacement
+                viewModelBox.model = replacement
                 activeViewModel = replacement
             } else {
                 activeViewModel = viewModel
             }
-            #if os(iOS)
-            activatePlayerOrientation()
-            activeViewModel.playerPresentationDidAppear()
-            bindPictureInPicture(to: activeViewModel)
-            #endif
-            activeViewModel.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)
-            activeViewModel.loadAndPlay(
-                contentId: contentId,
-                preferredFileId: preferredFileId,
-                pinsVersion: pinsVersion,
-                preferredAudioTrackIndex: preferredAudioTrackIndex,
-                preferredSubtitleTrackIndex: preferredSubtitleTrackIndex,
-                startFromBeginning: startFromBeginning,
-                resumePositionOverride: resumePositionOverride,
-                prefersLastUsedVersion: prefersLastUsedVersion,
-                offlineDownloadId: offlineDownloadId,
-                shuffle: shuffle
-            )
+            loadPresentation(activeViewModel)
             #if os(tvOS)
             TVControlReceiver.shared.registerPlayer(activeViewModel, contentId: contentId)
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -646,21 +662,14 @@ struct PlayerView: View {
         }
         #endif
         .onDisappear {
+            let viewModel = self.viewModel
             #if os(tvOS)
             timelinePreviewHideTask?.cancel()
             timelinePreviewHideTask = nil
             #endif
-            #if os(iOS)
-            viewModel.playerPresentationDidDisappear()
-            #else
             viewModel.cleanup()
-            #endif
             #if os(tvOS)
             TVControlReceiver.shared.unregisterPlayer(viewModel)
-            #endif
-            #if os(iOS)
-            orientationCoordinator.deactivatePlayer()
-            PlayerScreenBrightness.shared.restore()
             #endif
             #if os(tvOS)
             // A detail/Home read launched synchronously from this disappear
@@ -687,9 +696,55 @@ struct PlayerView: View {
         .navigationBarHidden(true)
         #endif
         .preferredColorScheme(.dark)
+        #endif
     }
 
-    private func dismissPlayer() {
+    #if os(iOS)
+    private func startPresentation() {
+        // A PiP restore adopts the running model before trying to construct a
+        // new engine. The existing session must not be restarted.
+        let restored = watchPartyContext == nil
+            ? PlayerPresentationRestoration.consumeAdoption(matching: contentId) : nil
+        guard let model = startup.open(
+            adopting: restored,
+            needsReplacement: { $0.needsReplacementForPresentation },
+            make: {
+                try PlayerViewModel(libraryId: libraryId, makeController: { try AetherPlaybackController() })
+            },
+            onFailure: { error in
+                Self.startupLogger.error("Local video engine initialization failed: \(String(describing: error), privacy: .private)")
+            }
+        ) else { return }
+
+        activatePlayerOrientation()
+        model.playerPresentationDidAppear()
+        if let context = watchPartyContext {
+            let adapter = WatchPartyPlaybackAdapter(player: model)
+            WatchPartySession.shared.bind(adapter, context: context)
+            return
+        }
+        bindPictureInPicture(to: model)
+        if restored == nil { loadPresentation(model) }
+    }
+    #endif
+
+    private func loadPresentation(_ model: PlayerViewModel) {
+        model.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)
+        model.loadAndPlay(
+            contentId: contentId,
+            preferredFileId: preferredFileId,
+            pinsVersion: pinsVersion,
+            preferredAudioTrackIndex: preferredAudioTrackIndex,
+            preferredSubtitleTrackIndex: preferredSubtitleTrackIndex,
+            startFromBeginning: startFromBeginning,
+            resumePositionOverride: resumePositionOverride,
+            prefersLastUsedVersion: prefersLastUsedVersion,
+            offlineDownloadId: offlineDownloadId,
+            shuffle: shuffle
+        )
+    }
+
+    private func dismissPlayer(_ viewModel: PlayerViewModel) {
         if watchPartyContext != nil, WatchPartySession.shared.isEngaged, viewModel.remoteDismissToken == nil {
             showsPartyPanel = true
             return
@@ -777,7 +832,7 @@ struct PlayerView: View {
     /// `MobilePlayerGestureLayer`, mounted above this surface.
     ///
     /// Aether owns native/software route selection behind this one surface.
-    private func playerSurface() -> some View {
+    private func playerSurface(_ viewModel: PlayerViewModel) -> some View {
         AetherPlayerSurface(engine: viewModel.aetherEngine)
             .background(Color.black)
             .overlay {
@@ -812,10 +867,10 @@ struct PlayerView: View {
     // MARK: - Loading spinner
 
     /// Over playback only: the Next Up screen shows its own progress.
-    private var isLoadingSpinnerActive: Bool {
+    private func isLoadingSpinnerActive(_ viewModel: PlayerViewModel) -> Bool {
         #if os(iOS)
         // The cinematic screen shows its own indicator until the first frame.
-        viewModel.isWaitingToPlay && !viewModel.showNextUpScreen && cinematicPhase != .preparing
+        viewModel.isWaitingToPlay && !viewModel.showNextUpScreen && cinematicPhase(viewModel) != .preparing
         #else
         viewModel.isWaitingToPlay && !viewModel.showNextUpScreen
         #endif
@@ -824,12 +879,12 @@ struct PlayerView: View {
     #if os(iOS)
     // MARK: - Cinematic loading (Build 163)
 
-    private var cinematicPhase: PlayerCinematicPhase {
+    private func cinematicPhase(_ viewModel: PlayerViewModel) -> PlayerCinematicPhase {
         .make(isStartingPlayback: viewModel.isStartingPlayback, hasError: viewModel.error != nil,
               hasStartedPlayback: viewModel.hasStartedPlayback, showsNextUp: viewModel.showNextUpScreen)
     }
 
-    private var cinematicContent: PlayerCinematicContent {
+    private func cinematicContent(_ viewModel: PlayerViewModel) -> PlayerCinematicContent {
         let metadata = viewModel.metadata
         return .resolve(
             hint: cinematicHint, presentedContentId: contentId,
@@ -847,17 +902,17 @@ struct PlayerView: View {
     #if os(iOS)
     /// While the iPhone and iPad controls show, the spinner takes the
     /// play/pause button's place instead.
-    private var loadingSpinnerSitsInControls: Bool {
+    private func loadingSpinnerSitsInControls(_ viewModel: PlayerViewModel) -> Bool {
         !viewModel.isStartingPlayback && viewModel.showControls
     }
     #endif
 
     /// Centered on the picture: above the fold in the tabletop posture, and
     /// on tvOS below the player menu's panel while it is open.
-    private var loadingSpinner: some View {
+    private func loadingSpinner(_ viewModel: PlayerViewModel) -> some View {
         ZStack {
             #if os(iOS)
-            if showsLoadingSpinner && !loadingSpinnerSitsInControls {
+            if showsLoadingSpinner && !loadingSpinnerSitsInControls(viewModel) {
                 GeometryReader { proxy in
                     PlayerLoadingSpinner()
                         .frame(width: proxy.size.width, height: pictureHeight(in: proxy))
@@ -877,7 +932,7 @@ struct PlayerView: View {
         }
         #if os(iOS)
         // Moves with the controls' own fade.
-        .animation(.easeOut(duration: 0.18), value: loadingSpinnerSitsInControls)
+        .animation(.easeOut(duration: 0.18), value: loadingSpinnerSitsInControls(viewModel))
         #else
         .animation(.easeOut(duration: SiloTheme.fastDuration), value: viewModel.isHUDPresented)
         #endif
@@ -896,11 +951,11 @@ struct PlayerView: View {
 
     /// The buffering prompt or undo pill is drawn. Over playback only: the Next
     /// Up screen's own controls own the input there.
+    #if os(tvOS)
     private var showsBufferingPill: Bool {
         viewModel.showBufferingPill && !viewModel.showNextUpScreen
     }
 
-    #if os(tvOS)
     /// A starting load mounts neither the press capture nor the controls, so
     /// a buffering pill gets a Select-only sink of its own then.
     private var capturesSelectForBufferingPillWhileLoading: Bool {
@@ -977,8 +1032,8 @@ struct PlayerView: View {
     }
     #else
     @ViewBuilder
-    private var mobileBufferingPill: some View {
-        if showsBufferingPill, let pill = viewModel.bufferingPill {
+    private func mobileBufferingPill(_ viewModel: PlayerViewModel) -> some View {
+        if viewModel.showBufferingPill, !viewModel.showNextUpScreen, let pill = viewModel.bufferingPill {
             MobileBufferingQualityPill(
                 pill: pill,
                 onPrimary: { viewModel.selectBufferingPrimary() },
@@ -1011,7 +1066,7 @@ struct PlayerView: View {
     /// controls show (two rows tall in portrait, one in landscape); on tvOS
     /// it stays clear of the overscan margin.
     @ViewBuilder
-    private var subtitleSyncIndicator: some View {
+    private func subtitleSyncIndicator(_ viewModel: PlayerViewModel) -> some View {
         if let notice = viewModel.subtitleSync.notice {
             #if os(tvOS)
             // Below the player menu's panel while it is open, so the card
@@ -1041,9 +1096,9 @@ struct PlayerView: View {
     /// Tap-to-reveal close control while loading and on Next Up, in
     /// the same spot, size and glass style as the close button in
     /// `MobilePlayerControls`' top strip so the two read as one control.
-    private var loadingCloseButton: some View {
+    private func loadingCloseButton(_ viewModel: PlayerViewModel) -> some View {
         HStack {
-            Button(action: { dismissPlayer() }) {
+            Button(action: { dismissPlayer(viewModel) }) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -1067,7 +1122,7 @@ struct PlayerView: View {
     #endif
 
     @ViewBuilder
-    private func errorView(_ error: String) -> some View {
+    private func errorView(_ error: String, retry: (title: String, action: () -> Void)?, goBack: @escaping () -> Void) -> some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 40))
@@ -1080,15 +1135,13 @@ struct PlayerView: View {
                 .padding(.horizontal)
 
             HStack(spacing: 16) {
-                if viewModel.errorIsRetryable {
-                    Button(viewModel.retryButtonTitle) {
-                        viewModel.retry()
-                    }
+                if let retry {
+                    Button(retry.title, action: retry.action)
                     .siloPrimaryButton()
                     .frame(minWidth: 140)
                 }
 
-                Button(.playerGoBack) { dismissPlayer() }
+                Button(.playerGoBack, action: goBack)
                     .siloPrimaryButton()
                     .frame(minWidth: 140)
             }

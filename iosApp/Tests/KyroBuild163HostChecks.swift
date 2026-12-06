@@ -301,17 +301,19 @@ enum KyroBuild163HostChecks {
         check(sports.contains(".kyroSidebarEdgeSwipeSuppressed()"), "the inline Sports player suppresses the swipe")
 
         let player = try source("Screens/Player/PlayerView.swift")
-        check(player.contains("PlayerCinematicLoadingView(content: cinematicContent, phase: cinematicPhase,"),
+        check(player.contains("PlayerCinematicLoadingView(content: cinematicContent(viewModel), phase: cinematicPhase(viewModel),"),
               "the player mounts the cinematic screen")
-        check(player.contains("viewModel.isWaitingToPlay && !viewModel.showNextUpScreen && cinematicPhase != .preparing"),
+        check(player.contains("viewModel.isWaitingToPlay && !viewModel.showNextUpScreen && cinematicPhase(viewModel) != .preparing"),
               "one loading indicator at a time")
-        check(player.contains("if cinematicPhase != .preparing { loadingCloseButton }"),
+        check(player.contains("if cinematicPhase(viewModel) != .preparing { loadingCloseButton(viewModel) }"),
               "one way out while preparing")
         let loading = try source("Screens/Player/iOS/PlayerCinematicLoadingView.swift")
         check(loading.contains("priority: .low") && !loading.contains("priority: .high"),
               "artwork never outranks the stream")
-        check(player.contains("activeViewModel.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)\n            activeViewModel.loadAndPlay("),
-              "playback still starts on appear, with no added delay")
+        check(player.contains(".onAppear { startPresentation() }")
+              && player.contains("if restored == nil { loadPresentation(model) }")
+              && player.contains("model.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)\n        model.loadAndPlay("),
+              "fresh playback starts on appear after engine construction, without waiting for artwork")
         check(!loading.contains("loadAndPlay") && !loading.contains("viewModel"),
               "the loading screen only reflects the player; it never drives it")
         check(loading.contains("PosterImageCache.cachedVariant(of: url, for: pixels)")

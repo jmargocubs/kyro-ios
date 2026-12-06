@@ -1865,21 +1865,32 @@ class PlayerViewModel {
         isWatchPartyPlayback ? .unmetered : PlaybackNetworkMonitor.shared.tier
     }
 
+    #if !os(iOS)
+    convenience init(libraryId: Int? = nil, bufferingQualityClock: PlayerPromptClock? = nil) {
+        do {
+            try self.init(libraryId: libraryId, bufferingQualityClock: bufferingQualityClock,
+                          makeController: { try AetherPlaybackController() })
+        } catch {
+            fatalError("AetherEngine initialization failed: \(error)")
+        }
+    }
+    #endif
+
     /// `bufferingQualityClock` drives the buffering controller's timers; tests
     /// pass a manual one.
-    init(libraryId: Int? = nil, bufferingQualityClock: PlayerPromptClock? = nil) {
+    init(
+        libraryId: Int? = nil,
+        bufferingQualityClock: PlayerPromptClock? = nil,
+        makeController: @MainActor () throws -> AetherPlaybackController
+    ) throws {
+        // Do not register a player generation or observers for a failed attempt.
+        let controller = try makeController()
         self.initialLibraryId = libraryId
         let bufferingClock = bufferingQualityClock ?? LivePlayerPromptClock()
         self.bufferingClock = bufferingClock
         self.bufferingQuality = BufferingQualityController(clock: bufferingClock)
         self.seriesReturnGeneration = SeriesPlaybackReturnInbox.generation
         self.cleanupBarrierGeneration = PlayerCleanupBarrier.playerCreated()
-        let controller: AetherPlaybackController
-        do {
-            controller = try AetherPlaybackController()
-        } catch {
-            fatalError("AetherEngine initialization failed: \(error)")
-        }
         aetherPlaybackController = controller
         scrubPreviewProvider = AetherScrubPreviewProvider(engine: controller.engine)
         scrubPreviewProvider.onPreview = { [weak self] preview in

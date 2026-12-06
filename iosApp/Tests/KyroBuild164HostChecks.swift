@@ -174,8 +174,12 @@ enum KyroBuild164HostChecks {
         check(player.contains("holdsArtwork: holdsStartupArtwork")
               && player.contains("MovieCoverAppearanceHost { scene in"),
               "the loading screen waits for landscape before showing art")
-        check(player.contains("activeViewModel.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)\n            activeViewModel.loadAndPlay("),
-              "playback still starts at once; turning never reloads it")
+        let presentation = player.components(separatedBy: "private func startPresentation()").last?
+            .components(separatedBy: "private func dismissPlayer(").first ?? ""
+        check(presentation.contains("bindPictureInPicture(to: model)\n        if restored == nil { loadPresentation(model) }")
+              && presentation.contains("model.applyArtworkURLHints(posterURL: posterURLHint, backdropURL: backdropURLHint)\n        model.loadAndPlay(")
+              && !presentation.contains("isAwaitingRequestedLandscape"),
+              "fresh playback starts without waiting for rotation; PiP adoption does not reload")
         let loading = try source("Screens/Player/iOS/PlayerCinematicLoadingView.swift")
         check(loading.contains("if holdsArtwork {\n                Color.black.ignoresSafeArea()"),
               "only black shows until the turn lands")
