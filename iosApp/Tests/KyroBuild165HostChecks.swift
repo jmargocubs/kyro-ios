@@ -147,9 +147,24 @@ enum KyroBuild165HostChecks {
 
     private static func versionMarkers() throws {
         let project = try String(contentsOfFile: "iosApp/project.yml", encoding: .utf8)
-        check(project.contains("MARKETING_VERSION: \"1.0.165\""), "marketing version is 1.0.165")
-        check(project.contains("CURRENT_PROJECT_VERSION: 165"), "build number is 165")
-        check(!project.contains("MARKETING_VERSION: \"1.0.164\""), "no leftover 1.0.164 marketing version")
+        // This suite is also a regression gate for every later build. Inspect
+        // the iOS target, not a match from project defaults or another target.
+        let lines = project.components(separatedBy: .newlines)
+        guard let target = lines.firstIndex(of: "  Silo:") else {
+            preconditionFailure("Missing iOS Silo target")
+        }
+        let settings = lines.dropFirst(target + 1).prefix {
+            !$0.hasPrefix("  ") || $0.hasPrefix("   ") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+        }
+        func value(_ key: String) -> String? {
+            let prefix = "        \(key): "
+            return settings.first(where: { $0.hasPrefix(prefix) })
+                .map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
+        }
+        let build = value("CURRENT_PROJECT_VERSION").flatMap(Int.init)
+        check(build.map { $0 >= 165 } ?? false, "iOS build number is at least 165")
+        check(build.map { value("MARKETING_VERSION") == "1.0.\($0)" } ?? false,
+              "iOS marketing version and build number agree")
     }
 }
 #endif
