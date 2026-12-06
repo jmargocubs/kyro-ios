@@ -21,6 +21,7 @@ enum KyroBuild166LiveTVHostChecks {
         continuity()
         qualityNames()
         qualityGrouping()
+        channelReliability()
         qualityChoices()
         try await catalogVersions()
         try sourceContracts()
@@ -248,6 +249,77 @@ enum KyroBuild166LiveTVHostChecks {
                                               of: affiliate), "the same affiliate in another quality is a version")
         check(LiveTVQualityVariants.isQualityCategory("US| 4K UHD") && !LiveTVQualityVariants.isQualityCategory("US| Sports"),
               "quality categories are recognised by whole words")
+    }
+
+    private static func channelReliability() {
+        let current = channel(30, "US: WABC FHD")
+        let uhd = channel(31, "US: WABC 4K")
+        let hd = channel(32, "US: WABC HD")
+        let duplicate = channel(33, "US: WABC HD")
+        let timeshift = channel(34, "US: WABC +1 4K")
+        let candidates = [uhd, hd, duplicate, timeshift]
+        let unknown = LiveTVQualityVariants.group(current: current, candidates: candidates)
+        check(unknown.map(\.id) == [uhd.id, current.id, hd.id], "unknown history keeps provider quality order")
+        let ranked = LiveTVQualityVariants.group(current: current, candidates: candidates,
+                                                 reliability: [uhd.id: .unstable, hd.id: .failing])
+        check(ranked.map(\.id) == [current.id, uhd.id, duplicate.id], "unstable 4K drops one tier; a healthier duplicate wins")
+        check(ranked[1].reliability.note == "Unstable recently", "an unstable alternative explains its history")
+        let currentFailing = LiveTVQualityVariants.group(current: current, candidates: candidates,
+                                                         reliability: [current.id: .failing, uhd.id: .failing])
+        check(currentFailing.first?.id == hd.id && currentFailing.contains { $0.id == current.id },
+              "healthy feeds lead prompt failures; current tune remains listed")
+
+        let suite = "kyro.linear-health.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var now = Date(timeIntervalSince1970: 10_000)
+        let store = LiveTVChannelHealthStore(defaults: defaults, now: { now })
+        var recorder = LiveTVChannelHealthRecorder()
+        func observe(_ state: LiveTVPlaybackState, _ uptime: TimeInterval, archive: Bool = false,
+                     id: String? = nil) -> LiveTVChannelHealthRecorder.Event? {
+            let event = recorder.observe(state: state, channelID: id ?? uhd.id, excluded: archive,
+                                         unavailableAtSource: false, uptime: uptime)
+            if let event { store.record(event) }
+            now += 1
+            return event
+        }
+        check(observe(.connecting, 1) == nil, "connecting alone is not evidence")
+        check(observe(.playing, 2) == .success(channelID: uhd.id, startup: 1), "passive start is counted")
+        check(observe(.buffering, 3) == .stall(channelID: uhd.id) && observe(.playing, 4) == nil,
+              "a stall counts once and recovery is not a second start")
+        check(store.reliability(of: [uhd.id, uhd.id])[uhd.id] == .unknownOrHealthy,
+              "duplicate catalog IDs are harmless and one stall does not demote")
+        _ = observe(.buffering, 5)
+        check(store.reliability(of: [uhd.id])[uhd.id] == .unstable, "two recent stalls demote")
+        _ = observe(.connecting, 6, archive: true)
+        check(observe(.playing, 7, archive: true) == nil, "catch-up is excluded")
+        _ = observe(.connecting, 8)
+        _ = observe(.playing, 9)
+        check(store.reliability(of: [uhd.id])[uhd.id] == .unstable, "one clean tune is not enough")
+        _ = observe(.connecting, 10, id: current.id)
+        _ = observe(.connecting, 11)
+        _ = observe(.playing, 12)
+        let reloaded = LiveTVChannelHealthStore(defaults: defaults, now: { now })
+        check(reloaded.reliability(of: [uhd.id])[uhd.id] == .unknownOrHealthy, "two clean tunes recover after relaunch")
+        _ = observe(.failed, 13)
+        check(observe(.failed, 14) == nil, "repeated terminal state is not a second failure")
+        _ = observe(.connecting, 15)
+        _ = observe(.failed, 16)
+        check(store.reliability(of: [uhd.id])[uhd.id] == .failing, "two failed attempts rank below healthy feeds")
+        now += LiveTVChannelHealth.failureMemory
+        check(store.reliability(of: [uhd.id])[uhd.id] == .unknownOrHealthy, "old evidence expires")
+
+        var sameStation = LiveTVChannelHealthRecorder()
+        _ = sameStation.observe(state: .connecting, channelID: uhd.id, tuneID: 1, excluded: false,
+                                unavailableAtSource: false, uptime: 1)
+        _ = sameStation.observe(state: .playing, channelID: uhd.id, tuneID: 1, excluded: false,
+                                unavailableAtSource: false, uptime: 2)
+        check(sameStation.observe(state: .playing, channelID: uhd.id, tuneID: 2, excluded: false,
+                                  unavailableAtSource: false, uptime: 3) == .success(channelID: uhd.id, startup: nil),
+              "a new attempt is counted even if the observed state did not visit connecting")
+        var history = LiveTVChannelHealth()
+        for count in 0..<20 { history.recordStall(at: now.addingTimeInterval(Double(count))) }
+        check(history.stalls.count == LiveTVChannelHealth.historyLimit, "per-channel evidence is bounded")
     }
 
     private static func qualityChoices() {

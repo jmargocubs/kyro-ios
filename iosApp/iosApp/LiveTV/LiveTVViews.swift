@@ -21,7 +21,7 @@ struct LiveTVChannelCover: ViewModifier {
                 get: { isEnabled && service.presentation.channel(for: presenter) != nil },
                 set: { if !$0 && isEnabled { service.presentation.coverDismissed(from: presenter) } }
             )) {
-                LiveTVWatchView(service: service)
+                LiveTVWatchView(service: service, presenter: presenter)
             }
             #else
             content

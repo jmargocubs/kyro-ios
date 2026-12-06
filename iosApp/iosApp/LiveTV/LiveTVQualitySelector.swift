@@ -195,6 +195,11 @@ private struct LiveTVQualityPopover: View {
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
+                    if service.playerSession.activeArchive == nil, let note = variant.reliability.note {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
                 }
                 Spacer(minLength: 0)
             }

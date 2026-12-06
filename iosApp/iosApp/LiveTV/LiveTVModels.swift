@@ -837,6 +837,11 @@ final class LiveTVPlaybackController {
     private(set) var errorMessage: String?
     /// Privacy-safe failure token for diagnostics: an engine error kind and code, never a URL.
     private(set) var failureDetail: String?
+    #if os(iOS)
+    private(set) var playbackFailure: LiveTVPlaybackFailure?
+    /// A viewer tune, not an engine generation. Internal recovery can change the latter.
+    @ObservationIgnored private(set) var tuneID = 0
+    #endif
     private(set) var activeChannelID: String?
     /// Build 165: the archive request being played, nil for the live stream.
     private(set) var activeArchive: LiveTVArchiveRequest?
@@ -919,6 +924,9 @@ final class LiveTVPlaybackController {
               archive: LiveTVArchiveRequest? = nil) {
         // Build 165: the same channel live and from its archive are different streams.
         guard activeChannelID != channelID || activeArchive != archive || !holdsAudio else { return }
+        #if os(iOS)
+        tuneID &+= 1
+        #endif
         requestedMusicPlayback = musicPlayback
         playsAudioOnly = musicPlayback == .audioOnly && archive == nil
         start(channelID: channelID, url: url, archive: archive)
@@ -926,6 +934,9 @@ final class LiveTVPlaybackController {
 
     func retry() {
         guard state == .failed, let channelID = activeChannelID, let url = activeURL else { return }
+        #if os(iOS)
+        tuneID &+= 1
+        #endif
         start(channelID: channelID, url: url, archive: activeArchive)
     }
 
@@ -937,6 +948,9 @@ final class LiveTVPlaybackController {
 
     /// Shows a failure for a channel without loading it, keeping Retry available.
     func refuse(channelID: String, url: URL, failure: LiveTVPlaybackFailure, musicPlayback: LiveTVMusicPlayback? = nil) {
+        #if os(iOS)
+        tuneID &+= 1
+        #endif
         invalidateCurrentStream()
         output?.clear(final: false)
         if let musicPlayback {
@@ -947,9 +961,12 @@ final class LiveTVPlaybackController {
         activeArchive = nil
         activeURL = url
         hasStartedPlayback = false
-        state = .failed
         errorMessage = failure.message
         failureDetail = nil
+        #if os(iOS)
+        playbackFailure = failure
+        #endif
+        state = .failed
     }
 
     func togglePlayback() {
@@ -1126,8 +1143,11 @@ final class LiveTVPlaybackController {
         lastRetuneAt = nil
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme) else {
             output?.clear(final: false)
-            state = .failed
             errorMessage = "This channel uses an unsupported stream address."
+            #if os(iOS)
+            playbackFailure = .unsupportedStream
+            #endif
+            state = .failed
             return
         }
         state = .connecting
@@ -1204,9 +1224,12 @@ final class LiveTVPlaybackController {
         #endif
         invalidateCurrentStream()
         output?.clear(final: false)
-        state = .failed
         errorMessage = failure.message
         failureDetail = detail
+        #if os(iOS)
+        playbackFailure = failure
+        #endif
+        state = .failed
     }
 
     private func invalidateCurrentStream() {

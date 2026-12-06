@@ -14,6 +14,7 @@ import SwiftUI
 /// audio claim exists.
 struct LiveTVWatchView: View {
     @Bindable var service: LiveTVService
+    let presenter: LiveTVPresenter
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -67,17 +68,18 @@ struct LiveTVWatchView: View {
         // A full-screen cover hides the app root's overlay, so the watch screen carries its own.
         .kyroPerformanceOverlay()
         .kyroGuidePerformanceScope("watch", isVisible: tab == .guide)
-        .task {
-            // The cover's first appearance starts the chosen channel, exactly as the full-screen
-            // player's task does. Replaying the playing channel is a no-op in the session.
-            guard let channel = mode.channel else { return }
+        .task(id: presentation.presentationEpoch) { [epoch = presentation.presentationEpoch] in
+            // SwiftUI keeps the same cover mounted on a rapid reselect. Claim the new selection
+            // even then, without letting a canceled task claim it for the outgoing presenter.
+            guard !Task.isCancelled, epoch == presentation.presentationEpoch,
+                  let channel = presentation.channel(for: presenter) else { return }
+            presentedEpoch = epoch
             lastChannel = channel
             service.playPresentedChannel(channel)
             service.attachPictureInPicture()
         }
         .onAppear {
             orientationCoordinator.watchScreenDidAppear()
-            if presentedEpoch == nil { presentedEpoch = presentation.presentationEpoch }
             // Build 68.1: shows on the next device run whether the screen is rebuilt while the app
             // goes to the background, and under which presentation.
             KyroLifecycleJournal.record("livetv", "watch_appear",

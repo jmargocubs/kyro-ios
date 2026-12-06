@@ -118,7 +118,7 @@ final class LiveTVPresentation {
     /// restore, a return from Picture in Picture. A player view records the value it appeared
     /// under, so when it later disappears it can tell whether it is still the presentation that
     /// owns the stream, or an earlier one whose dismissal finished after a newer one began.
-    @ObservationIgnored private(set) var presentationEpoch = 0
+    private(set) var presentationEpoch = 0
 
     /// Whether a player view that appeared under `epoch` should end the stream as it disappears.
     /// Only the current presentation may, and only when nothing else (Picture in Picture, the

@@ -82,6 +82,18 @@ struct LiveTVChannelQualityName: Equatable, Sendable {
     }
 }
 
+enum LiveTVChannelReliability: Equatable, Sendable {
+    case unknownOrHealthy, unstable, failing
+
+    var note: String? {
+        switch self {
+        case .unknownOrHealthy: nil
+        case .unstable: "Unstable recently"
+        case .failing: "Failed recently"
+        }
+    }
+}
+
 /// One selectable version of the playing channel.
 struct LiveTVQualityVariant: Equatable, Identifiable, Sendable {
     let channel: LiveTVChannel
@@ -90,6 +102,7 @@ struct LiveTVQualityVariant: Equatable, Identifiable, Sendable {
     var archive: LiveTVArchiveSupport?
     /// False until the archive capability has been read from the catalog.
     var isArchiveKnown: Bool
+    var reliability: LiveTVChannelReliability = .unknownOrHealthy
 
     var id: String { channel.id }
     var label: String { name.label }
@@ -130,18 +143,36 @@ enum LiveTVQualityVariants {
     /// The playing channel and its versions, best quality first. The playing channel is always
     /// present. Two candidates with the same label keep the first in provider order (the playing
     /// channel wins its own label), so the list never shows two identical rows.
-    static func group(current: LiveTVChannel, candidates: [LiveTVChannel]) -> [LiveTVQualityVariant] {
+    static func group(current: LiveTVChannel, candidates: [LiveTVChannel],
+                      reliability: [String: LiveTVChannelReliability] = [:]) -> [LiveTVQualityVariant] {
+        func makeVariant(_ channel: LiveTVChannel, name: LiveTVChannelQualityName) -> LiveTVQualityVariant {
+            LiveTVQualityVariant(channel: channel, name: name, archive: channel.archive,
+                                 isArchiveKnown: channel.archive != nil,
+                                 reliability: reliability[channel.id] ?? .unknownOrHealthy)
+        }
+        func rank(_ variant: LiveTVQualityVariant) -> Int {
+            let quality = variant.name.tier.rawValue * 2
+            switch variant.reliability {
+            case .unknownOrHealthy: return quality
+            case .unstable: return quality - 3 // Behind the next lower healthy tier, not all lower tiers.
+            case .failing: return quality - 10
+            }
+        }
         let currentName = LiveTVChannelQualityName.parse(current.name)
-        var variants = [LiveTVQualityVariant(channel: current, name: currentName, archive: current.archive,
-                                             isArchiveKnown: current.archive != nil)]
-        var labels: Set<String> = [currentName.label]
+        var variants = [makeVariant(current, name: currentName)]
+        var labels = [currentName.label: 0]
         for candidate in candidates where isVersion(candidate, of: current) {
             let name = LiveTVChannelQualityName.parse(candidate.name)
-            guard labels.insert(name.label).inserted else { continue }
-            variants.append(LiveTVQualityVariant(channel: candidate, name: name, archive: candidate.archive,
-                                                 isArchiveKnown: candidate.archive != nil))
+            let variant = makeVariant(candidate, name: name)
+            if let index = labels[name.label] {
+                if index != 0, rank(variant) > rank(variants[index]) { variants[index] = variant }
+            } else {
+                labels[name.label] = variants.count
+                variants.append(variant)
+            }
         }
         return variants.enumerated().sorted { lhs, rhs in
+            if rank(lhs.element) != rank(rhs.element) { return rank(lhs.element) > rank(rhs.element) }
             if lhs.element.name.tier != rhs.element.name.tier { return lhs.element.name.tier > rhs.element.name.tier }
             if lhs.element.name.extras.count != rhs.element.name.extras.count {
                 return lhs.element.name.extras.count < rhs.element.name.extras.count

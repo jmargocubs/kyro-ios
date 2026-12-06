@@ -1,6 +1,21 @@
 import Foundation
 import OSLog
 
+/// An unclaimed shell tune. A delayed cover or timeout must not consume a newer tune.
+struct LiveTVEarlyCoverStart: Equatable {
+    let channelID: String
+    let epoch: Int
+    let tuneID: Int
+
+    func matches(channelID: String, epoch: Int) -> Bool {
+        self.channelID == channelID && self.epoch == epoch
+    }
+
+    func ownsTune(channelID: String?, tuneID: Int, isArchive: Bool) -> Bool {
+        self.channelID == channelID && self.tuneID == tuneID && !isArchive
+    }
+}
+
 struct PlaybackDiagnosticRecord: Codable, Identifiable, Sendable {
     enum Outcome: String, Codable { case completed, failed, incomplete }
     let id: UUID

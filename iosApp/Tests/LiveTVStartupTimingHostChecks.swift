@@ -76,8 +76,15 @@ enum LiveTVStartupTimingHostChecks {
         let service = (try? String(contentsOfFile: "iosApp/iosApp/LiveTV/LiveTVService.swift", encoding: .utf8)) ?? ""
         check(service.contains("shellCover: presenter == .shell && KyroUnifiedNavigation.isActive"),
               "early start is limited to the unified shell cover")
-        check(service.contains("if startedBeforeCover, playerSession.activeChannelID == channel.id, playerSession.state != .stopped"),
-              "the cover's task skips only a start the session still holds")
+        let pending = LiveTVEarlyCoverStart(channelID: "p:2", epoch: 4, tuneID: 8)
+        check(pending.matches(channelID: "p:2", epoch: 4), "the matching cover claims the attempt, including refusal")
+        check(!pending.matches(channelID: "p:3", epoch: 5) && !pending.matches(channelID: "p:2", epoch: 5),
+              "a rapid switch or reselect cannot claim an earlier attempt")
+        check(pending.ownsTune(channelID: "p:2", tuneID: 8, isArchive: false),
+              "an unclaimed current tune can be stopped")
+        check(!pending.ownsTune(channelID: "p:2", tuneID: 9, isArchive: false)
+              && !pending.ownsTune(channelID: "p:2", tuneID: 8, isArchive: true),
+              "expiration cannot stop a newer tune or an archive")
         print("Live TV startup timing: \(count) checks passed.")
     }
 }

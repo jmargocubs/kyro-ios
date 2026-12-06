@@ -67,7 +67,10 @@ final class LiveTVService {
     @ObservationIgnored private var residencyTask: Task<Void, Never>?
     @ObservationIgnored private var pendingStartupTraces: [String: LiveTVStartupTrace] = [:]
     /// The channel `choose` started before its cover appeared, until that cover's task runs.
-    @ObservationIgnored private var startedBeforeCoverChannelID: String?
+    #if os(iOS)
+    @ObservationIgnored private var earlyCoverStart: LiveTVEarlyCoverStart?
+    @ObservationIgnored private var earlyCoverTimeout: Task<Void, Never>?
+    #endif
 #if DEBUG
     @ObservationIgnored var residencyPrefetchHookForTesting: (@Sendable (EPGIndex, [String]) async -> Void)?
 #endif
@@ -138,11 +141,28 @@ final class LiveTVService {
             guard let self, let session else { return }
             self.updateRadioListening(state: state, channel: session.playbackChannel,
                                       isActiveChannel: session.playbackChannel?.id == session.activeChannelID)
+            self.recordChannelHealth(state: state, session: session)
         }
         #endif
         return session
     }()
     #if os(iOS)
+    /// Ordinary Live TV reliability history (`LiveTVChannelHealth`), from the session's own states.
+    @ObservationIgnored private var channelHealthRecorder = LiveTVChannelHealthRecorder()
+
+    private func recordChannelHealth(state: LiveTVPlaybackState, session: LiveTVPlayerSession) {
+        let failure = state == .failed ? session.controller.playbackFailure : nil
+        let excluded = session.activeArchive != nil || sportsPlaybackIsActive
+            || session.playbackChannel?.musicPlayback != LiveTVMusicPlayback.standard
+            || failure == .otherVideoActive || failure == .engineUnavailable || failure == .storageFull
+        let unavailable = state == .failed && KyroSportsSourceFailure.isUnavailableAtSource(detail: session.failureDetail)
+        if let event = channelHealthRecorder.observe(state: state, channelID: session.activeChannelID,
+                                                     tuneID: session.controller.tuneID, excluded: excluded,
+                                                     unavailableAtSource: unavailable,
+                                                     uptime: ProcessInfo.processInfo.systemUptime) {
+            LiveTVChannelHealthStore.shared.record(event)
+        }
+    }
     @ObservationIgnored private var radioListeningCheckpoint: Task<Void, Never>?
     #endif
     /// One full-screen player presentation and Picture in Picture hand-off, shared by the channel
@@ -1337,6 +1357,9 @@ final class LiveTVService {
     /// Stops the live stream and releases its Picture in Picture binding. Nothing keeps playing.
     func endPlayback() {
         KyroLifecycleJournal.record("livetv", "end_playback", LiveTVPresentation.journalName(presentation.phase))
+        #if os(iOS)
+        clearEarlyCoverStart()
+        #endif
         playerSession.stop()
         #if os(iOS)
         PictureInPictureCoordinator.shared.endSession(owner: playerSession)
@@ -1395,19 +1418,59 @@ final class LiveTVService {
         } else if selection == .present {
             pendingStartupTraces.values.forEach { $0.finish(.incomplete) }
             pendingStartupTraces = [:]
-            startedBeforeCoverChannelID = nil
+            #if os(iOS)
             if startsBeforeCover(channel, from: presenter) {
                 // The stream opens while the cover waits to present; its task then finds it started.
                 startupTrace.record(LiveTVStartupTrace.startedBeforeCoverEvent)
-                startedBeforeCoverChannelID = channel.id
                 playerSession.play(channel, startupTrace: startupTrace)
+                armEarlyCoverStart(channel)
             } else {
+                if earlyCoverTimeout != nil, let pending = earlyCoverStart { stopUnclaimedEarlyTune(pending) }
+                clearEarlyCoverStart()
                 pendingStartupTraces = [channel.id: startupTrace]
             }
-        } else {
-            startedBeforeCoverChannelID = nil
+            #else
+            pendingStartupTraces = [channel.id: startupTrace]
+            #endif
         }
     }
+
+    #if os(iOS)
+    private func clearEarlyCoverStart() {
+        earlyCoverTimeout?.cancel()
+        earlyCoverTimeout = nil
+        earlyCoverStart = nil
+    }
+
+    private func armEarlyCoverStart(_ channel: LiveTVChannel) {
+        clearEarlyCoverStart()
+        let pending = LiveTVEarlyCoverStart(channelID: channel.id, epoch: presentation.presentationEpoch,
+                                            tuneID: playerSession.controller.tuneID)
+        earlyCoverStart = pending
+        earlyCoverTimeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            guard let self, self.earlyCoverStart == pending else { return }
+            self.earlyCoverStart = nil
+            self.earlyCoverTimeout = nil
+            let ownsPresentation = self.presentation.presentationEpoch == pending.epoch
+                && self.presentation.channel(for: .shell)?.id == pending.channelID
+            if ownsPresentation || self.presentation.phase == .idle {
+                if ownsPresentation, self.playerSession.controller.tuneID == pending.tuneID {
+                    self.presentation.coverDismissed(from: .shell)
+                }
+                self.stopUnclaimedEarlyTune(pending)
+                KyroLifecycleJournal.record("livetv", "early_cover_expired", "unclaimed")
+            }
+        }
+    }
+
+    private func stopUnclaimedEarlyTune(_ pending: LiveTVEarlyCoverStart) {
+        guard pending.ownsTune(channelID: playerSession.activeChannelID,
+                               tuneID: playerSession.controller.tuneID,
+                               isArchive: playerSession.activeArchive != nil) else { return }
+        playerSession.stop()
+    }
+    #endif
 
     private func startsBeforeCover(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) -> Bool {
         #if os(iOS)
@@ -1427,11 +1490,17 @@ final class LiveTVService {
     func playPresentedChannel(_ channel: LiveTVChannel) {
         // Started at the tap (`startsBeforeCover`): asking again would restart a start that has
         // already failed or been refused, so the cover shows that outcome as it would have.
-        let startedBeforeCover = startedBeforeCoverChannelID == channel.id
-        startedBeforeCoverChannelID = nil
-        if startedBeforeCover, playerSession.activeChannelID == channel.id, playerSession.state != .stopped {
+        #if os(iOS)
+        guard presentation.activeChannel?.id == channel.id else { return }
+        if let pending = earlyCoverStart,
+           pending.matches(channelID: channel.id, epoch: presentation.presentationEpoch) {
+            // Keep the claim until the presentation changes. A recreated cover task must
+            // not turn an earlier failure into a retry; only the Retry control does that.
+            earlyCoverTimeout?.cancel()
+            earlyCoverTimeout = nil
             return
         }
+        #endif
         let trace = pendingStartupTraces.removeValue(forKey: channel.id)
         // Build 166: full screen or a Picture in Picture restore over this channel's archive keeps
         // the programme and its position instead of retuning to live.
@@ -2521,7 +2590,13 @@ extension LiveTVService {
                 }.value
             }
         }
-        var variants = LiveTVQualityVariants.group(current: channel, candidates: candidates)
+        #if os(iOS)
+        let reliability = playerSession.activeArchive == nil
+            ? LiveTVChannelHealthStore.shared.reliability(of: [channel.id] + candidates.map(\.id)) : [:]
+        #else
+        let reliability: [String: LiveTVChannelReliability] = [:]
+        #endif
+        var variants = LiveTVQualityVariants.group(current: channel, candidates: candidates, reliability: reliability)
         for index in variants.indices {
             variants[index].archive = await archive.support(for: variants[index].channel)
             variants[index].isArchiveKnown = true

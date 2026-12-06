@@ -155,7 +155,7 @@ private struct KyroUnifiedNavigationShell: ViewModifier {
                 } else {
                     // A channel chosen from shell Search uses the same iPhone watch screen as
                     // Home and Guide. Its one surface follows the same presentation ownership.
-                    LiveTVWatchView(service: service)
+                    LiveTVWatchView(service: service, presenter: .shell)
                 }
             }
     }
