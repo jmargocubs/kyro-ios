@@ -37,6 +37,7 @@ final class KyroSidebarNavigator {
         case .calendar: return .secondaryDestination(.app(.calendar))
         case .requests: return .requestsHub
         case .watchParty: return .watchParty
+        case .letterboxd: return .letterboxd
         case .settings: return .settings
         default: return nil
         }
@@ -51,6 +52,7 @@ final class KyroSidebarNavigator {
         case .liveTV: return .destination(.liveTV)
         case .favorites: return .destination(.favorites)
         case .watchParty: return .destination(.watchParty)
+        case .letterboxd: return .destination(.letterboxd)
         case .secondaryDestination(let id):
             switch id {
             case .app(.home): return .destination(.home)

@@ -371,7 +371,6 @@ private struct LetterboxdEntryView: View {
     @State private var libraryPoster: String?
     @State private var isLookingUp = false
     @State private var lookupFailed = false
-    @State private var showsReview = false
 
     var body: some View {
         ScrollView {
@@ -386,11 +385,8 @@ private struct LetterboxdEntryView: View {
                         LetterboxdEntryByline(entry: entry)
                     }
                 }
-                if let review = entry.review, store.members.contains(entry.member) {
-                    DisclosureGroup(entry.containsSpoilers ? "Reveal Review with Spoilers" : "Read Review",
-                                    isExpanded: $showsReview) {
-                        Text(verbatim: review).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                    }
+                if let review = LetterboxdReviewPresentation(entry), store.members.contains(entry.member) {
+                    LetterboxdReviewBody(review: review, link: entry.link)
                 }
                 Link(destination: entry.link) { Label("Original Entry", systemImage: "arrow.up.right.square") }
                 if let id = entry.tmdbID {
@@ -598,6 +594,31 @@ private struct LetterboxdBrandLink: View {
     }
 }
 
+/// An opened review: its text right away, or behind a reveal when it holds spoilers, and a link
+/// to the rest when the feed cut it short.
+private struct LetterboxdReviewBody: View {
+    let review: LetterboxdReviewPresentation
+    let link: URL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if review.requiresReveal {
+                DisclosureGroup("Reveal Review with Spoilers") { text.padding(.top, 8) }
+            } else {
+                text
+            }
+            if review.isTruncated {
+                Link(destination: link) { Label("Continue Reading on Letterboxd", systemImage: "arrow.up.right.square") }
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private var text: some View {
+        Text(verbatim: review.text).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+    }
+}
+
 /// What the chosen members thought of the film on screen. Closed to one line until opened.
 struct LetterboxdMovieReviews: View {
     let opinions: [LetterboxdActivity]
@@ -617,11 +638,8 @@ struct LetterboxdMovieReviews: View {
                 ForEach(opinions) { entry in
                     VStack(alignment: .leading, spacing: 8) {
                         LetterboxdEntryByline(entry: entry)
-                        if let review = entry.review {
-                            DisclosureGroup(entry.containsSpoilers ? "Reveal Review with Spoilers" : "Read Review") {
-                                Text(verbatim: review).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                            }
-                            .font(.subheadline)
+                        if let review = LetterboxdReviewPresentation(entry) {
+                            LetterboxdReviewBody(review: review, link: entry.link).font(.subheadline)
                         }
                         Link("Open on Letterboxd", destination: entry.link).font(.footnote)
                     }

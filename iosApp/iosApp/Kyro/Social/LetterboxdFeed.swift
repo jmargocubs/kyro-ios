@@ -28,6 +28,24 @@ struct LetterboxdActivity: Identifiable, Sendable {
     }
 }
 
+/// How an opened review reads: its text at once, or behind a reveal when it holds spoilers, and a
+/// link to the full review when the feed's copy is cut short.
+struct LetterboxdReviewPresentation: Equatable, Sendable {
+    /// Longest review text the feed parser keeps.
+    static let characterLimit = 12_000
+
+    let text: String
+    let requiresReveal: Bool
+    let isTruncated: Bool
+
+    init?(_ entry: LetterboxdActivity) {
+        guard let review = entry.review?.trimmingCharacters(in: .whitespacesAndNewlines), !review.isEmpty else { return nil }
+        text = review
+        requiresReveal = entry.containsSpoilers
+        isTruncated = review.count >= Self.characterLimit || review.hasSuffix("…") || review.hasSuffix("...")
+    }
+}
+
 struct LetterboxdFilmSummary: Identifiable {
     let entry: LetterboxdActivity
     let members: Int
@@ -305,7 +323,7 @@ private final class FeedParser: NSObject, XMLParserDelegate {
             .replacingOccurrences(of: #"(?i)</p\s*>|<br\s*/?>"#, with: "\n", options: .regularExpression)
             .replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)
         let cleaned = decodeEntities(plain).trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? nil : String(cleaned.prefix(12_000))
+        return cleaned.isEmpty ? nil : String(cleaned.prefix(LetterboxdReviewPresentation.characterLimit))
     }
 
     private func decodeEntities(_ value: String) -> String {

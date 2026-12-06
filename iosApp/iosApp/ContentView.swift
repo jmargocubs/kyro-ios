@@ -3844,6 +3844,7 @@ struct MainTabView: View {
             case .downloads: DownloadManager.shared.downloadsEnabled
             case .requests: RequestsFeatureStore.shared.isEnabled
             case .watchParty: WatchPartyEntry.isAvailable
+            case .letterboxd: LetterboxdSocialStore.shared.offersSidebarDestination
             default: true
             }
         }

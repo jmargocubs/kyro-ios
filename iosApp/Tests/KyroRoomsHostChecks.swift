@@ -176,6 +176,27 @@ enum KyroRoomsHostChecks {
         check(!hidden.contains(.radio) && hidden.count == all.count - 1, "a hidden feature leaves the sidebar")
         let reordered = KyroRoomSidebarGroup.groups([.podcasts, .radio]) { _ in false }
         check(reordered.first { $0.title == "Listen" }?.destinations == [.podcasts, .radio], "the user's order is kept")
+
+        // Letterboxd: a conditional Watch row the shell lists only while Letterboxd is on.
+        check(groups.first { $0.title == "Watch" }?.destinations.contains(.letterboxd) == true, "Letterboxd lists under Watch")
+        let letterboxd = KyroSidebarDestination.letterboxd
+        check(letterboxd.isConditional && !letterboxd.isRequired && letterboxd.global == nil
+              && letterboxd.title == "Letterboxd", "Letterboxd is a conditional utility row, never a tab")
+        let older = try! JSONDecoder().decode(KyroSidebarPreferences.self,
+                                              from: Data(#"{"order":["home","watchParty","settings"],"hidden":[]}"#.utf8))
+        check(older.order.firstIndex(of: .letterboxd).map { $0 == older.order.firstIndex(of: .watchParty)! + 1 } == true,
+              "a saved order gains Letterboxd after Watch Party")
+        let hiddenByUser = KyroSidebarPreferences(hidden: [.letterboxd]).visible { _ in true }
+        check(!hiddenByUser.contains(.letterboxd), "the user can still hide the row")
+        check(!KyroSidebarPreferences.standard.visible { $0 != .letterboxd }.contains(.letterboxd),
+              "unavailable while Letterboxd is off")
+        let content = try! String(contentsOfFile: "iosApp/iosApp/ContentView.swift", encoding: .utf8)
+        check(content.contains("case .letterboxd: LetterboxdSocialStore.shared.offersSidebarDestination"),
+              "the shell asks the Letterboxd store")
+        let navigator = try! String(contentsOfFile: "iosApp/iosApp/Kyro/Shell/KyroSidebarNavigator.swift", encoding: .utf8)
+        check(navigator.contains("case .letterboxd: return .letterboxd")
+              && navigator.contains("case .letterboxd: return .destination(.letterboxd)"),
+              "the row opens the Letterboxd page and is highlighted while it is open")
     }
 
     private static func home() {

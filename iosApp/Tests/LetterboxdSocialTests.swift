@@ -228,6 +228,45 @@ final class LetterboxdSocialTests: XCTestCase {
         XCTAssertFalse(store.offersWatchEntry, "turned off with members")
     }
 
+    /// The sidebar row follows "Show Letterboxd" for this profile, with or without members.
+    @MainActor
+    func testSidebarDestinationFollowsShowLetterboxd() throws {
+        let suite = "LetterboxdSocialTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = LetterboxdSocialStore(defaults: defaults, loader: { _ in [] })
+        XCTAssertFalse(store.offersSidebarDestination, "off by default")
+        store.update { $0.enabled = true }
+        XCTAssertTrue(store.offersSidebarDestination, "on without members: the page invites")
+        XCTAssertNil(store.add("dave"))
+        XCTAssertTrue(store.offersSidebarDestination, "on with members")
+        store.update { $0.enabled = false }
+        XCTAssertFalse(store.offersSidebarDestination, "hidden when turned off")
+        XCTAssertFalse(LetterboxdSocialStore(defaults: defaults, scope: .unavailable, loader: { _ in [] }).offersSidebarDestination,
+                       "never while the profile is changing")
+    }
+
+    /// An opened review shows its text at once; spoilers stay behind a reveal; a cut-short copy
+    /// offers the full review.
+    func testReviewPresentation() {
+        func entry(_ review: String?, spoilers: Bool = false) -> LetterboxdActivity {
+            LetterboxdActivity(id: "a", member: "dave", displayName: "Dave", title: "Film", year: 2025, tmdbID: 1,
+                               filmSlug: "film", published: .now, watched: nil, rewatched: false, rating: 4,
+                               review: review, poster: nil, link: URL(string: "https://letterboxd.com/dave/film/film/")!,
+                               containsSpoilers: spoilers)
+        }
+        XCTAssertNil(LetterboxdReviewPresentation(entry(nil)))
+        XCTAssertNil(LetterboxdReviewPresentation(entry("  \n ")))
+        let plain = try? XCTUnwrap(LetterboxdReviewPresentation(entry(" Loved it. ")))
+        XCTAssertEqual(plain?.text, "Loved it.")
+        XCTAssertEqual(plain?.requiresReveal, false)
+        XCTAssertEqual(plain?.isTruncated, false)
+        XCTAssertEqual(LetterboxdReviewPresentation(entry("Twist ending.", spoilers: true))?.requiresReveal, true)
+        XCTAssertEqual(LetterboxdReviewPresentation(entry("It goes on and…"))?.isTruncated, true)
+        let long = String(repeating: "a", count: LetterboxdReviewPresentation.characterLimit)
+        XCTAssertEqual(LetterboxdReviewPresentation(entry(long))?.isTruncated, true)
+    }
+
     @MainActor
     func testOldScopeCannotPublishAfterSwitchEvenIfProviderReturnsResults() async throws {
         let suite = "LetterboxdSocialTests.\(UUID().uuidString)"

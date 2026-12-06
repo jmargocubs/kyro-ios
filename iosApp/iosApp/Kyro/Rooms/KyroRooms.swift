@@ -170,7 +170,7 @@ struct KyroRoomSidebarGroup: Equatable, Identifiable, Sendable {
         return [
             Self(title: nil, destinations: rows([.home, .search]), holdsLibraries: false),
             Self(title: KyroRoom.watch.title,
-                 destinations: rows([.forYou, .movies, .series, .favorites, .calendar, .requests, .watchParty]),
+                 destinations: rows([.forYou, .movies, .series, .favorites, .calendar, .requests, .watchParty, .letterboxd]),
                  holdsLibraries: true),
             Self(title: KyroRoom.live.title, destinations: rows([.liveTV, .sports]), holdsLibraries: false),
             Self(title: KyroRoom.listen.title, destinations: rows([.radio, .podcasts]), holdsLibraries: false),

@@ -174,6 +174,10 @@ final class LetterboxdSocialStore {
     /// setup invitation can be reached; false only once members exist and the user turned it off.
     var offersWatchEntry: Bool { isInUse || members.isEmpty }
 
+    /// Whether the sidebar lists Letterboxd: while it is turned on for this profile, members or not
+    /// (the page then offers to pick them); never while it is off.
+    var offersSidebarDestination: Bool { settings.enabled && !scope.isTransient }
+
     /// For a page that shows activity. Does nothing while the last load is recent.
     func refreshIfNeeded() async {
         guard isInUse else { return }

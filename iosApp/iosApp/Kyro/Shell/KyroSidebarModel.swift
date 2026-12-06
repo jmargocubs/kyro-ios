@@ -23,6 +23,8 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
     case requests
     /// Build 164: Watch Party, when the feature is on (it was only in the header's avatar menu).
     case watchParty
+    /// Letterboxd activity of the members the user picked, while Letterboxd is turned on.
+    case letterboxd
     case settings
 
     var id: String { rawValue }
@@ -39,7 +41,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
         case .podcasts: .podcasts
         case .forYou: .forYou
         case .favorites: .favorites
-        case .search, .downloads, .calendar, .requests, .watchParty, .settings: nil
+        case .search, .downloads, .calendar, .requests, .watchParty, .letterboxd, .settings: nil
         }
     }
 
@@ -51,6 +53,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
         case .calendar: "Calendar"
         case .requests: "Requests"
         case .watchParty: "Watch Party"
+        case .letterboxd: "Letterboxd"
         case .settings: "Settings"
         default: global?.presentation.title ?? rawValue
         }
@@ -63,6 +66,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
         case .calendar: "calendar"
         case .requests: "sparkles.rectangle.stack"
         case .watchParty: "person.3"
+        case .letterboxd: "person.2"
         case .settings: "gearshape"
         default: global?.presentation.icon ?? "circle"
         }
@@ -72,7 +76,9 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
     var isRequired: Bool { self == .home || self == .settings }
 
     /// Shown only while the server or device offers it.
-    var isConditional: Bool { self == .downloads || self == .requests || self == .watchParty }
+    var isConditional: Bool {
+        self == .downloads || self == .requests || self == .watchParty || self == .letterboxd
+    }
 }
 
 /// Identity of a sidebar row: a fixed destination or a server library root (opaque key).
