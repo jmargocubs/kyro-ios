@@ -163,13 +163,20 @@ final class PlaybackDiagnosticsStore: @unchecked Sendable {
 /// NOTE: `playing_motion_ready` is recorded when the playback engine reports state == .playing.
 /// This indicates playing motion is active; it is NOT an exact hardware-rendered first-frame callback.
 final class LiveTVStartupTrace: @unchecked Sendable {
+    /// What started this playback: a channel change while another channel was on screen, a start
+    /// with nothing playing, or a Sports Hub attempt. Journaled with the timing so switches can be
+    /// compared with fresh starts.
+    enum Kind: String, Sendable { case fresh, channelSwitch = "switch", sports }
+
     let id = UUID()
     let backend: String
+    let kind: Kind
     let startedAt: Double
 
-    init(channelID: String, backend: String? = nil, store: PlaybackDiagnosticsStore = .shared) {
+    init(channelID: String, backend: String? = nil, kind: Kind = .fresh, store: PlaybackDiagnosticsStore = .shared) {
         _ = channelID // Caller uses it only to correlate a selection in memory; it is never retained.
         self.backend = backend ?? (EPGStorageMode.current() == .sqlite ? "sqlite" : "memory")
+        self.kind = kind
         self.store = store
         startedAt = ProcessInfo.processInfo.systemUptime
         requestAt = nil
@@ -200,7 +207,17 @@ final class LiveTVStartupTrace: @unchecked Sendable {
     func finish(_ outcome: PlaybackDiagnosticRecord.Outcome) {
         lock.lock(); defer { lock.unlock() }
         guard !finished else { return }; finished = true
-        store.append(makeRecord(outcome))
+        let record = makeRecord(outcome)
+        store.append(record)
+        // Timing only: no channel, stream or provider identity (journal privacy rules).
+        KyroLifecycleJournal.record("livetv", "startup_timing", Self.journalState(record, kind: kind))
+    }
+
+    static func journalState(_ record: PlaybackDiagnosticRecord, kind: Kind) -> String {
+        func ms(_ value: Double?) -> String { value.map { String(Int($0.rounded())) } ?? "na" }
+        return "outcome=\(record.outcome.rawValue) kind=\(kind.rawValue) engine=\(record.engine) "
+            + "tap_to_request_ms=\(ms(record.tapToRequestMS)) request_to_ready_ms=\(ms(record.requestToReadyMS)) "
+            + "total_ms=\(ms(record.totalMS))"
     }
 
     private func makeRecord(_ outcome: PlaybackDiagnosticRecord.Outcome) -> PlaybackDiagnosticRecord {

@@ -27,3 +27,17 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV_FAILURE_HOST_TESTS -parse-a
   iosApp/iosApp/Kyro/Radio/KyroIPTVMusicClassifier.swift \
   iosApp/iosApp/Kyro/Radio/KyroRadioPlaybackMachine.swift
 "$OUTPUT/livetv-failures" "${KINDS[@]}"
+
+# Start and channel-switch timing in the lifecycle journal (the real LiveTVStartupTrace).
+xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV_STARTUP_TIMING_HOST_TESTS -parse-as-library -Onone \
+  -o "$OUTPUT/livetv-startup-timing" \
+  iosApp/Tests/LiveTVStartupTimingHostChecks.swift \
+  "$LIVE"/LiveTV{Models,StartupDiagnostics}.swift \
+  "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline}.swift \
+  "$LIVE"/EPG/*.swift \
+  iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift \
+  iosApp/iosApp/Shared/KyroLifecycleJournal.swift \
+  iosApp/iosApp/Kyro/Radio/KyroRadioModels.swift \
+  iosApp/iosApp/Kyro/Radio/KyroIPTVMusicClassifier.swift \
+  iosApp/iosApp/Kyro/Radio/KyroRadioPlaybackMachine.swift
+"$OUTPUT/livetv-startup-timing"

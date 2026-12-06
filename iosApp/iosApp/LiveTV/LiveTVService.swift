@@ -1377,7 +1377,8 @@ final class LiveTVService {
     /// Picture window in place.
     func choose(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) {
         let startupTrace = LiveTVStartupTrace(channelID: channel.id,
-                                              backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory")
+                                              backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory",
+                                              kind: playerSession.controller.holdsAudio ? .channelSwitch : .fresh)
         startupTrace.record("channel_tap_received")
         guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return }
         startupTrace.record("stream_url_available_and_validated")
@@ -1415,7 +1416,8 @@ final class LiveTVService {
     @discardableResult
     func playFromPlayerPicker(_ channel: LiveTVChannel) -> Bool {
         let startupTrace = LiveTVStartupTrace(channelID: channel.id,
-                                              backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory")
+                                              backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory",
+                                              kind: playerSession.controller.holdsAudio ? .channelSwitch : .fresh)
         startupTrace.record("channel_tap_received")
         guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return false }
         startupTrace.record("stream_url_available_and_validated")
@@ -2303,7 +2305,7 @@ extension LiveTVService: KyroSportsPlaybackDriving {
     /// still being tested can never end up in an automatic Picture in Picture window.
     func sportsStartPlayback(_ channel: LiveTVChannel) {
         playerSession.play(channel, startupTrace: LiveTVStartupTrace(
-            channelID: channel.id, backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory"))
+            channelID: channel.id, backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory", kind: .sports))
     }
 
     /// Build 46: the verified stream plays in Sports Hub's inline player. Expanding it presents
