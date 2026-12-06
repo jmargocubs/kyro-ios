@@ -44,3 +44,4 @@ Host after probes: ~8.3 GiB available RAM, ~48 GB free disk. Silo container heal
 ## Related
 
 - Build 8 audit: `docs/kyro-development/BUILD8-SEARCH-AND-PUSH.md`
+- tvOS notes: `kyro-tvos` `docs/tvos-build9-meilisearch-order.md` (commit `83b9760e`)
