@@ -91,6 +91,8 @@ enum SettingsBackupPlanner {
                     status = .unsupported(reason)
                 } else if !setting.validate(value) {
                     status = .invalid("This value isn't supported by this version of Kyro.")
+                } else if let reason = setting.destinationReason(value) {
+                    status = .unsupported(reason)
                 } else if current == normalized {
                     status = .unchanged
                 } else {

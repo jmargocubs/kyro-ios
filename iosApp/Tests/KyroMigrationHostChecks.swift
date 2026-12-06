@@ -66,9 +66,20 @@ enum KyroMigrationHostChecks {
             "old:e2": ["position": 80.0, "duration": 100.0, "played": false],
             "old:e3": ["position": 5.0, "duration": 100.0, "played": false]])
         old.defaults.set("private", forKey: "kyro.unrelated.service.key")
+        // Letterboxd choices of one profile, saved under this device's own account ID.
+        let oldScope = LetterboxdScope(serverID: "entry-old", accountID: "old-device-account", profileID: "p1")
+        let letterboxd = LetterboxdSettings(enabled: true, members: ["critic_one", "critic_two"], ownUsername: "me_here",
+                                            modified: Date(timeIntervalSince1970: 100))
+        old.defaults.set(try JSONEncoder().encode(letterboxd), forKey: LetterboxdBackup.keyPrefix + oldScope.storageSuffix)
         _ = old.database(stats, table + "INSERT INTO activity VALUES(1, x'01'); INSERT INTO activity VALUES(2, x'02');")
 
-        let payload = try old.store.export(settings: Data("{}".utf8))
+        var oldStore = old.store
+        oldStore.verifiedServerID = { $0 == "entry-old" ? "silo-1" : nil }
+        let payload = try oldStore.export(settings: Data("{}".utf8))
+        check(payload.letterboxd?.count == 1 && KyroMigrationStore.summary(payload).letterboxdProfiles == 1,
+              "Letterboxd choices are exported per profile")
+        check(try JSONEncoder().encode(payload).range(of: Data("old-device-account".utf8)) == nil,
+              "no device account ID travels")
         check(payload.secrets == [provider: secret], "provider secret is exported")
         check(payload.values["kyro.unrelated.service.key"] == nil, "keys outside the whitelist stay behind")
         check(KyroMigrationStore.summary(payload).radioFavorites == 2, "summary counts")
@@ -136,11 +147,23 @@ enum KyroMigrationHostChecks {
         }
         check(position("new:e1") == 60 && position("new:e2") == 80 && position("new:e3") == 5, "progress only moves forward")
         check(new.database(stats, "") == 3, "statistics add missing days")
+        let newScope = LetterboxdScope(serverID: "entry-new", accountID: "new-device-account", profileID: "p1",
+                                       verifiedServerID: "silo-1")
+        check(LetterboxdBackup.pending(new.defaults).count == 1, "Letterboxd waits for its profile")
+        let adopted = MainActor.assumeIsolated { LetterboxdSocialStore(defaults: new.defaults, scope: newScope).settings }
+        check(adopted == letterboxd, "the same server profile adopts it under the new account ID")
+        let other = LetterboxdScope(serverID: "entry-new", accountID: "new-device-account", profileID: "p2",
+                                    verifiedServerID: "silo-1")
+        check(MainActor.assumeIsolated { LetterboxdSocialStore(defaults: new.defaults, scope: other).settings } == .init(),
+              "another profile never receives it")
 
         let before = new.defaults.data(forKey: "kyrox.podcasts.library.v1")
         try new.store.apply(opened, preferBackupProgress: false)
         check(new.rows("kyrox.radio.favorites.v1").count == 3 && new.rows("liveTV.providers.v1").count == 1
               && new.defaults.data(forKey: "kyrox.podcasts.library.v1") == before, "importing twice changes nothing")
+        check(LetterboxdBackup.pending(new.defaults).count == 1
+              && MainActor.assumeIsolated { LetterboxdSocialStore(defaults: new.defaults, scope: newScope).members }
+                == ["critic_one", "critic_two", "me_here"], "a repeated import adds no duplicate members")
         try new.store.apply(opened, preferBackupProgress: true)
         check(position("new:e1") == 10, "backup progress replaces only when chosen")
 

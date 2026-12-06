@@ -647,7 +647,8 @@ extension LetterboxdScope {
     @MainActor static var current: Self {
         guard let account = AccountScope.current, account.serverId == ServerRegistry.shared.activeServerId,
               let profile = account.profileId, profile == ServerRegistry.shared.activeProfileId else { return .unavailable }
-        return .init(serverID: account.serverId, accountID: account.localAccountId, profileID: profile)
+        return .init(serverID: account.serverId, accountID: account.localAccountId, profileID: profile,
+                     verifiedServerID: ServerRegistry.shared.entry(with: account.serverId)?.verifiedServerId)
     }
 }
 #endif

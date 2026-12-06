@@ -20,7 +20,8 @@ extension KyroMigrationStore {
         return KyroMigrationStore(
             defaults: .standard, support: URL.applicationSupportDirectory,
             readSecret: { account in MainActor.assumeIsolated { secrets.read(account: account) } },
-            saveSecret: { account, value in MainActor.assumeIsolated { secrets.save(value, account: account) } })
+            saveSecret: { account, value in MainActor.assumeIsolated { secrets.save(value, account: account) } },
+            verifiedServerID: { id in MainActor.assumeIsolated { ServerRegistry.shared.entry(with: id)?.verifiedServerId } })
     }
 
     /// Call at launch before any store is created.
@@ -55,7 +56,7 @@ struct KyroMigrationView: View {
             } header: {
                 Text("Export")
             } footer: {
-                Text("Includes Live TV providers and their sign-ins, Radio source addresses, favorites, history and statistics, and podcasts including private feeds. At least 10 characters. A lost password can't be recovered.")
+                Text("Includes Live TV providers and their sign-ins, Radio source addresses, favorites, history and statistics, podcasts including private feeds, and each profile's Letterboxd members. At least 10 characters. A lost password can't be recovered.")
             }
             .listRowBackground(Color.siloGroupedCell)
             Section {
@@ -71,6 +72,7 @@ struct KyroMigrationView: View {
                     LabeledContent("Radio favorites", value: "\(summary.radioFavorites)")
                     LabeledContent("Podcasts", value: "\(summary.podcasts)")
                     LabeledContent("Episodes with progress", value: "\(summary.progress)")
+                    LabeledContent("Letterboxd profiles", value: "\(summary.letterboxdProfiles)")
                     Toggle("Replace newer podcast progress", isOn: $preferBackupProgress)
                     Button("Import") { stage(payload) }
                 }

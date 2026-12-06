@@ -118,6 +118,8 @@ enum SettingsBackupGroup: String, CaseIterable, Codable, Sendable, Identifiable 
     /// Build 128: favorite stations, Discover region and radio Home shelves.
     case radio
     case podcasts
+    /// Members, own name and on/off for the open profile. Restores only to that same profile.
+    case letterboxd
     /// Build 151: notification choices, quiet hours and followed teams.
     case notifications
     case downloads
@@ -136,7 +138,8 @@ enum SettingsBackupGroup: String, CaseIterable, Codable, Sendable, Identifiable 
 
     var isDeviceSpecific: Bool {
         switch self {
-        case .general, .calendar, .navigation, .liveTVCategories, .guideLayout, .sports, .radio, .podcasts, .notifications, .downloads, .streaming,
+        case .general, .calendar, .navigation, .liveTVCategories, .guideLayout, .sports, .radio, .podcasts, .letterboxd,
+             .notifications, .downloads, .streaming,
              .subtitles, .features, .player, .interface: false
         case .playbackOptions, .pictureInPicture, .advancedAudioVideo, .subtitleDisplay, .navigationLayout: true
         }
@@ -152,6 +155,7 @@ enum SettingsBackupGroup: String, CaseIterable, Codable, Sendable, Identifiable 
         case .sports: "Sports dashboard"
         case .radio: "Radio"
         case .podcasts: "Podcasts"
+        case .letterboxd: "Letterboxd"
         case .notifications: "Notifications"
         case .downloads: "Downloads"
         case .playbackOptions: "Playback options"
@@ -177,6 +181,7 @@ enum SettingsBackupGroup: String, CaseIterable, Codable, Sendable, Identifiable 
         case .sports: "Preferred dashboard view for each sport."
         case .radio: "Favorite stations, Discover region and radio Home shelves. Not listening history."
         case .podcasts: "Public Apple Podcasts subscriptions, saved episodes, progress, playlists, discovery region and preferences. Not private feeds, audio or history."
+        case .letterboxd: "Whether Letterboxd is on, your Letterboxd name and the members you chose, for this profile. Not activity or images."
         case .notifications: "Alert choices, quiet hours and followed teams. Not reminders, push registration or delivery history."
         case .downloads: "Wi-Fi only, quality, limits and sorting."
         case .playbackOptions: "Buffering and lossless audio."
@@ -233,6 +238,9 @@ struct BackupSetting {
     let isReversed: (@MainActor (BackupValue, BackupValue) -> Bool)?
     /// Non-nil when this device cannot use the setting; the text says why.
     let unsupportedReason: @MainActor () -> String?
+    /// Non-nil when this saved value belongs somewhere else, such as another profile. Checked on
+    /// the value as read from the file, before `normalize`.
+    let destinationReason: @MainActor (BackupValue) -> String?
     let label: @MainActor (BackupValue) -> String
 
     init(
@@ -248,6 +256,7 @@ struct BackupSetting {
         reverse: (@MainActor (BackupValue, BackupValue) throws -> Void)? = nil,
         isReversed: (@MainActor (BackupValue, BackupValue) -> Bool)? = nil,
         unsupportedReason: @escaping @MainActor () -> String? = { nil },
+        destinationReason: @escaping @MainActor (BackupValue) -> String? = { _ in nil },
         label: @escaping @MainActor (BackupValue) -> String = { $0.plainText }
     ) {
         self.id = id
@@ -262,6 +271,7 @@ struct BackupSetting {
         self.reverse = reverse
         self.isReversed = isReversed
         self.unsupportedReason = unsupportedReason
+        self.destinationReason = destinationReason
         self.label = label
     }
 }

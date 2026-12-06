@@ -5,6 +5,9 @@ struct LetterboxdScope: Equatable, Sendable {
     var serverID: String? = nil
     var accountID: String? = nil
     var profileID: String? = nil
+    /// The server's own ID once verified. Not part of the storage key; it lets a backup find the
+    /// same profile on another installation, where the server entry and account IDs differ.
+    var verifiedServerID: String? = nil
     var isTransient = false
 
     static let guest = Self()
@@ -22,6 +25,9 @@ struct LetterboxdSettings: Codable, Equatable, Sendable {
     var enabled = false
     var members: [String] = []
     var ownUsername: String?
+    /// When the user last changed these choices here. Older saves have none. A restore never
+    /// replaces choices changed after the backup was made.
+    var modified: Date? = nil
 }
 
 @MainActor @Observable
@@ -62,7 +68,7 @@ final class LetterboxdSocialStore {
 
     /// Where the first Letterboxd builds (a4a9871) kept one copy per build configuration. Those
     /// builds also stored sidebar and tab placement, which decoding ignores.
-    static let legacyVariants = ["personal", "public", "development"]
+    nonisolated static let legacyVariants = ["personal", "public", "development"]
 
     static func legacyKey(_ variant: String, _ scope: LetterboxdScope) -> String {
         "kyro.social.letterboxd.\(variant).v2.\(scope.storageSuffix)"
@@ -73,14 +79,24 @@ final class LetterboxdSocialStore {
         func decode(_ key: String) -> LetterboxdSettings? {
             defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(LetterboxdSettings.self, from: $0) }
         }
-        if defaults.object(forKey: key(scope)) != nil { return decode(key(scope)) ?? .init() }
-        // Adopt an earlier build's choices once, and leave its copy where it is.
-        for variant in legacyVariants {
-            guard let legacy = decode(legacyKey(variant, scope)) else { continue }
-            if let data = try? JSONEncoder().encode(legacy) { defaults.set(data, forKey: key(scope)) }
-            return legacy
+        var settings: LetterboxdSettings?
+        if defaults.object(forKey: key(scope)) != nil {
+            settings = decode(key(scope)) ?? .init()
+        } else {
+            // Adopt an earlier build's choices once, and leave its copy where it is.
+            for variant in legacyVariants {
+                guard let legacy = decode(legacyKey(variant, scope)) else { continue }
+                if let data = try? JSONEncoder().encode(legacy) { defaults.set(data, forKey: key(scope)) }
+                settings = legacy
+                break
+            }
         }
-        return .init()
+        // A migration from another installation waits until its profile opens here.
+        if let restored = LetterboxdBackup.adoptPending(into: settings, owners: scope.owners, defaults: defaults) {
+            if let data = try? JSONEncoder().encode(restored) { defaults.set(data, forKey: key(scope)) }
+            settings = restored
+        }
+        return settings ?? .init()
     }
 
     func selectScope(_ scope: LetterboxdScope) {
@@ -92,8 +108,25 @@ final class LetterboxdSocialStore {
 
     func update(_ edit: (inout LetterboxdSettings) -> Void) {
         guard !scope.isTransient else { return }
+        var next = settings
+        edit(&next)
+        guard next != settings else { return }
+        next.modified = now()
+        replace(with: next)
+    }
+
+    /// Writes restored choices for the open profile as they are, keeping their change date.
+    /// Returns false when no profile is open.
+    @discardableResult
+    func restore(_ restored: LetterboxdSettings) -> Bool {
+        guard !scope.isTransient else { return false }
+        replace(with: restored)
+        return true
+    }
+
+    private func replace(with next: LetterboxdSettings) {
         let oldMembers = members
-        edit(&settings)
+        settings = next
         if !settings.enabled { clearSnapshot() }
         if oldMembers != members {
             cancelRefresh()

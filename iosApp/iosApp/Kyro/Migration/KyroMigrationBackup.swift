@@ -44,11 +44,14 @@ struct KyroMigrationPayload: Codable {
     var secrets: [String: String] = [:]
     /// The ordinary .kyrosettings document, restored through its own review screen.
     var settings: Data? = nil
+    /// Each profile's Letterboxd choices, keyed by portable owner fingerprints. Absent in older
+    /// files; older builds ignore it.
+    var letterboxd: [LetterboxdBackupEntry]? = nil
 }
 
 struct KyroMigrationSummary: Equatable {
     var providers = 0, radioSources = 0, radioFavorites = 0, radioHistory = 0
-    var podcasts = 0, progress = 0
+    var podcasts = 0, progress = 0, letterboxdProfiles = 0
 }
 
 enum KyroMigrationError: Error, Equatable, LocalizedError {
@@ -123,6 +126,9 @@ struct KyroMigrationStore {
     let support: URL
     let readSecret: (String) -> String?
     let saveSecret: (String, String) -> Bool
+    /// The server's own ID for a server entry, so Letterboxd choices find the same profile on
+    /// another installation.
+    var verifiedServerID: (String) -> String? = { _ in nil }
 
     static let providersKey = "liveTV.providers.v1"
     private static let sourcesKey = "kyrox.radio.customSources.v1"
@@ -170,6 +176,8 @@ struct KyroMigrationStore {
         for path in [Self.radioStats, Self.podcastStats] where FileManager.default.fileExists(atPath: file(path).path) {
             payload.files[path] = try Self.snapshot(file(path))
         }
+        let letterboxd = LetterboxdBackup.exportAll(from: defaults, verifiedServerID: verifiedServerID)
+        payload.letterboxd = letterboxd.isEmpty ? nil : letterboxd
         for provider in Self.array(local(Self.providersKey) as? Data) {
             guard let id = provider["id"] as? String else { continue }
             // A provider without its secret would arrive broken, so fail instead.
@@ -185,7 +193,7 @@ struct KyroMigrationStore {
                      radioFavorites: array(data("kyrox.radio.favorites.v1")).count,
                      radioHistory: array(data("kyrox.radio.history.v1")).count,
                      podcasts: (object(data(libraryKey))["shows"] as? [Any])?.count ?? 0,
-                     progress: object(data(progressKey)).count)
+                     progress: object(data(progressKey)).count, letterboxdProfiles: payload.letterboxd?.count ?? 0)
     }
 
     // MARK: Import
@@ -234,6 +242,8 @@ struct KyroMigrationStore {
             }
             defaults.set(value, forKey: key)
         }
+        // Each profile adopts its own Letterboxd choices when it next opens here.
+        if let letterboxd = payload.letterboxd { LetterboxdBackup.stage(letterboxd, into: defaults) }
         for (path, data) in payload.files { try mergeFile(path, data) }
     }
 

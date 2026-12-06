@@ -116,6 +116,10 @@ enum SettingsBackupLiveRegistry {
         settings.append(contentsOf: KyroPodcastAutomationBackup.make(automation: .shared, library: .shared))
         // Build 153: Library section order and visibility.
         settings.append(contentsOf: KyroPodcastLibraryLayoutBackup.make(store: .shared))
+        // Letterboxd: on/off, own name and chosen members of the open profile. Never activity,
+        // posters or avatars. A test registry with its own defaults has no open profile.
+        settings.append(LetterboxdBackup.setting(store: d.defaults === UserDefaults.standard
+            ? .shared : LetterboxdSocialStore(defaults: d.defaults, scope: .unavailable)))
         // Build 151: notification choices, quiet hours and followed teams. Never push tokens,
         // registration data, reminders or delivery history.
         settings.append(contentsOf: KyroNotificationBackup.make(center: .shared))
