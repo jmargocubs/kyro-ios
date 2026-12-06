@@ -411,8 +411,13 @@ enum KyroSportsBroadcastRankingHostChecks {
         coordinator.sessionDidChange()
         check(driver.starts == ["a", "b"] && driver.maximumSessions == 1, "automatic playback still tries one stream at a time")
         let snapshot = store.snapshot()
+        #if KYRO_SPORTS_SOURCE_404
+        // Branches with Build 162's not-found handling also record the provider's 404.
         check(snapshot.channels["a"]?.failures.count == 1 && snapshot.channels["a"]?.unavailable.count == 1,
               "the refused stream is recorded as off the air")
+        #else
+        check(snapshot.channels["a"]?.failures.count == 1, "the refused stream is recorded as a failure")
+        #endif
         check(snapshot.channels["b"]?.successes.count == 1 && snapshot.channels["b"]?.medianStartupMilliseconds == 2_000
               && snapshot.channels["b"]?.measured(at: now)?.height == 1080, "the stream that played, its startup time and measured height")
         check(snapshot.picks.isEmpty, "automatic playback is not a viewer's pick")

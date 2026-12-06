@@ -19,7 +19,10 @@ for file in "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeli
             iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift iosApp/iosApp/Shared/KyroLifecycleJournal.swift; do
   [[ -f $file ]] && EXTRA+=("$file")
 done
-xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_SPORTS_RANKING_HOST_TESTS -D KYRO_CHANNEL_HOST_TESTS \
+# Build 162's provider "not found" handling exists on kyro/ios only; its check runs where it does.
+FLAGS=()
+grep -q "enum KyroSportsSourceFailure" "$SPORTS/Playback/KyroSportsPlaybackCoordinator.swift" && FLAGS+=(-D KYRO_SPORTS_SOURCE_404)
+xcrun swiftc ${FLAGS[@]+"${FLAGS[@]}"} -D KYRO_STANDALONE_TESTS -D KYRO_SPORTS_RANKING_HOST_TESTS -D KYRO_CHANNEL_HOST_TESTS \
   -parse-as-library -Onone -o "$OUTPUT/ranking" \
   iosApp/Tests/KyroSportsBroadcastRankingHostChecks.swift \
   "$OUTPUT/LiveTVModels.swift" "${EXTRA[@]}" \
