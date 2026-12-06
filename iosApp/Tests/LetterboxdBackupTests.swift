@@ -144,6 +144,26 @@ final class LetterboxdBackupTests: XCTestCase {
         XCTAssertEqual(target.settings, before)
     }
 
+    func testExplicitlyClearedSettingsSurviveOlderAndUndatedBackups() throws {
+        let date = Date(timeIntervalSince1970: 5_000)
+        let storage = try defaults()
+        let target = configured(storage, phoneB, members: ["new_pick"], clock: date)
+        target.update {
+            $0.enabled = false
+            $0.members = []
+            $0.ownUsername = nil
+        }
+        let cleared = target.settings
+        XCTAssertEqual(cleared.modified, date)
+        let older = try export(configured(try defaults(), phoneA, members: ["old_pick"],
+                                          clock: Date(timeIntervalSince1970: 1_000)))
+        let (_, outcome) = try restore(older, into: target)
+        XCTAssertEqual(outcome, .nothingToApply)
+        XCTAssertEqual(target.settings, cleared)
+        XCTAssertEqual(LetterboxdBackup.merge(local: cleared, incoming: .init(enabled: true, members: ["old_pick"])), cleared)
+        XCTAssertEqual(LetterboxdBackup.exportAll(from: storage).map(\.settings), [cleared])
+    }
+
     func testFailedRestoreRollsBackAndUndoReverts() throws {
         let file = try export(configured(try defaults(), phoneA, members: ["critic_one"],
                                          clock: Date(timeIntervalSince1970: 3_000)), extra: true)

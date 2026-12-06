@@ -44,7 +44,7 @@ enum LetterboxdBackup {
     }
 
     static func isBlank(_ settings: LetterboxdSettings) -> Bool {
-        !settings.enabled && settings.members.isEmpty && settings.ownUsername == nil
+        settings.modified == nil && !settings.enabled && settings.members.isEmpty && settings.ownUsername == nil
     }
 
     // MARK: Merge
@@ -76,7 +76,7 @@ enum LetterboxdBackup {
     static func merge(local: LetterboxdSettings?, incoming: LetterboxdSettings) -> LetterboxdSettings {
         let incoming = sanitized(incoming)
         guard let local, !isBlank(local) else { return incoming }
-        if let mine = local.modified, let theirs = incoming.modified, mine > theirs { return local }
+        if let mine = local.modified, incoming.modified.map({ mine > $0 }) ?? true { return local }
         var result = local
         result.enabled = incoming.enabled
         result.ownUsername = incoming.ownUsername ?? local.ownUsername
