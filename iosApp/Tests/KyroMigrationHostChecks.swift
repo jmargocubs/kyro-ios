@@ -45,7 +45,9 @@ enum KyroMigrationHostChecks {
     }
 
     static func main() throws {
-        let provider = UUID().uuidString, source = UUID().uuidString
+        let provider = UUID().uuidString, source = UUID().uuidString, orphan = UUID().uuidString
+        let scopedCategory = "kyro.liveTV.categoryPreferences.build78.provider.\(provider)"
+        let orphanCategory = "kyro.liveTV.categoryPreferences.build78.provider.\(orphan)"
         let secret = "http://user:hunter2@panel.example.invalid"
         let stats = "KyroRadioActivity/daily-v1.sqlite"
         let table = "CREATE TABLE IF NOT EXISTS activity(day INTEGER PRIMARY KEY, payload BLOB);"
@@ -56,7 +58,14 @@ enum KyroMigrationHostChecks {
         old.set("kyrox.radio.customSources.v1", [["id": source, "name": "iHeart", "playlist": "https://real.example.com/a.m3u"]])
         old.set("kyrox.radio.favorites.v1", [["station": ["id": "s1"]], ["station": ["id": "s2"]]])
         old.set("kyrox.radio.history.v1", [["station": ["id": "s1"], "date": 50.0]])
-        old.defaults.set(["c1", "c2"], forKey: "liveTV.favorites.v1")
+        old.defaults.set(["\(provider):c1", "\(provider):c2", "\(orphan):shared", "unscoped"],
+                         forKey: "liveTV.favorites.v1")
+        old.set("liveTV.recently-watched.v1", [
+            ["providerID": provider, "channelID": "\(provider):c1"],
+            ["providerID": orphan, "channelID": "\(orphan):shared"],
+            ["providerID": provider, "channelID": "\(orphan):shared"]])
+        old.set(scopedCategory, ["pinned": ["Sports"]])
+        old.set(orphanCategory, ["pinned": ["Unverified"]])
         old.set("kyrox.radio.iptvFavoriteMetadata.v1", [["station": ["id": "c1"]]])
         old.set("kyrox.podcasts.library.v1", [
             "shows": [["id": "old", "feed": "https://f.example.com/x", "title": "X", "publisher": "Pub", "artwork": "https://i.example.com/a"]],
@@ -106,6 +115,7 @@ enum KyroMigrationHostChecks {
         let opened = try KyroMigrationCrypto.open(pickerData, password: password)
 
         let new = Device()
+        new.set(orphanCategory, ["pinned": ["Keep local"]])
         new.set("kyrox.radio.customSources.v1", [["id": source, "name": "iHeart", "enabled": false,
                                                   "playlist": "https://example.invalid/reenter-radio-feed"]])
         new.set("kyrox.radio.favorites.v1", [["station": ["id": "s3"]]])
@@ -135,7 +145,13 @@ enum KyroMigrationHostChecks {
               "real source replaces the placeholder")
         check(new.rows("kyrox.radio.favorites.v1").count == 3, "favorites union")
         check(new.rows("kyrox.radio.history.v1").first?["date"] as? Double == 90, "newer history wins")
-        check(new.defaults.stringArray(forKey: "liveTV.favorites.v1") == ["c1", "c2"], "channel favorites")
+        check(new.defaults.stringArray(forKey: "liveTV.favorites.v1") == ["\(provider):c1", "\(provider):c2"],
+              "only favorites from a validated backup provider are restored")
+        check(new.rows("liveTV.recently-watched.v1").compactMap { $0["channelID"] as? String } == ["\(provider):c1"],
+              "orphan or cross-provider history cannot be restored")
+        check(new.object(scopedCategory)["pinned"] as? [String] == ["Sports"]
+              && new.object(orphanCategory)["pinned"] as? [String] == ["Keep local"],
+              "restore category pins only for a provider in the backup")
         check(new.rows("kyrox.radio.iptvFavoriteMetadata.v1").count == 2, "encrypted migration merges IPTV favorite metadata")
         let library = new.object("kyrox.podcasts.library.v1")
         let shows = library["shows"] as! [[String: Any]]
@@ -170,6 +186,37 @@ enum KyroMigrationHostChecks {
         let empty = Device()
         try empty.store.apply(opened, preferBackupProgress: false)
         check(empty.database(stats, "") == 2, "statistics copied to a fresh install")
+
+        let conflict = Device()
+        conflict.set("liveTV.providers.v1", [["id": provider, "name": "Local", "kind": "m3u"]])
+        conflict.secrets["provider.\(provider)"] = "https://other.example.invalid/catalog"
+        conflict.defaults.set(["\(provider):local"], forKey: "liveTV.favorites.v1")
+        let held = KyroMigrationStaging(store: conflict.store)
+        do { try held.stage(opened, preferBackupProgress: false); check(false, "staged conflicting provider") }
+        catch { check(error as? KyroMigrationError == .providerConflict && !held.isPending, "reject before staging") }
+        do { try conflict.store.apply(opened, preferBackupProgress: false); check(false, "applied conflicting provider") }
+        catch { check(error as? KyroMigrationError == .providerConflict, "reject the reused provider UUID") }
+        check(conflict.defaults.stringArray(forKey: "liveTV.favorites.v1") == ["\(provider):local"]
+              && conflict.defaults.data(forKey: "kyrox.podcasts.library.v1") == nil
+              && conflict.secrets["provider.\(provider)"] == "https://other.example.invalid/catalog",
+              "conflict leaves favorites, unrelated stores and credentials untouched")
+
+        let same = Device()
+        same.set("liveTV.providers.v1", [["id": provider, "name": "Renamed", "kind": "m3u"]])
+        same.secrets["provider.\(provider)"] = #"{"kind":"m3u","playlistURL":"https://same.example.invalid/feed"}"#
+        var reordered = opened
+        reordered.secrets[provider] = #"{"playlistURL":"https://same.example.invalid/feed","kind":"m3u"}"#
+        let rechecked = KyroMigrationStaging(store: same.store)
+        try rechecked.stage(reordered, preferBackupProgress: false)
+        same.secrets["provider.\(provider)"] = "changed-after-staging"
+        rechecked.applyPending()
+        check(rechecked.isPending && same.defaults.data(forKey: "kyrox.podcasts.library.v1") == nil
+              && same.defaults.string(forKey: KyroMigrationStaging.resultKey) == KyroMigrationError.providerConflict.localizedDescription,
+              "provider changed after review: hold the staged file without writing")
+        same.secrets["provider.\(provider)"] = #"{"kind":"m3u","playlistURL":"https://same.example.invalid/feed"}"#
+        rechecked.applyPending()
+        check(!rechecked.isPending && same.rows("liveTV.providers.v1").first?["name"] as? String == "Renamed",
+              "equivalent source configuration allows import and keeps local provider metadata")
 
         let locked = Device()
         let lockedStaging = KyroMigrationStaging(store: locked.store)

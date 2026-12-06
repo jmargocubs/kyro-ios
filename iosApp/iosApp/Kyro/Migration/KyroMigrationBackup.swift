@@ -55,7 +55,7 @@ struct KyroMigrationSummary: Equatable {
 }
 
 enum KyroMigrationError: Error, Equatable, LocalizedError {
-    case weakPassword, notMigrationFile, tooLarge, wrongPasswordOrDamaged, newerVersion, storage
+    case weakPassword, notMigrationFile, tooLarge, wrongPasswordOrDamaged, newerVersion, storage, providerConflict
 
     var errorDescription: String? {
         switch self {
@@ -65,6 +65,7 @@ enum KyroMigrationError: Error, Equatable, LocalizedError {
         case .wrongPasswordOrDamaged: "Wrong password, or the file is damaged. Nothing was changed."
         case .newerVersion: "This backup needs a newer version of Kyro."
         case .storage: "Kyro couldn't read or save the data. Unlock the device and try again."
+        case .providerConflict: "A Live TV provider in this backup has a different configuration on this device. Use a backup made with the current provider configuration. No migration data was applied."
         }
     }
 }
@@ -131,6 +132,9 @@ struct KyroMigrationStore {
     var verifiedServerID: (String) -> String? = { _ in nil }
 
     static let providersKey = "liveTV.providers.v1"
+    private static let liveTVFavoritesKey = "liveTV.favorites.v1"
+    private static let liveTVRecentsKey = "liveTV.recently-watched.v1"
+    private static let categoryProviderPrefix = "kyro.liveTV.categoryPreferences.build78.provider."
     private static let sourcesKey = "kyrox.radio.customSources.v1"
     private static let libraryKey = "kyrox.podcasts.library.v1"
     private static let progressKey = "kyrox.podcasts.progress.v1"
@@ -148,7 +152,7 @@ struct KyroMigrationStore {
            "discoverRegion"].map { "kyrox.podcasts.\($0).v1" }
         + ["kyrox.radio.iptvFavoriteMetadata.v1"]
         + ["kyro.podcasts.libraryLayout.v1", "kyrox.radio.libraryGrid.v1", "kyrox.podcasts.libraryGrid",
-           providersKey, "liveTV.favorites.v1", "liveTV.recently-watched.v1", "liveTV.watchGuide.style.v1"])
+           providersKey, liveTVFavoritesKey, liveTVRecentsKey, "liveTV.watchGuide.style.v1"])
     static let prefixes = ["kyrox.radio.sourcePage.", "kyro.liveTV.categoryPreferences."]
 
     private static func allowed(_ key: String) -> Bool {
@@ -196,12 +200,54 @@ struct KyroMigrationStore {
                      progress: object(data(progressKey)).count, letterboxdProfiles: payload.letterboxd?.count ?? 0)
     }
 
+    /// A channel ID includes its provider UUID but not its account or endpoint.
+    /// Never merge provider-bound data into a different catalog under the same UUID.
+    @discardableResult
+    func validateProviderIdentities(_ payload: KyroMigrationPayload) throws -> [String] {
+        let localProviders = Self.array(local(Self.providersKey) as? Data)
+        var localKinds: [UUID: String] = [:]
+        for provider in localProviders {
+            if let id = (provider["id"] as? String).flatMap(UUID.init(uuidString:)) {
+                localKinds[id] = provider["kind"] as? String ?? "m3u"
+            }
+        }
+
+        var seen = Set<UUID>()
+        for provider in Self.array(Self.value(payload, Self.providersKey) as? Data) {
+            guard let rawID = provider["id"] as? String, let id = UUID(uuidString: rawID), rawID == id.uuidString,
+                  seen.insert(id).inserted, let backup = payload.secrets[rawID] else {
+                throw KyroMigrationError.storage
+            }
+            let current = readSecret(providerAccount(id.uuidString))
+            if let kind = localKinds[id] {
+                guard current != nil else { throw KyroMigrationError.storage }
+                guard kind == (provider["kind"] as? String ?? "m3u") else { throw KyroMigrationError.providerConflict }
+            }
+            if let current, !Self.sameSourceConfiguration(current, backup) {
+                throw KyroMigrationError.providerConflict
+            }
+        }
+        return seen.map(\.uuidString).sorted()
+    }
+
+    private static func sameSourceConfiguration(_ current: String, _ backup: String) -> Bool {
+        if current == backup { return true }
+        // Keychain configuration is JSON. Key order is incidental, but do not
+        // guess whether differing URLs, credentials or unknown fields are equivalent.
+        guard let a = try? JSONSerialization.jsonObject(with: Data(current.utf8)) as? NSDictionary,
+              let b = try? JSONSerialization.jsonObject(with: Data(backup.utf8)) as? NSDictionary else { return false }
+        return a == b
+    }
+
     // MARK: Import
 
     /// Safe to run again after an interruption: every step merges into what is there.
     func apply(_ payload: KyroMigrationPayload, preferBackupProgress: Bool) throws {
+        let providerIDs = try validateProviderIdentities(payload)
+        let verifiedProviderIDs = Set(providerIDs)
         // Credentials first, so no provider is ever listed without them.
-        for (id, secret) in payload.secrets where UUID(uuidString: id) != nil {
+        for id in providerIDs {
+            guard let secret = payload.secrets[id] else { throw KyroMigrationError.storage }
             if readSecret(providerAccount(id)) == nil, !saveSecret(providerAccount(id), secret) {
                 throw KyroMigrationError.storage
             }
@@ -210,6 +256,23 @@ struct KyroMigrationStore {
         let aliases = showAliases(Self.object(Self.value(payload, Self.libraryKey) as? Data))
         func incoming(_ key: String) -> Any? {
             guard let value = Self.value(payload, key) else { return nil }
+            if key == Self.liveTVFavoritesKey {
+                return (value as? [String])?.filter { channel in
+                    Self.channelProviderID(channel).map(verifiedProviderIDs.contains) ?? false
+                }
+            }
+            if key == Self.liveTVRecentsKey, let data = value as? Data {
+                let rows = Self.array(data).filter { row in
+                    guard let provider = row["providerID"] as? String,
+                          let channel = row["channelID"] as? String else { return false }
+                    return verifiedProviderIDs.contains(provider) && Self.channelProviderID(channel) == provider
+                }
+                return try? Self.json(rows)
+            }
+            if key.hasPrefix(Self.categoryProviderPrefix),
+               !verifiedProviderIDs.contains(String(key.dropFirst(Self.categoryProviderPrefix.count))) {
+                return nil
+            }
             guard !aliases.isEmpty, key.hasPrefix("kyrox.podcasts."), let data = value as? Data,
                   let object = try? JSONSerialization.jsonObject(with: data),
                   let renamed = try? Self.json(Self.rename(object, aliases)) else { return value }
@@ -249,6 +312,14 @@ struct KyroMigrationStore {
 
     private func local(_ key: String) -> Any? { defaults.object(forKey: key) }
 
+    /// Catalog IDs are only portable with their validated source in this backup.
+    private static func channelProviderID(_ channel: String) -> String? {
+        guard let separator = channel.firstIndex(of: ":"), channel.index(after: separator) < channel.endIndex else {
+            return nil
+        }
+        return String(channel[..<separator])
+    }
+
     private func merge(_ key: String, local: Any, incoming: Any, preferBackup: Bool,
                        localDates: [String: Double], backupDates: [String: Double]) throws -> Any {
         // Plain ID lists.
@@ -269,7 +340,7 @@ struct KyroMigrationStore {
             return try Self.json(Self.union(Self.array(mine), Self.array(theirs), id: Self.stationID))
         case "kyrox.radio.history.v1":
             return try Self.json(Self.newest(Self.array(mine) + Self.array(theirs), id: Self.stationID))
-        case "kyrox.radio.iptvHistory.v1", "liveTV.recently-watched.v1":
+        case "kyrox.radio.iptvHistory.v1", Self.liveTVRecentsKey:
             let channel: ([String: Any]) -> String? = { "\($0["providerID"] ?? "")|\($0["channelID"] ?? "")" }
             return try Self.json(Self.newest(Self.array(mine) + Self.array(theirs), id: channel))
         case "kyrox.radio.collections.v1":
@@ -496,6 +567,7 @@ struct KyroMigrationStaging {
     var isPending: Bool { FileManager.default.fileExists(atPath: url.path) }
 
     func stage(_ payload: KyroMigrationPayload, preferBackupProgress: Bool) throws {
+        try store.validateProviderIdentities(payload)
         let key: SymmetricKey
         if let saved = store.readSecret(Self.keyAccount).flatMap({ Data(base64Encoded: $0) }) {
             key = SymmetricKey(data: saved)
@@ -531,6 +603,10 @@ struct KyroMigrationStaging {
             try store.apply(pending.payload, preferBackupProgress: pending.preferBackupProgress)
             try FileManager.default.removeItem(at: url)
             store.defaults.set("Migration import finished. Open Live TV to reload channels.", forKey: Self.resultKey)
+        } catch KyroMigrationError.providerConflict {
+            // Re-check at launch because the local provider may have changed
+            // after review. Keep the encrypted file and explain why it is held.
+            store.defaults.set(KyroMigrationError.providerConflict.localizedDescription, forKey: Self.resultKey)
         } catch {
             store.defaults.set("The migration import didn't finish. It will be tried again next launch.", forKey: Self.resultKey)
         }
