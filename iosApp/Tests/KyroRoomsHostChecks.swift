@@ -231,6 +231,10 @@ enum KyroRoomsHostChecks {
               "verified credits can match below title tiers")
         check(KyroSearchMatch.relevance(title: "Cast Away", metadata: ["Tom Hanks", "Drama"], normalized: "han") == .none,
               "partial actor names do not create false title hits")
+        check(KyroSearchMatch.relevance(title: "Dune", metadata: ["2021", "Science Fiction"], normalized: "2021") == .metadata,
+              "year metadata survives Postgres/fallback ranking")
+        check(KyroSearchMatch.relevance(title: "Dune", metadata: ["Warner Bros.", "Legendary"], normalized: "legendary") == .metadata,
+              "studio metadata survives Postgres/fallback ranking")
         check(CatalogSearchOrderPolicy.prefersServerOrder(provider: "meilisearch", fallbackReason: nil),
               "meilisearch without fallback keeps server order")
         check(CatalogSearchOrderPolicy.prefersServerOrder(provider: "meilisearch", fallbackReason: ""),

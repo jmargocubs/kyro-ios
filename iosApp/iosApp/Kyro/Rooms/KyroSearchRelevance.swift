@@ -116,15 +116,6 @@ extension Sequence {
     }
 }
 
-/// When catalog title search should keep the server's item order.
-/// Meilisearch already ranked by relevance; Build 8 native ranking still
-/// applies for Postgres and any Meili fallback response.
-enum CatalogSearchOrderPolicy {
-    static func prefersServerOrder(provider: String?, fallbackReason: String?) -> Bool {
-        provider == "meilisearch" && (fallbackReason ?? "").isEmpty
-    }
-}
-
 /// The groups of results "All" lists, in their usual order.
 enum KyroSearchGroup: String, CaseIterable, Identifiable, Sendable {
     case titles, channels, programs, sports, podcasts, radio

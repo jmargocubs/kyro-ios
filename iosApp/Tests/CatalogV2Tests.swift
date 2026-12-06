@@ -985,6 +985,22 @@ final class CatalogV2Tests: XCTestCase {
         XCTAssertTrue(CatalogSearchOrderPolicy.prefersServerOrder(page.searchDiagnostics))
         XCTAssertEqual(page.response.items.map(\.title), ["Cast Away"])
         XCTAssertEqual(page.response.total, 3)
+        XCTAssertEqual(page.response.totalExact, true)
+    }
+
+    func testTitleRelevanceKeepsYearAndStudioMetadata() {
+        XCTAssertEqual(
+            KyroSearchMatch.relevance(title: "Dune", metadata: ["2021", "Science Fiction"], normalized: "2021"),
+            .metadata
+        )
+        XCTAssertEqual(
+            KyroSearchMatch.relevance(title: "Dune", metadata: ["Warner Bros.", "Legendary"], normalized: "legendary"),
+            .metadata
+        )
+        XCTAssertEqual(
+            KyroSearchMatch.relevance(title: "Cast Away", metadata: ["Tom Hanks"], normalized: "tom hanks"),
+            .metadata
+        )
     }
 
     func testPageLimitAndOversizedGETRejectBeforeTransport() async throws {

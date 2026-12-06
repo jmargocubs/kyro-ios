@@ -26,7 +26,15 @@ struct APIv2CatalogSearchDiagnostics: Decodable {
     let sessionExpiresAt: Date?
 }
 
-extension CatalogSearchOrderPolicy {
+/// When catalog title search should keep the server's item order.
+/// Meilisearch already ranked by relevance; Build 8 native ranking still
+/// applies for Postgres and any Meili fallback response on platforms that
+/// enable local title relevance.
+enum CatalogSearchOrderPolicy {
+    static func prefersServerOrder(provider: String?, fallbackReason: String?) -> Bool {
+        provider == "meilisearch" && (fallbackReason ?? "").isEmpty
+    }
+
     static func prefersServerOrder(_ diagnostics: APIv2CatalogSearchDiagnostics?) -> Bool {
         prefersServerOrder(provider: diagnostics?.provider, fallbackReason: diagnostics?.fallbackReason)
     }

@@ -548,7 +548,9 @@ struct SearchView: View {
     private var moviesAndTVSection: some View {
         let isCombined = selectedFilter == .all
         let visibleItems = isCombined ? Array(viewModel.results.prefix(6)) : viewModel.results
-        let hasMoreTitles = viewModel.hasMore || viewModel.total > visibleItems.count
+        // Estimated Meili totals must not invent a See All affordance.
+        let hasMoreTitles = viewModel.hasMore
+            || (viewModel.totalExact && viewModel.total > visibleItems.count)
         let contentCount = viewModel.results.count + viewModel.people.count + requestsViewModel.results.count
 
         return VStack(alignment: .leading, spacing: SiloTheme.padding) {
@@ -1057,7 +1059,10 @@ struct SearchView: View {
 
     private func titleResults(items: [BrowseItem], showsPagination: Bool) -> some View {
         VStack(alignment: .leading, spacing: SiloTheme.padding) {
-            Text(.searchResultCount(count: viewModel.total, LocaleFormat.integer(viewModel.total)))
+            Text(.searchResultCount(
+                count: viewModel.total,
+                LocaleFormat.integer(viewModel.total) + (viewModel.totalExact ? "" : "+")
+            ))
                 .font(.siloCaption)
                 .foregroundColor(.siloSecondaryText)
 #if os(tvOS)

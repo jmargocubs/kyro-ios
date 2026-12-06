@@ -92,8 +92,12 @@ class SearchViewModel {
     var hasSearched = false
     var hasMore = false
     var total = 0
+    /// False when Silo’s `total` is a window estimate (common for Meilisearch).
+    /// The UI must not treat that number as an exact catalog size.
+    private(set) var totalExact = true
     /// True while the current title pages came from Meilisearch without a
-    /// fallback, so iOS keeps server order and totals. Reset on a new search.
+    /// fallback, so the client keeps server order and server totals. Reset on
+    /// a new search.
     private(set) var usesServerTitleOrder = false
 
     var contentState: SearchContentState {
@@ -118,6 +122,7 @@ class SearchViewModel {
     private let includesBoxSets: Bool
     private let usesTitleRelevance: Bool
     #if os(iOS)
+    // KyroSearchMatch lives under Kyro/, which SiloTV and SiloMac exclude.
     private var resultRanks: [String: KyroSearchMatch] = [:]
     #endif
     private let pageSize = 60
@@ -263,10 +268,12 @@ class SearchViewModel {
                 if replacing { results = []; resultRanks = [:] }
                 let term = KyroSearchMatch.normalize(trimmed)
                 for item in response.items where resultRanks[item.contentId] == nil {
-                    let match = KyroSearchMatch.relevance(title: item.title,
+                    let match = KyroSearchMatch.relevance(
+                        title: item.title,
                         alternateTitles: (item.alternateTitles ?? []) + [item.originalTitle].compactMap { $0 },
-                        metadata: (item.genres ?? []) + (item.studios ?? []) + (item.networks ?? [])
-                            + [item.seriesTitle, item.overview].compactMap { $0 }, normalized: term)
+                        metadata: Self.titleMatchMetadata(item),
+                        normalized: term
+                    )
                     resultRanks[item.contentId] = match
                     if match != .none { results.append(item) }
                 }
@@ -275,15 +282,18 @@ class SearchViewModel {
                 appendServerResults(response.items, replacing: replacing)
             }
             #else
+            let applyLocalTitleRanking = false
             appendServerResults(response.items, replacing: replacing)
             #endif
 
             continuation = page.continuation
-            #if os(iOS)
-            total = applyLocalTitleRanking ? results.count : (response.total ?? results.count)
-            #else
-            total = response.total ?? results.count
-            #endif
+            if applyLocalTitleRanking {
+                total = results.count
+                totalExact = true
+            } else {
+                total = response.total ?? results.count
+                totalExact = response.totalExact != false
+            }
             hasMore = page.continuation != nil
             hasSearched = true
         } catch let err {
@@ -292,9 +302,13 @@ class SearchViewModel {
             if reset {
                 results = []
                 usesServerTitleOrder = false
+                #if os(iOS)
+                resultRanks = [:]
+                #endif
                 cancelPeopleSearch()
                 cancelBoxSetSearch()
                 total = 0
+                totalExact = true
                 hasMore = false
                 continuation = nil
                 hasSearched = true
@@ -306,11 +320,27 @@ class SearchViewModel {
     private func appendServerResults(_ items: [BrowseItem], replacing: Bool) {
         if replacing {
             results = items
+            #if os(iOS)
+            resultRanks = [:]
+            #endif
         } else {
             let existingIds = Set(results.map(\.contentId))
             results.append(contentsOf: items.filter { !existingIds.contains($0.contentId) })
         }
     }
+
+    #if os(iOS)
+    /// Fields Build 8 local ranking may use when Meilisearch is not trusted.
+    /// Year belongs here so a Postgres/fallback hit like `dune 2021` is not
+    /// dropped solely because the year lived outside the title string.
+    private static func titleMatchMetadata(_ item: BrowseItem) -> [String] {
+        var fields = (item.genres ?? []) + (item.studios ?? []) + (item.networks ?? [])
+        if let seriesTitle = item.seriesTitle { fields.append(seriesTitle) }
+        if let overview = item.overview { fields.append(overview) }
+        if let year = item.year { fields.append(String(year)) }
+        return fields
+    }
+    #endif
 
     /// The `type` for a new search, also sent as the people `media_scope`.
     /// "All" without audiobooks covers episodes only when the server
@@ -442,6 +472,7 @@ class SearchViewModel {
         hasSearched = false
         hasMore = false
         total = 0
+        totalExact = true
         continuation = nil
     }
 }

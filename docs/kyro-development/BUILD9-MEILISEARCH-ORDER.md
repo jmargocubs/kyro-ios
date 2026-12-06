@@ -2,14 +2,16 @@
 
 ## Client change
 
-When a catalog search page reports `search_diagnostics.provider == meilisearch` with an empty `fallback_reason`, iOS keeps the server's item order and total. Build 8 `KyroSearchMatch` ranking still runs for Postgres, missing diagnostics, and Meili fallback responses.
+When a catalog search page reports `search_diagnostics.provider == meilisearch` with an empty `fallback_reason`, the client keeps the server's item order. Build 8 `KyroSearchMatch` ranking still runs for Postgres, missing diagnostics, and Meili fallback responses on platforms that enable local title relevance.
 
-- `CatalogSearchOrderPolicy` decides the bypass.
+- `CatalogSearchOrderPolicy` (shared API models) decides the bypass.
 - `CatalogListPage` carries `searchDiagnostics` through to `SearchViewModel`.
-- Top Results keeps the first two server titles, then strong local podcast/channel/radio hits.
-- The Movies & TV group is pinned at `.word` under Meili so cast/keyword/year hits remain visible while an exact channel can still lead.
-- People, Requests, Live TV, radio and podcasts keep their existing local behavior.
-- tvOS already sets `usesTitleRelevance = false` and was left unchanged.
+- iOS Top Results keeps the first two server titles, then strong local podcast/channel/radio hits.
+- iOS Movies & TV is pinned at `.word` under Meili so cast/keyword/year hits remain visible while an exact channel can still lead.
+- Local Postgres/fallback ranking includes year alongside genres, studios, networks, series title and overview so year/studio matches are not discarded.
+- Estimated Meili totals (`total_exact=false`) show a `+` suffix and do not invent a See All row; pagination still follows `has_more`.
+- Generation tokens, load-more dedupe by `contentId`, and coordinator cancellation still prevent stale and duplicate title rows.
+- tvOS (canonical `kyro/tvos` worktree) now mirrors provider-aware ranking with `usesTitleRelevance=true`, while keeping its own Search layout and focus grid.
 
 ## Validation so far
 
