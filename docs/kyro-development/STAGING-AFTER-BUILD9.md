@@ -112,3 +112,21 @@ query ranks the feeds first. Filters and provider selection apply before
 ranking, every match stays reachable, and no stream is probed. Queries with
 more than 10,000 matches keep provider order. Movie/TV (Meili) ranking and
 Sports matching are not touched.
+
+## After Build 10 (published, not yet physically accepted)
+
+Build 10 (1.0.166 (10), sha256 `4244a387…80b8`) was published from `4e5e6191`
+after Jon approved promotion. Its physical acceptance is pending, so the last
+accepted baseline is still Build 9.
+
+| Ref | Commit | Role |
+| --- | --- | --- |
+| `kyro/ios-accepted-build9` (branch) and tag `kyro-x-ios-v1.0.166-build9-released` | `b24f0fe9` | Accepted baseline. Do not move. |
+| tag `kyro-x-ios-v1.0.166-build10-released` | `4e5e6191` | Exact source of the published Build 10 |
+| `kyro/ios` | `4e5e6191` | Local only, never pushed; matches Build 10. No new commits until Build 10 is accepted. |
+| `kyro/ios-staging-after-build10` | from `4e5e6191` | Where further work goes |
+
+If Build 10 is rejected, Build 9 stays installable from its catalog row. The
+source baseline is `kyro/ios-accepted-build9`. Moving `kyro/ios` back is a branch
+rewind and needs Jon's explicit approval. Nothing is lost, since `4e5e6191`
+stays on its tag and the staging branches.
