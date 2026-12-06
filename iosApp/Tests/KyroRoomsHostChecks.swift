@@ -239,6 +239,32 @@ enum KyroRoomsHostChecks {
         check(match("ESPN", "") == .none, "an empty query matches nothing")
         let ranked = ["Take Two", "Pardon My Take", "My Take"].rankedByMatch("pardon my take") { $0 }
         check(ranked == ["Pardon My Take"], "unrelated directory returns do not pad the list")
+        // Build 10 acceptance: Top Results must keep the Live TV tab's channel order.
+        let liveOrder = ["US: ESPN", "US: ESPN FHD", "US: ESPN2", "ESPN+ 01", "ESPN+ 02"]
+        check(liveOrder.rankedByMatch("espn") { $0 }.first == "ESPN+ 01",
+              "title scoring alone lifts an event feed above the network (the defect)")
+        let topChannels = liveOrder.strongMatchesInSourceOrder("espn", title: { $0 }, limit: 2)
+        check(topChannels == ["US: ESPN", "US: ESPN FHD"], "Top Results take the first strong channels in Live TV order")
+        enum Top: Equatable { case title(String), channel(String), podcast(String) }
+        func name(_ item: Top) -> String {
+            switch item { case .title(let n), .channel(let n), .podcast(let n): n }
+        }
+        func isChannel(_ item: Top) -> Bool { if case .channel = item { true } else { false } }
+        let merged = ([Top.podcast("ESPN Daily")] + topChannels.map(Top.channel) + [.title("ESPN 30 for 30")])
+            .rankedByMatch("espn", title: name, keepingSourceOrder: isChannel)
+        check(merged.filter(isChannel) == topChannels.map(Top.channel),
+              "merging with other kinds keeps channels in Live TV order")
+        check(merged.first == .podcast("ESPN Daily") && merged.last == .channel("US: ESPN FHD"),
+              "channels take their best match: after a prefix podcast")
+        let exact = ([Top.podcast("ESPN Daily")] + [Top.channel("ESPN"), .channel("ESPN+ 01")])
+            .rankedByMatch("espn", title: name, keepingSourceOrder: isChannel)
+        check(exact == [.channel("ESPN"), .channel("ESPN+ 01"), .podcast("ESPN Daily")],
+              "an exact channel leads, and the next channel follows it")
+        check(["Take Two", "My Take"].rankedByMatch("take", title: { $0 }, keepingSourceOrder: { _ in false })
+                == ["Take Two", "My Take"].rankedByMatch("take") { $0 },
+              "without a source-ranked kind the order is the usual title ranking")
+        check(["US: ESPN2", "Respn"].strongMatchesInSourceOrder("espn", title: { $0 }, limit: 2).isEmpty,
+              "channels without a strong match stay out of Top Results")
         check(KyroSearchGroup.ordered([.titles: .none, .podcasts: .exact, .radio: .none]) == [.podcasts, .titles, .radio],
               "loosely related movies follow the podcast")
         check(KyroSearchGroup.ordered([.titles: .word, .podcasts: .exact]) == [.podcasts, .titles], "the best group leads across providers")

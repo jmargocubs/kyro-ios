@@ -106,6 +106,31 @@ extension Sequence {
         return rankedByRelevance { KyroSearchMatch(title($0), normalized: term) }
     }
 
+    /// `rankedByMatch`, except that elements from a source that ranks its own results (Live TV
+    /// channels, ordered by `LiveTVChannelRelevance`) all take that source's best match, so they
+    /// stay together in the order the source gave. Title scoring alone would lift "ESPN+ 23"
+    /// (prefix) above "US: ESPN" (word), the reverse of the Live TV tab.
+    func rankedByMatch(_ term: String, title: (Element) -> String,
+                       keepingSourceOrder isSourceRanked: (Element) -> Bool) -> [Element] {
+        let term = KyroSearchMatch.normalize(term)
+        let elements = Array(self)
+        let matches = elements.map { KyroSearchMatch(title($0), normalized: term) }
+        let sourceBest = zip(elements, matches).filter { isSourceRanked($0.0) }.map(\.1).max() ?? .none
+        let ranks = zip(elements, matches).map { isSourceRanked($0.0) ? sourceBest : $0.1 }
+        return zip(elements, ranks).rankedByRelevance { $0.1 }.map(\.0)
+    }
+
+    /// Up to `limit` strong matches (`isStrong`) in the order given, for a source that ranks its
+    /// own results.
+    func strongMatchesInSourceOrder(_ term: String, title: (Element) -> String, limit: Int) -> [Element] {
+        let term = KyroSearchMatch.normalize(term)
+        var strong: [Element] = []
+        for element in self where strong.count < limit && KyroSearchMatch(title(element), normalized: term).isStrong {
+            strong.append(element)
+        }
+        return strong
+    }
+
     func rankedByRelevance(_ match: (Element) -> KyroSearchMatch) -> [Element] {
         var groups: [KyroSearchMatch: [Element]] = [:]
         for element in self {

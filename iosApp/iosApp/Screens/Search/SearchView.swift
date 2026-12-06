@@ -465,17 +465,25 @@ struct SearchView: View {
         let podcasts = roomsResultsCurrent && KyroRoomsStore.shows(.podcasts)
             ? roomsSearch.podcasts.prefix(12).map(RoomsTopResult.podcast) + roomsSearch.episodes.prefix(12).map(RoomsTopResult.episode)
             : []
-        let channels = shows(.liveTV) ? coordinator.liveTVResults.prefix(12).map(RoomsTopResult.channel) : []
+        // Channels arrive in the Live TV tab's order (`LiveTVChannelRelevance`): keep it, so the
+        // network leads its event feeds here too.
+        let channels = shows(.liveTV)
+            ? coordinator.liveTVResults.prefix(12).strongMatchesInSourceOrder(term, title: \.name, limit: 2)
+                .map(RoomsTopResult.channel)
+            : []
         let stations = roomsResultsCurrent && KyroRoomsStore.shows(.radio) ? roomsSearch.stations.prefix(12).map(RoomsTopResult.station) : []
+        func isChannel(_ result: RoomsTopResult) -> Bool {
+            if case .channel = result { true } else { false }
+        }
         // Meilisearch title hits may be cast/keyword/year matches with a weak
         // local title score; keep the server's first two, then strong local hits.
         if viewModel.usesServerTitleOrder {
             let titleHits = Array(titles.prefix(2))
-            let local = strongest(podcasts) + strongest(channels) + strongest(stations)
-            return Array((titleHits + local.rankedByMatch(term, title: \.name)).prefix(4))
+            let local = strongest(podcasts) + channels + strongest(stations)
+            return Array((titleHits + local.rankedByMatch(term, title: \.name, keepingSourceOrder: isChannel)).prefix(4))
         }
-        return Array((strongest(titles) + strongest(podcasts) + strongest(channels) + strongest(stations))
-            .rankedByMatch(term, title: \.name).prefix(4))
+        return Array((strongest(titles) + strongest(podcasts) + channels + strongest(stations))
+            .rankedByMatch(term, title: \.name, keepingSourceOrder: isChannel).prefix(4))
     }
 
     @ViewBuilder
