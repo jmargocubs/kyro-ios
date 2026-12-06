@@ -133,10 +133,25 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     /// The channel's collection, or nil when it isn't music, is hidden in Live
     /// TV, or its provider is excluded.
     func collection(of channel: LiveTVChannel) -> KyroMusicCollection? {
-        guard preferences.enabled, let providerID = Self.providerID(of: channel.id),
-              !preferences.excludedProviders.contains(providerID),
-              !LiveTVCategoryPreferences.load(providerID: providerID).hidden.contains(channel.category) else { return nil }
+        guard let providerID = Self.providerID(of: channel.id),
+              isVisibleInRadio(providerID: providerID, category: channel.category) else { return nil }
         return classifiedCollection(of: channel)
+    }
+
+    /// Radio's browse gates: Music Channels on, provider not excluded, Live TV category not hidden.
+    func isVisibleInRadio(providerID: UUID, category: String) -> Bool {
+        preferences.enabled && !preferences.excludedProviders.contains(providerID)
+            && !LiveTVCategoryPreferences.load(providerID: providerID).hidden.contains(category)
+    }
+
+    /// Like `resolveRadioStations`, then applies Radio's browse gates. Saved collections
+    /// and personalized shelves used these gates until the favorites rework (ff69dbf9)
+    /// moved them onto the ungated lookup that favorites and recents need.
+    func resolveVisibleRadioStations(_ channelIDs: Set<String>) async -> [KyroRadioStation] {
+        guard preferences.enabled else { return [] }
+        return await resolveRadioStations(channelIDs).filter { station in
+            station.iptv.map { isVisibleInRadio(providerID: $0.providerID, category: $0.category) } ?? false
+        }
     }
 
     func classifiedCollection(of channel: LiveTVChannel) -> KyroMusicCollection? {

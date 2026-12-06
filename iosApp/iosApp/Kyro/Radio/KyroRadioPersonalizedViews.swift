@@ -30,7 +30,7 @@ private enum KyroRadioPersonalizationInputs {
     /// Only resolve IDs actually needed by the shelf, through the catalog's
     /// indexed lookup. Never show a stale IPTV URL or a removed channel.
     static func resolveIPTV(_ ids: [String]) async -> [KyroRadioStation] {
-        await music.resolveRadioStations(Set(ids))
+        await music.resolveVisibleRadioStations(Set(ids))
     }
 
     static func iptvCandidates(for genres: [KyroRadioGenre]) async -> [KyroRadioStation] {

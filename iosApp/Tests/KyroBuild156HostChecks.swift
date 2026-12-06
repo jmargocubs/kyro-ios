@@ -428,9 +428,17 @@ enum KyroBuild156HostChecks {
                   "\(path): no new stream, network session or polling")
         }
         let resolver = try source("Radio/KyroRadioCollectionsViews.swift")
-        check(resolver.contains("music.collection(of: channel)") && resolver.contains("active.contains(providerID)"),
+        // Since ff69dbf9 the lookup is shared with favorites; collections opt into Radio's
+        // browse gates, and collection(of:) applies them (switch, excluded provider, hidden category).
+        let music = try source("Radio/KyroIPTVMusic.swift")
+        check(resolver.contains("music.resolveVisibleRadioStations(Set(ids))")
+              && music.contains("guard preferences.enabled else { return [] }\n        return await resolveRadioStations(channelIDs).filter")
+              && music.contains("isVisibleInRadio(providerID: $0.providerID, category: $0.category)")
+              && music.contains("preferences.enabled && !preferences.excludedProviders.contains(providerID)\n            && !LiveTVCategoryPreferences.load(providerID: providerID).hidden.contains(category)"),
               "collections respect hidden categories, excluded providers and the music classification")
-        check(resolver.contains("musicChannels(providerID: providerID, ids: batch)"), "IPTV members resolve by ID through the catalog index")
+        check(music.contains("let page = Array(ids.dropFirst(offset).prefix(200))")
+              && music.contains("await service.musicChannels(providerID: provider.id, ids: page)"),
+              "IPTV members resolve by ID through the catalog index")
         let genres = try source("Radio/KyroRadioGenreViews.swift")
         check(genres.contains("limit: Self.rowsPerQuery") && genres.contains("maxResults") && genres.contains("Self.cache[key]"),
               "IPTV genre lookups are bounded and cached per catalog revision")
@@ -453,14 +461,25 @@ enum KyroBuild156HostChecks {
         check(info.contains("action(\"slider.vertical.3\", \"EQ\""), "the Build 155 EQ control is unchanged")
         let backup = try source("Radio/KyroRadioBackupSettings.swift")
         for id in ["radio.collections", "radio.organization"] { check(backup.contains("\"\(id)\""), "\(id) is backed up") }
-        check(backup.contains("collections.update { $0.merge(restored) }"), "restoring collections merges, never replaces")
+        // 753f2bab validates the merge before applying it (an invalid result throws).
+        check(backup.contains("guard let merged = KyroRadioCollectionsBackup.merged(restored, into: $0) else { throw InvalidValue() }\n                        $0 = merged"),
+              "restoring collections merges, never replaces")
         let project = try String(contentsOfFile: root + "/iosApp/project.yml", encoding: .utf8)
         check(project.contains("revision: f470d8dc610537929c83ef31877287e9d2ad9d28"), "AetherEngine stays at the reviewed revision")
-        check(project.components(separatedBy: "MARKETING_VERSION: \"1.0.160\"").count == 5
-              && project.components(separatedBy: "CURRENT_PROJECT_VERSION: 160").count == 5, "all four iOS products are 1.0.160 (160)")
+        // Also a regression gate for later builds (as 5bd1d6cb did for Build 165): the four
+        // iOS products share one build of at least 160, and each marketing version matches it.
+        let projectLines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        let builds = projectLines.compactMap { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") ? Int($0.dropFirst(25)) : nil }.filter { $0 >= 160 }
+        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: \"1.0.") && $0 != "MARKETING_VERSION: \"1.0.0\"" }
+        check(builds.count == 4 && Set(builds).count == 1
+              && versions == Array(repeating: "MARKETING_VERSION: \"1.0.\(builds[0])\"", count: 4),
+              "all four iOS products share one version and build, at least 1.0.160 (160)")
         let resolved = try String(contentsOfFile: root + "/iosApp/Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
                                   encoding: .utf8)
-        check(resolved.contains("9c87af0231fd1403654c14a0e867fe8aa43c5bea") && resolved.contains("f470d8dc610537929c83ef31877287e9d2ad9d28"),
+        // Since 127d0b90 the engine is a local patched checkout; its upstream pin lives in the prepare script.
+        let prepare = try String(contentsOfFile: root + "/scripts/prepare-aether-audio-engine.sh", encoding: .utf8)
+        check(resolved.contains("9c87af0231fd1403654c14a0e867fe8aa43c5bea")
+              && prepare.contains("revision=f470d8dc610537929c83ef31877287e9d2ad9d28"),
               "FFmpegBuild 3.12.1 and the engine pin are unchanged")
     }
 

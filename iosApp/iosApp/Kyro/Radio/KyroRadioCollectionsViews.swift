@@ -110,7 +110,7 @@ final class KyroRadioCollectionResolver {
         guard key != resolvedKey else { return }
         isResolving = true
         defer { isResolving = false }
-        let stations = await music.resolveRadioStations(Set(ids))
+        let stations = await music.resolveVisibleRadioStations(Set(ids))
         guard !Task.isCancelled else { return }
         let found = Dictionary(stations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         iptv = found
