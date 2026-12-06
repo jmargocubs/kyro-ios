@@ -109,6 +109,37 @@ final class LetterboxdSocialTests: XCTestCase {
         XCTAssertEqual(store.members, ["another", "my_profile"])
     }
 
+    /// Choices made in the first Letterboxd build carry over for the same profile only, and a
+    /// later edit is not undone by the old copy.
+    @MainActor
+    func testAdoptsEarlierBuildSettingsForSameProfileOnly() throws {
+        let suite = "LetterboxdSocialTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let mine = LetterboxdScope(serverID: "one", accountID: "account", profileID: "viewer")
+        let other = LetterboxdScope(serverID: "one", accountID: "account", profileID: "other")
+        let legacy = Data("""
+        {"enabled":true,"members":["sample_member","another"],"ownUsername":"my_profile",
+         "sidebarPlacement":"Before Settings","tabSlot":2}
+        """.utf8)
+        defaults.set(legacy, forKey: LetterboxdSocialStore.legacyKey("personal", mine))
+        defaults.set(Data(#"{"enabled":true,"members":["public_only"]}"#.utf8),
+                     forKey: LetterboxdSocialStore.legacyKey("public", mine))
+
+        let store = LetterboxdSocialStore(defaults: defaults, scope: mine)
+        XCTAssertTrue(store.settings.enabled)
+        XCTAssertEqual(store.members, ["another", "my_profile", "sample_member"])
+        store.selectScope(other)
+        XCTAssertEqual(store.settings, .init())
+        store.selectScope(.guest)
+        XCTAssertEqual(store.settings, .init())
+
+        store.selectScope(mine)
+        store.remove("another")
+        XCTAssertEqual(LetterboxdSocialStore(defaults: defaults, scope: mine).members, ["my_profile", "sample_member"])
+        XCTAssertEqual(defaults.data(forKey: LetterboxdSocialStore.legacyKey("personal", mine)), legacy)
+    }
+
     @MainActor
     func testRefreshAtSupportedRosterSizesAndReleasesSnapshot() async throws {
         for count in [1, 5, 10, 24] {

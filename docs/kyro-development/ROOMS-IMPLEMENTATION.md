@@ -254,6 +254,14 @@ of up to 24 members the user picks. There is no sign-in, no private activity, an
   cancelled when the profile changes. A movie page waits a second first, so its own requests go ahead.
 - Choices are saved per server, account and profile in the app's own preferences. They are not in Backup & Restore.
   No keychain item, App Group, URL scheme or bundle ID was added or changed.
+- The branch saved choices under `kyro.social.letterboxd.<personal|public|development>.v2.<scope>`; Rooms uses
+  `kyro.social.letterboxd.v2.<scope>`. When the new key is empty for a profile, its old copy is adopted once
+  (personal first) and left in place. This matters only for a branch build installed under the official bundle ID;
+  Kyro Labs Build 167 (`com.cubbiestream.kyro.labs`) has its own preferences and cannot carry over.
+- Not in `.kyromigration` or `.kyrosettings`: the scope suffix holds the device-local account ID, so copied keys
+  would not match on another install without remapping.
+- Deliberately left out of the branch's UI: the Watched view, the member profile link under the member picker,
+  and clearing loaded activity when the app goes to the background (replaced by the 30-minute reuse window).
 - `scripts/run-letterboxd-host-checks.sh` runs its tests on the Mac.
 
 ## 17. Final performance pass

@@ -60,10 +60,27 @@ final class LetterboxdSocialStore {
         "kyro.social.letterboxd.v2.\(scope.storageSuffix)"
     }
 
+    /// Where the first Letterboxd builds (a4a9871) kept one copy per build configuration. Those
+    /// builds also stored sidebar and tab placement, which decoding ignores.
+    static let legacyVariants = ["personal", "public", "development"]
+
+    static func legacyKey(_ variant: String, _ scope: LetterboxdScope) -> String {
+        "kyro.social.letterboxd.\(variant).v2.\(scope.storageSuffix)"
+    }
+
     private static func read(_ defaults: UserDefaults, _ scope: LetterboxdScope) -> LetterboxdSettings {
         guard !scope.isTransient else { return .init() }
-        return defaults.data(forKey: key(scope))
-            .flatMap { try? JSONDecoder().decode(LetterboxdSettings.self, from: $0) } ?? .init()
+        func decode(_ key: String) -> LetterboxdSettings? {
+            defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(LetterboxdSettings.self, from: $0) }
+        }
+        if defaults.object(forKey: key(scope)) != nil { return decode(key(scope)) ?? .init() }
+        // Adopt an earlier build's choices once, and leave its copy where it is.
+        for variant in legacyVariants {
+            guard let legacy = decode(legacyKey(variant, scope)) else { continue }
+            if let data = try? JSONEncoder().encode(legacy) { defaults.set(data, forKey: key(scope)) }
+            return legacy
+        }
+        return .init()
     }
 
     func selectScope(_ scope: LetterboxdScope) {
