@@ -8,6 +8,7 @@ struct KyroSportsSettingsView: View {
     private let host = KyroHomeShelfHost.shared
     @AppStorage(LiveTVEmbeddedGuideStyle.defaultsKey) private var guideStyle = LiveTVEmbeddedGuideStyle.list.rawValue
     @AppStorage(KyroSportsBroadcastPreference.defaultsKey) private var broadcastQuality = KyroSportsBroadcastPreference.bestAvailable.rawValue
+    @AppStorage(KyroSportsOtherFeedsLimit.defaultsKey) private var otherFeedsLimit = KyroSportsOtherFeedsLimit.standard.rawValue
     @State private var categoryPreferences = LiveTVCategoryPreferences.load(providerID: nil)
     var body: some View {
         Group {
@@ -72,11 +73,14 @@ struct KyroSportsSettingsView: View {
                     Picker("Preferred broadcast quality", selection: $broadcastQuality) {
                         ForEach(KyroSportsBroadcastPreference.allCases) { Text($0.title).tag($0.rawValue) }
                     }
+                    Picker("Other feeds in the player", selection: $otherFeedsLimit) {
+                        ForEach(KyroSportsOtherFeedsLimit.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
                     NavigationLink("Live TV providers & preferences") { LiveTVSettingsView(service: .shared, presentation: .pushed) }
                 } header: {
                     Text("Playback & Channels")
                 } footer: {
-                    Text("\((KyroSportsBroadcastPreference(rawValue: broadcastQuality) ?? .bestAvailable).summary) A channel that clearly carries the game always comes before a better-quality channel that might not. Quality marked “listed” comes from the channel name; “measured” comes from earlier playback on this device. Your own choice in an event’s stream chooser always plays. Scores and directories do not require a provider.")
+                    Text("\((KyroSportsBroadcastPreference(rawValue: broadcastQuality) ?? .bestAvailable).summary) A channel that clearly carries the game always comes before a better-quality channel that might not. Quality marked “listed” comes from the channel name; “measured” comes from earlier playback on this device. Your own choice in an event’s stream chooser always plays. Other feeds lists that many other streams of the same event in the player; channels are listed separately. Scores and directories do not require a provider.")
                 }
             }
             .navigationTitle("Sports Settings")

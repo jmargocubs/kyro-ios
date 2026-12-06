@@ -207,6 +207,24 @@ struct KyroSportsStreamSection: Identifiable, Equatable {
         return [KyroSportsStreamSection(kind: .nowPlaying, rows: current)] + others
     }
 
+    /// The player's Other Feeds, capped at the viewer's limit: the stream on screen always stays,
+    /// then at most `limit` other feeds of this event, in the order shown (event matches, possible
+    /// matches, more matches). Network channels are for switching channels, not feeds of this
+    /// event, so they are listed apart and never counted.
+    static func cappedFeeds(_ sections: [KyroSportsStreamSection], limit: Int) -> [KyroSportsStreamSection] {
+        var remaining = max(limit, 0)
+        return sections.compactMap { section in
+            switch section.kind {
+            case .nowPlaying, .networkChannels:
+                return section
+            case .eventMatches, .possibleMatches, .moreMatches:
+                let rows = Array(section.rows.prefix(remaining))
+                remaining -= rows.count
+                return rows.isEmpty ? nil : KyroSportsStreamSection(kind: section.kind, rows: rows)
+            }
+        }
+    }
+
     /// `overflow` is the matcher's bounded list of accepted matches beyond `matches`. A channel
     /// appears once, in the first group that lists it.
     static func make(
@@ -238,5 +256,27 @@ struct KyroSportsStreamSection: Identifiable, Equatable {
             KyroSportsStreamSection(kind: .moreMatches, rows: more),
             KyroSportsStreamSection(kind: .networkChannels, rows: network),
         ].filter { !$0.rows.isEmpty }
+    }
+}
+
+/// How many other feeds of the same event the player lists: the top 5 by default, or 10.
+enum KyroSportsOtherFeedsLimit: String, CaseIterable, Identifiable, Sendable {
+    case top5 = "5"
+    case top10 = "10"
+
+    static let defaultsKey = "kyro.sports.otherFeedsLimit.v1"
+    static let standard = Self.top5
+
+    var id: String { rawValue }
+    var count: Int { self == .top10 ? 10 : 5 }
+    var title: String { "Top \(count)" }
+
+    static func load(from defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: defaultsKey).flatMap(Self.init(rawValue:)) ?? .standard
+    }
+
+    /// The default is stored as absent, like the broadcast quality preference.
+    func save(to defaults: UserDefaults = .standard) {
+        if self == .standard { defaults.removeObject(forKey: Self.defaultsKey) } else { defaults.set(rawValue, forKey: Self.defaultsKey) }
     }
 }

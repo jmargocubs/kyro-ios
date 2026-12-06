@@ -199,6 +199,17 @@ struct KyroSportsStreamHealth: Codable, Equatable, Sendable {
         (stalls ?? []).filter { now.timeIntervalSince($0) < Self.stallMemory }.count >= 2
     }
 
+    /// Plays, but does not hold up: two stalls within two hours, or two failures within six hours
+    /// even with successes between. Two successful starts since the last problem clear it, and
+    /// the problems age out on their own. Unknown history is never unstable.
+    func isUnstable(at now: Date) -> Bool {
+        let recentStalls = (stalls ?? []).filter { now.timeIntervalSince($0) < Self.stallMemory }
+        let recentFailures = failures.filter { now.timeIntervalSince($0) < Self.failureMemory }
+        guard recentStalls.count >= 2 || recentFailures.count >= 2,
+              let lastProblem = (recentStalls + recentFailures).max() else { return false }
+        return successes.filter { $0 > lastProblem }.count < 2
+    }
+
     /// Two failures within six hours with no success since, or a recent "not found".
     func isFailing(at now: Date) -> Bool {
         let lastSuccess = successes.max() ?? .distantPast
@@ -358,6 +369,8 @@ struct KyroSportsBroadcastAssessment: Equatable, Sendable {
     var measured: KyroSportsVideoFacts?
     var feed: KyroSportsBroadcastFeed?
     var isFailing = false
+    /// Plays but keeps failing or stalling (`KyroSportsStreamHealth.isUnstable`).
+    var isUnstable = false
     var reliability = 1
     var isRememberedPick = false
     /// The first row the picker shows: what Kyro would play.
@@ -425,7 +438,8 @@ enum KyroSportsBroadcastRanking {
         return KyroSportsBroadcastAssessment(
             kind: kind, advertised: .parse(match.channel.name), measured: health?.measured(at: now),
             feed: feed(of: match, kind: kind, context: context),
-            isFailing: health?.isFailing(at: now) ?? false, reliability: health?.reliability(at: now) ?? 1,
+            isFailing: health?.isFailing(at: now) ?? false, isUnstable: !(health?.isFailing(at: now) ?? false) && (health?.isUnstable(at: now) ?? false),
+            reliability: health?.reliability(at: now) ?? 1,
             isRememberedPick: pick == match.channel.id && !(health?.isFailing(at: now) ?? false))
     }
 
@@ -468,11 +482,15 @@ enum KyroSportsBroadcastRanking {
         // 6 s, between a quick and a slow measured start).
         let played = 3 - assessment.reliability
         let startupStep = min((input.health.channels[match.channel.id]?.medianStartupMilliseconds ?? 6_000) / 2_000, 5)
+        // A feed that keeps failing or stalling loses about one quality step, no more: a healthy
+        // 1080p feed leads an unstable 4K one, which still leads a healthy 720p one. Evidence
+        // (`head`, `kind`) is untouched, and Lowest Bandwidth and Most Reliable keep their rules.
+        let unstable = assessment.isUnstable ? 3 : 0
         switch preference {
         case .bestAvailable:
-            return head + [kind, best, played, startupStep, measured, hdr]
+            return head + [kind, best * 2 + unstable, played, startupStep, measured, hdr]
         case .prefer1080p:
-            return head + [kind, near1080, played, startupStep, measured, hdr]
+            return head + [kind, near1080 * 2 + unstable, played, startupStep, measured, hdr]
         case .mostReliable:
             return head + [3 - assessment.reliability, kind, startup / 500, best, measured]
         case .lowestBandwidth:

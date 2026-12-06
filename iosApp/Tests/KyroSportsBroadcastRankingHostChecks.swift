@@ -30,8 +30,111 @@ enum KyroSportsBroadcastRankingHostChecks {
         duplicatesAndRememberedPicks()
         rowLabels()
         coordinatorRecordsPassiveHistory()
+        unstableHighResolution()
+        otherFeedsLimit()
         print("Sports broadcast ranking: \(count) checks passed.")
         print("Ranking digest: \(digest.joined(separator: ";").hashValueStable)")
+    }
+
+    // MARK: Intelligent playback, cycle 3
+
+    /// A healthy 1080p feed leads a 4K feed that keeps failing or stalling; the penalty is about
+    /// one quality step, needs recent evidence, and lifts again on recovery.
+    static func unstableHighResolution() {
+        let game = game(broncos, at: chiefs)
+        let feeds = [channel("uhd", "NFL 01: Broncos @ Chiefs 4K"), channel("fhd", "NFL 02: Broncos @ Chiefs FHD"),
+                     channel("hd", "NFL 03: Broncos @ Chiefs 720p")]
+        func order(_ health: KyroSportsStreamHealthSnapshot, _ preference: KyroSportsBroadcastPreference = .bestAvailable,
+                   at date: Date = now) -> [String] {
+            ids(KyroSportsStreamMatcher.matchSynchronously(
+                request: .init(game: game, now: date, ranking: .init(preference: preference, health: health)),
+                channels: feeds, guide: nil))
+        }
+        check(order(.empty) == ["uhd", "fhd", "hd"], "cold start: unknown history keeps quality order")
+
+        var stalling = KyroSportsStreamHealthSnapshot()
+        stalling.channels["uhd"] = health {
+            $0.recordSuccess(at: now.addingTimeInterval(-3_000), startup: 1, video: nil)
+            $0.recordStall(at: now.addingTimeInterval(-2_000))
+            $0.recordStall(at: now.addingTimeInterval(-600))
+        }
+        check(order(stalling) == ["fhd", "uhd", "hd"], "a 4K feed that stalled twice follows a healthy 1080p feed")
+        check(order(stalling, .prefer1080p) == ["fhd", "hd", "uhd"], "1080p Preferred: the unstable 4K feed drops one step in its own order (FHD, 4K, 720p)")
+        check(order(stalling, .lowestBandwidth) == order(.empty, .lowestBandwidth), "Lowest Bandwidth ignores the penalty")
+
+        var oneStall = KyroSportsStreamHealthSnapshot()
+        oneStall.channels["uhd"] = health { $0.recordStall(at: now.addingTimeInterval(-600)) }
+        check(order(oneStall).first == "uhd", "one stall is not evidence of instability")
+
+        var flaky = KyroSportsStreamHealthSnapshot()
+        flaky.channels["uhd"] = health {
+            $0.recordFailure(at: now.addingTimeInterval(-4 * 3_600), unavailableAtSource: false)
+            $0.recordSuccess(at: now.addingTimeInterval(-3 * 3_600), startup: 2, video: nil)
+            $0.recordFailure(at: now.addingTimeInterval(-1_200), unavailableAtSource: false)
+        }
+        check(!(flaky.channels["uhd"]?.isFailing(at: now) ?? true), "fixture: one failure since its success is not 'failing'")
+        check(order(flaky) == ["fhd", "uhd", "hd"], "failures between successes still mark the 4K feed unstable")
+
+        var unstableHDOnly = KyroSportsStreamHealthSnapshot()
+        unstableHDOnly.channels["uhd"] = stalling.channels["uhd"]
+        unstableHDOnly.channels["fhd"] = stalling.channels["uhd"]
+        check(order(unstableHDOnly).filter { $0 != "hd" } == ["uhd", "fhd"],
+              "two unstable feeds keep their quality order between themselves")
+        let pair = [feeds[0], feeds[2]]
+        let bounded = ids(rank(game, pair, nil, .init(preference: .bestAvailable, health: stalling)))
+        check(bounded == ["uhd", "hd"], "bounded: an unstable 4K feed still leads a healthy 720p feed")
+
+        var recovered = stalling
+        recovered.channels["uhd"]?.recordSuccess(at: now.addingTimeInterval(-300), startup: 1, video: nil)
+        check(order(recovered).first == "fhd", "one clean start is not yet a recovery")
+        recovered.channels["uhd"]?.recordSuccess(at: now.addingTimeInterval(-60), startup: 1, video: nil)
+        check(order(recovered).first == "uhd", "two clean starts since the last stall restore 4K first")
+        check(order(stalling, at: now.addingTimeInterval(3 * 3_600)).first == "uhd", "stalls older than two hours age out")
+
+        // The event gate is untouched: a confirmed but unstable 4K match still leads an uncertain one.
+        let gate = rank(game, [channel("conf", "NFL 10: Broncos @ Chiefs 4K"), channel("maybe", "Broncos Chiefs FHD", guide: "x")],
+                        guide([("x", "Football: Broncos at Chiefs")], fetchedAt: now.addingTimeInterval(-3 * 24 * 3600)),
+                        .init(preference: .bestAvailable, health: { var h = stalling; h.channels["conf"] = stalling.channels["uhd"]; return h }()))
+        check(gate.matches.first?.channel.id == "conf", "instability never lets an uncertain match lead a confirmed one")
+    }
+
+    /// The player's Other Feeds list honours the 5 / 10 limit; the stream on screen and network
+    /// channels are outside it.
+    static func otherFeedsLimit() {
+        let game = game(broncos, at: chiefs, broadcast: "CBS")
+        let feeds = (1...12).map { channel("f\($0)", String(format: "NFL %02d: Broncos @ Chiefs", $0)) }
+        let result = rank(game, feeds, nil)
+        let network = [channel("cbs", "US| CBS 4 Denver (KCNC)")]
+        let networkMatches = rank(game, feeds + network, nil).possibleBroadcasters
+        let sections = KyroSportsStreamSection.prioritizedForSwitching(KyroSportsStreamSection.make(
+            matches: result.matches, overflow: result.overflowMatches, broadcasters: networkMatches,
+            status: { _ in .untested }, currentChannelID: result.matches.first?.channel.id))
+        func otherFeedIDs(_ capped: [KyroSportsStreamSection]) -> [String] {
+            capped.filter { $0.kind != .nowPlaying && $0.kind != .networkChannels }.flatMap(\.rows).map(\.id)
+        }
+        let all = otherFeedIDs(sections)
+        check(all.count == 11, "fixture: eleven other feeds of the event (\(all.count))")
+        let five = KyroSportsStreamSection.cappedFeeds(sections, limit: KyroSportsOtherFeedsLimit.top5.count)
+        check(otherFeedIDs(five) == Array(all.prefix(5)), "Top 5: the first five other feeds, in order")
+        check(five.first?.kind == .nowPlaying && five.first?.rows.count == 1, "the stream on screen always stays")
+        func networkIDs(_ list: [KyroSportsStreamSection]) -> [String] {
+            list.filter { $0.kind == .networkChannels }.flatMap(\.rows).map(\.id)
+        }
+        check(!networkIDs(sections).isEmpty && networkIDs(five) == networkIDs(sections),
+              "channels are listed separately and not counted")
+        let ten = KyroSportsStreamSection.cappedFeeds(sections, limit: KyroSportsOtherFeedsLimit.top10.count)
+        check(otherFeedIDs(ten) == Array(all.prefix(10)), "Top 10: the first ten other feeds")
+        check(KyroSportsStreamSection.cappedFeeds(sections, limit: 0).allSatisfy { $0.kind == .nowPlaying || $0.kind == .networkChannels },
+              "a zero limit leaves only the current stream and channels")
+
+        let defaults = UserDefaults(suiteName: "kyro.feeds.\(UUID())")!
+        check(KyroSportsOtherFeedsLimit.load(from: defaults) == .top5, "Top 5 is the default")
+        KyroSportsOtherFeedsLimit.top10.save(to: defaults)
+        check(KyroSportsOtherFeedsLimit.load(from: defaults) == .top10, "Top 10 persists")
+        KyroSportsOtherFeedsLimit.top5.save(to: defaults)
+        check(defaults.object(forKey: KyroSportsOtherFeedsLimit.defaultsKey) == nil, "the default is stored as absent")
+        defaults.set("7", forKey: KyroSportsOtherFeedsLimit.defaultsKey)
+        check(KyroSportsOtherFeedsLimit.load(from: defaults) == .top5, "an unknown stored value falls back to Top 5")
     }
 
     // MARK: Fixtures
@@ -355,7 +458,13 @@ enum KyroSportsBroadcastRankingHostChecks {
 
         var recovered = snapshot
         recovered.channels["uhd"]?.recordSuccess(at: now.addingTimeInterval(-60), startup: 2, video: nil)
-        check(ids(rank(game, channels, nil, .init(health: recovered))).first == "uhd", "one success clears the failures")
+        // Cycle 3 (owner-approved): one success clears "failing", but a 4K feed that failed twice
+        // within the hour stays one quality step down until a second clean start.
+        let once = rank(game, channels, nil, .init(health: recovered))
+        check(once.matches.first { $0.channel.id == "uhd" }?.broadcast?.isFailing == false
+              && ids(once) == ["fhd", "uhd", "uhd2"], "one success clears failing; still unstable: \(ids(once))")
+        recovered.channels["uhd"]?.recordSuccess(at: now.addingTimeInterval(-30), startup: 2, video: nil)
+        check(ids(rank(game, channels, nil, .init(health: recovered))).first == "uhd", "a second clean start restores it")
 
         // A "4K" channel the player measured at 1080 lines is a 1080p channel.
         var measured = KyroSportsStreamHealthSnapshot()

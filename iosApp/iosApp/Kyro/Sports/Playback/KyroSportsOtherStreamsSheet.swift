@@ -12,6 +12,7 @@ struct KyroSportsOtherStreamsSheet: View {
     let dismiss: () -> Void
     /// What the guide shows now on rows without a matched listing. Loaded once, off the main actor.
     @State private var currentProgrammes: [String: EPGProgram] = [:]
+    @AppStorage(KyroSportsOtherFeedsLimit.defaultsKey) private var otherFeedsLimit = KyroSportsOtherFeedsLimit.standard.rawValue
 
     private var detents: Set<PresentationDetent> {
         guard let openingHeight else { return [.medium, .large] }
@@ -32,12 +33,14 @@ struct KyroSportsOtherStreamsSheet: View {
                     }
                     // The stream on screen first, then what played, then untried, failed last.
                     KyroSportsStreamSectionsView(
-                        sections: KyroSportsStreamSection.prioritizedForSwitching(KyroSportsStreamSection.make(
-                            matches: context.alternatives, overflow: context.overflow,
-                            broadcasters: context.broadcasters,
-                            status: { context.status(of: $0) }, currentChannelID: context.currentChannelID,
-                            currentProgrammes: currentProgrammes,
-                            unavailableAtSource: context.unavailableAtSource)),
+                        sections: KyroSportsStreamSection.cappedFeeds(
+                            KyroSportsStreamSection.prioritizedForSwitching(KyroSportsStreamSection.make(
+                                matches: context.alternatives, overflow: context.overflow,
+                                broadcasters: context.broadcasters,
+                                status: { context.status(of: $0) }, currentChannelID: context.currentChannelID,
+                                currentProgrammes: currentProgrammes,
+                                unavailableAtSource: context.unavailableAtSource)),
+                            limit: (KyroSportsOtherFeedsLimit(rawValue: otherFeedsLimit) ?? .standard).count),
                         showsEvidence: false,
                         select: { channelID in
                             if let match = context.match(for: channelID) { select(match) }

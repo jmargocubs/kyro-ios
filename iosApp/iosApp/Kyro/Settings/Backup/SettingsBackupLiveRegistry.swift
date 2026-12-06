@@ -219,6 +219,12 @@ enum SettingsBackupLiveRegistry {
             label: { (value: KyroSportsBroadcastPreference) in value.title },
             read: { KyroSportsBroadcastPreference.load(from: d.defaults) },
             write: { $0.save(to: d.defaults) }))
+        // How many other feeds of an event the player lists (top 5 or 10).
+        settings.append(enumSetting(
+            "sports.otherFeedsLimit", .sports, "Other feeds in the player",
+            label: { (value: KyroSportsOtherFeedsLimit) in value.title },
+            read: { KyroSportsOtherFeedsLimit.load(from: d.defaults) },
+            write: { $0.save(to: d.defaults) }))
 
         // MARK: Downloads (portable)
         settings.append(BackupSetting(
