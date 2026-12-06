@@ -295,6 +295,31 @@ enum KyroSportsBroadcastRankingHostChecks {
                              .init(preference: preference))
             check(mixed.matches.first?.isAutoPlayEligible == true, "\(preference.title) never puts weaker evidence first")
         }
+        // Intelligent playback, cycle 1: equal quality is decided by this device's history.
+        let twins = [channel("fhdA", "NFL 05: Broncos @ Chiefs FHD"), channel("fhdB", "NFL 06: Broncos @ Chiefs FHD"),
+                     channel("fhdC", "NFL 07: Broncos @ Chiefs FHD")]
+        func twinOrder(_ preference: KyroSportsBroadcastPreference, _ health: KyroSportsStreamHealthSnapshot) -> [String] {
+            ids(rank(game, twins, nil, .init(preference: preference, health: health)))
+        }
+        check(twinOrder(.bestAvailable, .empty) == ["fhdA", "fhdB", "fhdC"], "no history: provider order (baseline)")
+        var history = KyroSportsStreamHealthSnapshot()
+        history.channels["fhdC"] = health { $0.recordSuccess(at: now.addingTimeInterval(-1_800), startup: 1.5, video: nil) }
+        history.channels["fhdB"] = health { $0.recordSuccess(at: now.addingTimeInterval(-1_800), startup: 11, video: nil) }
+        check(twinOrder(.bestAvailable, history) == ["fhdC", "fhdB", "fhdA"],
+              "Best Available: a stream that played and starts fast leads streams of the same quality")
+        check(twinOrder(.prefer1080p, history).first == "fhdC", "1080p Preferred uses the same history")
+        history.channels["fhdB"] = health { $0.recordSuccess(at: now.addingTimeInterval(-1_800), startup: 1.2, video: nil) }
+        history.channels["fhdC"]?.recordFailure(at: now.addingTimeInterval(-60), unavailableAtSource: false)
+        check(twinOrder(.bestAvailable, history) == ["fhdB", "fhdC", "fhdA"],
+              "a failure after the last success drops a stream below one that has not failed since")
+        var slowKnown = KyroSportsStreamHealthSnapshot()
+        slowKnown.channels["fhdA"] = health { $0.recordSuccess(at: now.addingTimeInterval(-1_800), startup: 3, video: nil) }
+        check(twinOrder(.bestAvailable, slowKnown).first == "fhdA", "a recent success leads unknown streams")
+        // History never outranks quality or evidence.
+        var played720 = KyroSportsStreamHealthSnapshot()
+        played720.channels["hd"] = health { $0.recordSuccess(at: now.addingTimeInterval(-600), startup: 0.8, video: nil) }
+        check(order(.bestAvailable, health: played720) == ["uhd", "fhd", "hd", "plain"],
+              "a fast 720p stream still follows 4K and FHD under Best Available")
         let defaults = UserDefaults(suiteName: "kyro.ranking.\(UUID())")!
         check(KyroSportsBroadcastPreference.load(from: defaults) == .bestAvailable, "Best Available is the default")
         KyroSportsBroadcastPreference.prefer1080p.save(to: defaults)
@@ -437,6 +462,33 @@ enum KyroSportsBroadcastRankingHostChecks {
         clock = now.addingTimeInterval(KyroSportsStreamHealthStore.pickMemory + 1)
         check(store.snapshot().picks.isEmpty, "picks are forgotten after a day")
         check(driver.starts.count == 2, "recording history starts no stream")
+
+        // Cycle 2: a stream that was playing and runs dry is a stall. A repeated buffering report
+        // counts once, and nothing is recorded once the player has closed.
+        clock = now
+        driver.state = .buffering
+        coordinator.sessionDidChange()
+        driver.state = .playing
+        coordinator.sessionDidChange()
+        driver.state = .buffering
+        coordinator.sessionDidChange()
+        coordinator.sessionDidChange()
+        check(store.snapshot().channels["a"]?.stalls?.count == 2, "two playing → buffering changes, two stalls")
+        check(store.snapshot().channels["a"]?.reliability(at: clock) == 2, "repeated stalls lower a stream's reliability")
+        check(store.snapshot().channels["b"]?.stalls == nil, "another stream's history is untouched")
+        check(driver.starts.count == 2, "recording a stall starts no stream and probes nothing")
+        coordinator.playerClosed()
+        driver.state = .buffering
+        coordinator.sessionDidChange()
+        check(store.snapshot().channels["a"]?.stalls?.count == 2, "nothing is recorded after the player closes")
+
+        // History saved before stalls were recorded still loads (a missing key must not drop it).
+        let legacy = UserDefaults(suiteName: "kyro.health.legacy.\(UUID())")!
+        let old = #"{"channels":{"x":{"successes":[786000000],"failures":[],"unavailable":[],"startupMilliseconds":[1500],"updated":786000000}},"picks":{}}"#
+        legacy.set(Data(old.utf8), forKey: KyroSportsStreamHealthStore.defaultsKey)
+        let migrated = KyroSportsStreamHealthStore(defaults: legacy).snapshot()
+        check(migrated.channels["x"]?.medianStartupMilliseconds == 1_500 && migrated.channels["x"]?.stalls == nil,
+              "history saved before stalls existed decodes intact")
     }
 }
 

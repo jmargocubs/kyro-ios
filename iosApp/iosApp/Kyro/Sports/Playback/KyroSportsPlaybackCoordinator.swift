@@ -175,6 +175,10 @@ final class KyroSportsPlaybackCoordinator {
     @ObservationIgnored private var chosenChannelID: String?
     /// Passive playback history for broadcast ranking. Nil in tests that do not check it.
     @ObservationIgnored var health: KyroSportsStreamHealthStore?
+    /// The presented session's last state and channel, so only a playing → buffering change counts
+    /// as a stall.
+    @ObservationIgnored private var lastPresentedState: LiveTVPlaybackState?
+    @ObservationIgnored private var lastPresentedChannelID: String?
     @ObservationIgnored private var attemptStartedAt: Double = 0
 
     init(scheduler: any LiveTVScheduling) {
@@ -326,11 +330,17 @@ final class KyroSportsPlaybackCoordinator {
                 if previous != .failed { health?.recordFailure(channelID: channelID, unavailableAtSource: unavailable) }
             }
             if switchingChannelID == channelID { switchingChannelID = nil }
+        case .buffering where previous == .verified && switchingChannelID != channelID
+                && lastPresentedState == .playing && lastPresentedChannelID == channelID:
+            // A stream that was playing ran dry: kept as a stall in this device's history.
+            if context.match(for: channelID) != nil { health?.recordStall(channelID: channelID) }
         case .connecting, .buffering:
             if switchingChannelID == channelID { context.setStatus(.connecting, for: channelID) }
         case .paused, .stopped:
             break
         }
+        lastPresentedState = driver.sportsPlaybackState
+        lastPresentedChannelID = channelID
         self.context = context
     }
 
@@ -341,6 +351,8 @@ final class KyroSportsPlaybackCoordinator {
         phase = .idle
         context = nil
         switchingChannelID = nil
+        lastPresentedState = nil
+        lastPresentedChannelID = nil
     }
 
     /// Live TV played something outside this event (the Live TV tab, Search). Other Streams must

@@ -165,6 +165,11 @@ struct KyroSportsStreamHealth: Codable, Equatable, Sendable {
     var video: KyroSportsVideoFacts?
     var measuredAt: Date?
     var updated = Date.distantPast
+    /// Times the stream stalled (rebuffered) after it had been playing. Optional so history saved
+    /// before stalls were recorded still decodes; a missing key would otherwise drop all history.
+    var stalls: [Date]?
+    /// Two stalls this recent mark a stream that plays but does not hold up.
+    static let stallMemory: TimeInterval = 2 * 60 * 60
 
     mutating func recordSuccess(at date: Date, startup: TimeInterval?, video facts: KyroSportsVideoFacts?) {
         successes = Array((successes + [date]).suffix(Self.historyLimit))
@@ -184,6 +189,16 @@ struct KyroSportsStreamHealth: Codable, Equatable, Sendable {
         updated = date
     }
 
+    mutating func recordStall(at date: Date) {
+        stalls = Array(((stalls ?? []) + [date]).suffix(Self.historyLimit))
+        updated = date
+    }
+
+    /// Two or more stalls in the last two hours.
+    func isStalling(at now: Date) -> Bool {
+        (stalls ?? []).filter { now.timeIntervalSince($0) < Self.stallMemory }.count >= 2
+    }
+
     /// Two failures within six hours with no success since, or a recent "not found".
     func isFailing(at now: Date) -> Bool {
         let lastSuccess = successes.max() ?? .distantPast
@@ -192,12 +207,13 @@ struct KyroSportsStreamHealth: Codable, Equatable, Sendable {
         return recent.count >= 2 || refused
     }
 
-    /// 0 failing, 1 unknown, 2 played within two days, 3 played and has not failed since.
+    /// 0 failing, 1 unknown, 2 played within two days, 3 played and has not failed or stalled
+    /// repeatedly since.
     func reliability(at now: Date) -> Int {
         if isFailing(at: now) { return 0 }
         let window: TimeInterval = 48 * 60 * 60
         guard let last = successes.max(), now.timeIntervalSince(last) < window else { return 1 }
-        return failures.contains { $0 > last } ? 2 : 3
+        return failures.contains { $0 > last } || isStalling(at: now) ? 2 : 3
     }
 
     var medianStartupMilliseconds: Int? {
@@ -266,6 +282,12 @@ final class KyroSportsStreamHealthStore {
     func recordFailure(channelID: String, unavailableAtSource: Bool) {
         stored.channels[channelID, default: .init()].recordFailure(at: now(), unavailableAtSource: unavailableAtSource)
         if let key = stored.picks.first(where: { $0.value.channelID == channelID })?.key { stored.picks[key] = nil }
+        save()
+    }
+
+    /// The stream stalled after it had been playing.
+    func recordStall(channelID: String) {
+        stored.channels[channelID, default: .init()].recordStall(at: now())
         save()
     }
 
@@ -441,11 +463,16 @@ enum KyroSportsBroadcastRanking {
         let hdr = assessment.dynamicRange == nil ? 1 : 0
         let startup = input.health.channels[match.channel.id]?.medianStartupMilliseconds ?? 8_000
         let head = [remembered, evidence, failing]
+        // Among streams of the same kind and quality, this device's own history decides: one that
+        // played and has not failed since, then the faster start (2 s steps; unknown counts as
+        // 6 s, between a quick and a slow measured start).
+        let played = 3 - assessment.reliability
+        let startupStep = min((input.health.channels[match.channel.id]?.medianStartupMilliseconds ?? 6_000) / 2_000, 5)
         switch preference {
         case .bestAvailable:
-            return head + [kind, best, measured, hdr]
+            return head + [kind, best, played, startupStep, measured, hdr]
         case .prefer1080p:
-            return head + [kind, near1080, measured, hdr]
+            return head + [kind, near1080, played, startupStep, measured, hdr]
         case .mostReliable:
             return head + [3 - assessment.reliability, kind, startup / 500, best, measured]
         case .lowestBandwidth:
