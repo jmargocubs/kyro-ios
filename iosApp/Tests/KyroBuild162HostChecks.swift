@@ -20,6 +20,7 @@ enum KyroBuild162HostChecks {
         try await paginationAndRestore(fixture)
         try await favoritesAndCancel(fixture)
         try await searchAndProvider(fixture)
+        try await rapidTyping(fixture)
         try await channelStepper(fixture)
         try await measurements(fixture)
         controlsVisibility()
@@ -175,6 +176,32 @@ enum KyroBuild162HostChecks {
         check(model.channels.isEmpty && model.loadedIdentity == nil && !model.isShowingResults(
             providerID: f.providerID, catalogRevision: 1, category: nil, favoritesOnly: false),
               "no provider shows nothing, not the last provider's rows")
+    }
+
+    // MARK: Rapid typing (Build 10 acceptance: the Live TV tab's search)
+
+    /// Typing and deleting faster than the 180 ms debounce: only the final query reaches the
+    /// catalog, intermediate queries never publish, and the rows match that query at the end.
+    private static func rapidTyping(_ f: CatalogFixture) async throws {
+        let source = f.source
+        let model = LiveTVPagedChannelModel()
+        let keystrokes = ["c", "ci", "cin", "cine", "cinem", "cine", "cin", "ci", "c", "", "c", "ci", "cin", "cine", "cinem", "cinema"]
+        let before = source.queries
+        var published: [String] = []
+        for text in keystrokes {
+            reset(model, source, category: nil, query: text)
+            try await Task.sleep(for: .milliseconds(40))
+            if let loaded = model.loadedIdentity?.query, published.last != loaded { published.append(loaded) }
+        }
+        await model.waitForCurrentQuery()
+        let expected = await source.store.page(providerID: f.providerID, query: "cinema", category: nil,
+                                               favoritesOnly: false, offset: 0, limit: LiveTVPagedChannelModel.pageSize)
+        check(model.loadedIdentity?.query == "cinema" && !model.isLoading, "the last keystroke's query is the one shown")
+        check(model.channels.map(\.id) == expected.map(\.id) && !expected.isEmpty,
+              "rows answer the final query, not an earlier prefix")
+        // The cleared field ("") loads at once by design; no other intermediate prefix publishes.
+        check(published.allSatisfy { $0.isEmpty }, "no intermediate prefix published rows: \(published)")
+        check(source.queries - before <= 4, "debounce: \(source.queries - before) catalog queries for 16 keystrokes")
     }
 
     // MARK: Channel up/down
@@ -435,6 +462,13 @@ enum KyroBuild162HostChecks {
               "full screen uses the shared chrome and bounded channel step")
         let watch = try source("LiveTV/LiveTVWatchView.swift")
         check(watch.contains("isOverlayPresented: isShowingPlayerSettings"), "watch screen respects open settings")
+        // Build 10 acceptance: the browser List keeps one identity while the search text changes,
+        // so typing does not rebuild the List, and the search field it hosts, on every keystroke.
+        let searchList = browse.range(of: "private var browserList: some View").map {
+            String(browse[$0.lowerBound...].prefix(while: { _ in true }).prefix(6_000)) } ?? ""
+        let searchListEnd = searchList.range(of: ".liveTVBrowserSearchField").map { String(searchList[..<$0.lowerBound]) } ?? ""
+        check(searchListEnd.contains(".id(browse.browserListViewIdentity)") && !searchListEnd.contains(".id(browse.browserListIdentity)"),
+              "the List hosting the search field keeps its identity while the search text changes")
         let views = try source("LiveTV/LiveTVViews.swift")
         check(views.contains("!LiveTVEventChannel.isPlaceholderTitle(current.title)"), "Home never shows placeholder titles")
     }

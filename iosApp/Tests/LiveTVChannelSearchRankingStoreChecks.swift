@@ -77,6 +77,45 @@ enum LiveTVChannelSearchRankingStoreChecks {
         }, query: "ESPN+")
         check(plus.first?.name.hasPrefix("ESPN+") == true, "ESPN+ query: feeds first")
 
+        // Rapid typing and deletion on 100,000 channels: the work each prefix costs, off the main
+        // thread, and how fast a search the next keystroke supersedes stops.
+        var worst = 0.0
+        for prefix in ["E", "ES", "ESP", "ESPN", "ESP", "ES", "E", "C", "CH", "CHANNEL"] {
+            let start = Date()
+            let rows = await store.searchCandidates(providerID: provider, query: prefix,
+                                                    limit: LiveTVChannelRelevance.maximumRankedMatches + 1)
+            _ = await store.count(providerID: provider, query: prefix, category: nil, favoritesOnly: false)
+            if let rows, rows.count <= LiveTVChannelRelevance.maximumRankedMatches {
+                _ = LiveTVChannelRelevance.ranked(rows.map {
+                    LiveTVChannelRelevance.Candidate(id: $0.id, name: $0.name, category: $0.category, ordinal: $0.ordinal)
+                }, query: prefix)
+            }
+            let elapsed = Date().timeIntervalSince(start)
+            worst = max(worst, elapsed)
+            print(String(format: "  keystroke %-8@ %6.1f ms (%@)", prefix as NSString, elapsed * 1000,
+                         rows.map { "\($0.count) candidates" as NSString } ?? "over the ranking cap, provider order"))
+        }
+        check(worst < 1.0, "every prefix's catalog work stays under 1 s on the Mac (worst \(Int(worst * 1000)) ms)")
+
+        let fullStart = Date()
+        let full = await Task.detached {
+            await store.searchCandidates(providerID: provider, query: "CHANNEL",
+                                         limit: LiveTVChannelRelevance.maximumRankedMatches + 1)
+        }.value
+        let fullTime = Date().timeIntervalSince(fullStart)
+        let cancelStart = Date()
+        let superseded = Task.detached {
+            await store.searchCandidates(providerID: provider, query: "CHANNEL",
+                                         limit: LiveTVChannelRelevance.maximumRankedMatches + 1)
+        }
+        superseded.cancel()
+        let cancelled = await superseded.value
+        let cancelTime = Date().timeIntervalSince(cancelStart)
+        print(String(format: "  superseded 10,001-row candidate read: %.1f ms run to completion, %.1f ms when cancelled",
+                     fullTime * 1000, cancelTime * 1000))
+        check(full?.count == LiveTVChannelRelevance.maximumRankedMatches + 1 && cancelled == nil,
+              "a cancelled candidate read stops and returns nothing")
+
         print("Channel search ranking store checks passed: \(checks)")
     }
 }

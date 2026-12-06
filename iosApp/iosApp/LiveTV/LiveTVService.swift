@@ -398,6 +398,9 @@ final class LiveTVService {
         if let cached = rankedSearch, cached.key == key,
            !firstPage || Date().timeIntervalSince(cached.at) < 300 { return cached.ids }
         if let pending = rankedSearchTask, pending.key == key { return await pending.task.value }
+        // A new query supersedes the pending one: its candidate read and ranking stop, so typing
+        // quickly no longer queues a full ranking pass for every prefix.
+        rankedSearchTask?.task.cancel()
 
         let favorites = favoriteChannelIDs
         let guide = guideIndexes[providerID]
@@ -441,6 +444,8 @@ final class LiveTVService {
         rankedSearchTask = (key, task)
         let ids = await task.value
         if rankedSearchTask?.key == key { rankedSearchTask = nil }
+        // A superseded search answers nil; that is not "keep provider order", so it is not kept.
+        guard !task.isCancelled else { return nil }
         rankedSearch = (key, ids, Date())
         return ids
     }

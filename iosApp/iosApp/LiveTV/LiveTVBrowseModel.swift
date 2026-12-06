@@ -272,6 +272,20 @@ final class LiveTVBrowseModel {
             favoritesOnly: favoritesOnly, searchQuery: searchText)
     }
 
+    /// The browser List's view identity: provider, category and Favorites, not the search text.
+    /// Build 10 acceptance: with the text in it, every keystroke tore down and rebuilt the List
+    /// (200 rows) and the search field it hosts, and typing in Live TV search broke. A new query
+    /// scrolls the same List back to the top instead.
+    var browserListViewIdentity: String {
+        #if os(iOS)
+        LiveTVBrowserScrollPolicy.listIdentity(
+            providerID: service.selectedProviderID, category: selectedCategory,
+            favoritesOnly: favoritesOnly, searchQuery: "")
+        #else
+        browserListIdentity
+        #endif
+    }
+
     /// Every entry point starts from its own filters. Re-entering from Home the exact browser the
     /// user left may resume its saved position; a Categories selection always starts at the top.
     func enterBrowser(using filters: LiveTVBrowserFilters, resumingSavedPosition: Bool = true,
@@ -778,8 +792,9 @@ struct LiveTVChannelBrowserScreen: View {
         .scrollContentBackground(.hidden)
         .scrollPosition($browse.listPosition)
         // Build 82.1: changing category / favorites / search must not keep another list's offset.
-        .id(browse.browserListIdentity)
+        .id(browse.browserListViewIdentity)
         #if os(iOS)
+        .onChange(of: browse.searchText) { browse.listPosition.scrollTo(edge: .top) }
         .liveTVBrowserSearchField {
             LiveTVChannelSearchField(text: $browse.searchText, isActive: $browse.isSearchPresented)
         }
