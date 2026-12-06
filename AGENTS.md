@@ -10,7 +10,9 @@ These rules override any older notes about projects, worktrees or branches.
 - **Shared repository:** `~/.t3/scratch/kyro-silo` (origin `jmargocubs/Kyro`). Both worktrees are checkouts of it. Never delete, move or re-clone it, and don't change its checked-out branch.
 - **No new worktrees, branches-as-worktrees or projects** without Jon's explicit approval. Use the existing kyro-ios / kyro-tvos worktrees.
 - **Experimental branches stay separate:** Rooms (`kyro/tvos-rooms`, Rooms iOS), Marquee (`kyro/tvos-marquee`), design-lab (`kyro/design-lab`), Northside/IPTV telemetry and any other experiment must not be merged, cherry-picked or rebased into `kyro/ios` or `kyro/tvos` without Jon's approval.
-- **No push, publish, release or catalog change** without Jon's approval. Never force-push. Don't change bundle identifiers or signing configuration. Never print or commit secrets (e.g. `iosApp/Signing/*`).
+- **No source push** without Jon's approval, and never bypass push guards or force-push. Don't change bundle identifiers or signing configuration. Never print or commit secrets (e.g. `iosApp/Signing/*`).
+- **Local builds and binary-only publication are authorized (Jon, 2026-12-06).** Routine local commits, local Release compiles and local unsigned IPA packaging need no extra approval. A verified unsigned IPA may be published binary-only to the Nullsign catalog (`feather-apps/scripts/publish_ipa.py`) after checking bundle ID, version/build, minimum OS, arm64, ZIP integrity and SHA-256. Packaging locally replaces the old GitHub Actions-only IPA rule; private source is never pushed to do it.
+- **AetherEngine is reproducible from tracked files.** `Packages/AetherEngine` is ignored. `xcodegen generate` runs `scripts/prepare-aether-audio-engine.sh`, which checks out upstream `f470d8dc` and applies `Packages/Patches/aether-audio-only-pcm.patch` and `aether-musicchoice-video.patch` as staged changes. Those staged changes are expected, not stray work; Kyro's IPTV audio and Music Choice code needs them. Change the engine by editing the patches, never by committing inside that checkout.
 - **This Mac has 8 GB RAM:** run only one Xcode build/archive at a time (check `pgrep -x xcodebuild` first and wait if one is running), and never interrupt another session's build. Don't launch simulators unless the task strictly requires it.
 - `~/.t3/worktrees/kyro-legacy-migration` is temporary; keep it until Jon confirms the physical iPhone migration.
 
@@ -112,8 +114,9 @@ iPhone 16 Plus running unsigned IPAs installed through Feather.
 - Verify without Simulator first: static checks and focused unit tests that run
   without a simulator where they cover the change.
 - When device testing is needed and the implementation is ready, build one unsigned
-  Release IPA for Feather. Do not build or archive it until the developer approves.
-  Avoid repeated archives, concurrent builds, and full test runs without new risk.
+  Release IPA for Feather locally at a meaningful checkpoint (see the workspace rules
+  above; no separate approval). Avoid repeated archives, concurrent builds, and full
+  test runs without new risk.
 - Use `-jobs 2` and one Xcode build at a time. Never modify production
   authentication to support testing.
 
