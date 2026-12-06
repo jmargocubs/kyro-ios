@@ -85,3 +85,6 @@ docs/livetv/*
 iosApp/Signing/SeekrSecrets.xcconfig
 iosApp/Signing/SeekrAPIKey
 /Packages/AetherEngine/
+
+# Dev bridge local outbox
+.dev-bridge/
