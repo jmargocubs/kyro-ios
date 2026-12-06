@@ -31,6 +31,7 @@ enum KyroBuild156HostChecks {
         try collectionsBackup()
         genres()
         sources()
+        browseGates()
         channelNumbers()
         metadataRules()
         layoutCompatibility()
@@ -292,6 +293,23 @@ enum KyroBuild156HostChecks {
         check(KyroRadioGenre.allCases.allSatisfy { $0.catalogSearchTerms.count <= 5 }, "at most five catalog searches per provider")
     }
 
+    /// Collections and personalized shelves apply these gates (3bf8b6bb); favorites do not.
+    private static func browseGates() {
+        let provider = UUID(), other = UUID()
+        var prefs = KyroIPTVMusicPreferences()
+        check(prefs.allowsBrowsing(providerID: provider, category: "Music", hiddenCategories: []), "a visible channel browses")
+        check(!prefs.allowsBrowsing(providerID: provider, category: "Music", hiddenCategories: ["Music"]),
+              "a hidden Live TV category is not browsable")
+        check(prefs.allowsBrowsing(providerID: provider, category: "Music", hiddenCategories: ["Sports"]),
+              "another hidden category does not hide it")
+        prefs.excludedProviders = [provider]
+        check(!prefs.allowsBrowsing(providerID: provider, category: "Music", hiddenCategories: []), "an excluded provider is not browsable")
+        check(prefs.allowsBrowsing(providerID: other, category: "Music", hiddenCategories: []), "other providers stay browsable")
+        prefs.excludedProviders = []
+        prefs.enabled = false
+        check(!prefs.allowsBrowsing(providerID: provider, category: "Music", hiddenCategories: []), "Music Channels off hides everything")
+    }
+
     private static func sources() {
         let rb = radio("KEXP")
         let sxm = iptv("SiriusXM Hits 1")
@@ -434,7 +452,7 @@ enum KyroBuild156HostChecks {
         check(resolver.contains("music.resolveVisibleRadioStations(Set(ids))")
               && music.contains("guard preferences.enabled else { return [] }\n        return await resolveRadioStations(channelIDs).filter")
               && music.contains("isVisibleInRadio(providerID: $0.providerID, category: $0.category)")
-              && music.contains("preferences.enabled && !preferences.excludedProviders.contains(providerID)\n            && !LiveTVCategoryPreferences.load(providerID: providerID).hidden.contains(category)"),
+              && music.contains("preferences.allowsBrowsing(providerID: providerID, category: category,\n                                   hiddenCategories: LiveTVCategoryPreferences.load(providerID: providerID).hidden)"),
               "collections respect hidden categories, excluded providers and the music classification")
         check(music.contains("let page = Array(ids.dropFirst(offset).prefix(200))")
               && music.contains("await service.musicChannels(providerID: provider.id, ids: page)"),

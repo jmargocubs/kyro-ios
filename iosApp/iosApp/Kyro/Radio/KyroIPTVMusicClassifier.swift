@@ -358,6 +358,12 @@ struct KyroIPTVMusicPreferences: Codable, Equatable, Sendable {
     }
 
     var hasOverrides: Bool { !categoryAssignments.isEmpty || !channelOverrides.isEmpty }
+
+    /// Radio's browse gates for one channel: Music Channels on, its provider not
+    /// excluded, and its Live TV category not hidden. Favorites and recents skip these.
+    func allowsBrowsing(providerID: UUID, category: String, hiddenCategories: Set<String>) -> Bool {
+        enabled && !excludedProviders.contains(providerID) && !hiddenCategories.contains(category)
+    }
 }
 
 // MARK: - Playback route

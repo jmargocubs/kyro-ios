@@ -140,8 +140,8 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
 
     /// Radio's browse gates: Music Channels on, provider not excluded, Live TV category not hidden.
     func isVisibleInRadio(providerID: UUID, category: String) -> Bool {
-        preferences.enabled && !preferences.excludedProviders.contains(providerID)
-            && !LiveTVCategoryPreferences.load(providerID: providerID).hidden.contains(category)
+        preferences.allowsBrowsing(providerID: providerID, category: category,
+                                   hiddenCategories: LiveTVCategoryPreferences.load(providerID: providerID).hidden)
     }
 
     /// Like `resolveRadioStations`, then applies Radio's browse gates. Saved collections
