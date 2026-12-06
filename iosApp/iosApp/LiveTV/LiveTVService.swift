@@ -66,6 +66,8 @@ final class LiveTVService {
     @ObservationIgnored private var residencyInFlight = Set<String>()
     @ObservationIgnored private var residencyTask: Task<Void, Never>?
     @ObservationIgnored private var pendingStartupTraces: [String: LiveTVStartupTrace] = [:]
+    /// The channel `choose` started before its cover appeared, until that cover's task runs.
+    @ObservationIgnored private var startedBeforeCoverChannelID: String?
 #if DEBUG
     @ObservationIgnored var residencyPrefetchHookForTesting: (@Sendable (EPGIndex, [String]) async -> Void)?
 #endif
@@ -1392,13 +1394,44 @@ final class LiveTVService {
             playerSession.play(channel, startupTrace: startupTrace)
         } else if selection == .present {
             pendingStartupTraces.values.forEach { $0.finish(.incomplete) }
-            pendingStartupTraces = [channel.id: startupTrace]
+            pendingStartupTraces = [:]
+            startedBeforeCoverChannelID = nil
+            if startsBeforeCover(channel, from: presenter) {
+                // The stream opens while the cover waits to present; its task then finds it started.
+                startupTrace.record(LiveTVStartupTrace.startedBeforeCoverEvent)
+                startedBeforeCoverChannelID = channel.id
+                playerSession.play(channel, startupTrace: startupTrace)
+            } else {
+                pendingStartupTraces = [channel.id: startupTrace]
+            }
+        } else {
+            startedBeforeCoverChannelID = nil
         }
+    }
+
+    private func startsBeforeCover(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) -> Bool {
+        #if os(iOS)
+        let keepsArchive = LiveTVArchiveContinuity.keepsArchive(presentedChannelID: channel.id,
+                                                                activeChannelID: playerSession.activeChannelID,
+                                                                activeArchive: playerSession.activeArchive,
+                                                                state: playerSession.state)
+        return LiveTVStartupTrace.startsBeforeCover(shellCover: presenter == .shell && KyroUnifiedNavigation.isActive,
+                                                    keepsArchive: keepsArchive)
+        #else
+        return false
+        #endif
     }
 
     /// Called by the presented player task after SwiftUI creates the cover. This records the
     /// player request boundary rather than treating presentation as playback initialization.
     func playPresentedChannel(_ channel: LiveTVChannel) {
+        // Started at the tap (`startsBeforeCover`): asking again would restart a start that has
+        // already failed or been refused, so the cover shows that outcome as it would have.
+        let startedBeforeCover = startedBeforeCoverChannelID == channel.id
+        startedBeforeCoverChannelID = nil
+        if startedBeforeCover, playerSession.activeChannelID == channel.id, playerSession.state != .stopped {
+            return
+        }
         let trace = pendingStartupTraces.removeValue(forKey: channel.id)
         // Build 166: full screen or a Picture in Picture restore over this channel's archive keeps
         // the programme and its position instead of retuning to live.

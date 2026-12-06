@@ -236,6 +236,16 @@ enum KyroBuild166LiveTVHostChecks {
               "two untagged channels with one name are not quality versions")
         check(LiveTVQualityVariants.group(current: channel(14, "Local News"), candidates: []).count == 1,
               "a channel without versions lists only itself")
+        // Ordinary linear channels: one network is not one programme. Affiliates in different
+        // markets, sister networks and timeshifts carry different shows, even with one guide ID.
+        let affiliate = channel(20, "US: CBS 4 Denver (KCNC) FHD", category: "US| Locals", guide: "cbs.us")
+        for other in ["US: CBS 2 Chicago (WBBM) HD", "US: CBS 4 Denver (KCNC) East FHD", "US: CBS Sports Network HD",
+                      "US: CBS 4 Denver (KCNC) +1 HD", "US: CBS News 24/7 HD"] {
+            check(!LiveTVQualityVariants.isVersion(channel(21, other, category: "US| Locals", guide: "cbs.us"), of: affiliate),
+                  "not the same content: \(other)")
+        }
+        check(LiveTVQualityVariants.isVersion(channel(22, "US: CBS 4 Denver (KCNC) HD", category: "US| Locals", guide: "cbs.us"),
+                                              of: affiliate), "the same affiliate in another quality is a version")
         check(LiveTVQualityVariants.isQualityCategory("US| 4K UHD") && !LiveTVQualityVariants.isQualityCategory("US| Sports"),
               "quality categories are recognised by whole words")
     }

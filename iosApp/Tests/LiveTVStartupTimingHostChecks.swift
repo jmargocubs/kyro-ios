@@ -54,6 +54,30 @@ enum LiveTVStartupTimingHostChecks {
         check(store.read().count == 2 && store.read().last?.outcome == .failed,
               "one record per trace, and a finished trace is not overwritten")
         check(LiveTVStartupTrace.Kind.sports.rawValue == "sports", "Sports Hub attempts are labelled")
+
+        // A channel presented by the app-shell cover starts at the tap; list and guide covers, and a
+        // cover reopening a catch-up programme, still wait for the cover.
+        check(LiveTVStartupTrace.startsBeforeCover(shellCover: true, keepsArchive: false), "shell cover starts at the tap")
+        check(!LiveTVStartupTrace.startsBeforeCover(shellCover: false, keepsArchive: false), "list and guide covers wait")
+        check(!LiveTVStartupTrace.startsBeforeCover(shellCover: true, keepsArchive: true), "catch-up continuity wins")
+        let early = LiveTVStartupTrace(channelID: "p:2", backend: "sqlite", store: store)
+        early.record(LiveTVStartupTrace.startedBeforeCoverEvent)
+        early.record("player_initialization_requested")
+        early.record("player_engine_ready", detail: "engine_cold")
+        early.record("playing_motion_ready")
+        store.flush()
+        let earlyLine = store.read().last.map { LiveTVStartupTrace.journalState($0, kind: .fresh, beforeCover: true) } ?? ""
+        check(earlyLine.hasSuffix(" before_cover=1") && earlyLine.contains("outcome=completed"),
+              "an early start is marked in the journal: \(earlyLine)")
+        check(!failedLine.contains("before_cover"), "an ordinary start carries no marker")
+
+        // The service wiring: only `.present` from the shell under unified navigation starts early,
+        // and the cover's task does not ask again for a start that is still the session's.
+        let service = (try? String(contentsOfFile: "iosApp/iosApp/LiveTV/LiveTVService.swift", encoding: .utf8)) ?? ""
+        check(service.contains("shellCover: presenter == .shell && KyroUnifiedNavigation.isActive"),
+              "early start is limited to the unified shell cover")
+        check(service.contains("if startedBeforeCover, playerSession.activeChannelID == channel.id, playerSession.state != .stopped"),
+              "the cover's task skips only a start the session still holds")
         print("Live TV startup timing: \(count) checks passed.")
     }
 }

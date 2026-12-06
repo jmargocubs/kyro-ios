@@ -185,12 +185,15 @@ final class LiveTVStartupTrace: @unchecked Sendable {
     private(set) var requestAt: Double?
     private(set) var readyAt: Double?
     private(set) var finished = false
+    /// The stream was asked for before the player cover appeared (see `startsBeforeCover`).
+    private var startedBeforeCover = false
     private(set) var engine = "unknown"
     private let lock = NSRecursiveLock()
     private let store: PlaybackDiagnosticsStore
 
     func record(_ event: String, detail: String? = nil) {
         lock.lock(); defer { lock.unlock() }
+        if event == Self.startedBeforeCoverEvent { startedBeforeCover = true }
         if event == "player_initialization_requested" { requestAt = ProcessInfo.processInfo.systemUptime }
         if event == "player_engine_ready" { engine = detail == "engine_warm" ? "warm" : "cold" }
         if event == "playing_motion_ready" { readyAt = ProcessInfo.processInfo.systemUptime; finish(.completed) }
@@ -210,14 +213,28 @@ final class LiveTVStartupTrace: @unchecked Sendable {
         let record = makeRecord(outcome)
         store.append(record)
         // Timing only: no channel, stream or provider identity (journal privacy rules).
-        KyroLifecycleJournal.record("livetv", "startup_timing", Self.journalState(record, kind: kind))
+        KyroLifecycleJournal.record("livetv", "startup_timing",
+                                    Self.journalState(record, kind: kind, beforeCover: startedBeforeCover))
     }
 
-    static func journalState(_ record: PlaybackDiagnosticRecord, kind: Kind) -> String {
+    static func journalState(_ record: PlaybackDiagnosticRecord, kind: Kind, beforeCover: Bool = false) -> String {
         func ms(_ value: Double?) -> String { value.map { String(Int($0.rounded())) } ?? "na" }
         return "outcome=\(record.outcome.rawValue) kind=\(kind.rawValue) engine=\(record.engine) "
             + "tap_to_request_ms=\(ms(record.tapToRequestMS)) request_to_ready_ms=\(ms(record.requestToReadyMS)) "
-            + "total_ms=\(ms(record.totalMS))"
+            + "total_ms=\(ms(record.totalMS))" + (beforeCover ? " before_cover=1" : "")
+    }
+
+    static let startedBeforeCoverEvent = "player_started_before_cover"
+
+    /// Whether a channel presented in a full-screen cover may start its stream at the tap instead
+    /// of when the cover appears. The Build 160 journal shows the app-shell cover waiting 663 to
+    /// 775 ms for a closing sheet (Radio's Now Playing on a Radio to Live TV handoff) before its
+    /// task asked for the stream; Live TV's own list and guide covers took 30 to 90 ms. Only the
+    /// shell cover qualifies: it is mounted at the root and always presents once nothing covers it,
+    /// whereas a list or guide cover waits for its screen to be visible and might never appear.
+    /// A cover reopening a channel's catch-up programme keeps it (`LiveTVArchiveContinuity`).
+    static func startsBeforeCover(shellCover: Bool, keepsArchive: Bool) -> Bool {
+        shellCover && !keepsArchive
     }
 
     private func makeRecord(_ outcome: PlaybackDiagnosticRecord.Outcome) -> PlaybackDiagnosticRecord {

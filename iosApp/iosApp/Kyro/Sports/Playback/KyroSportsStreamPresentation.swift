@@ -110,7 +110,13 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
         if match.source != .broadcaster { parts.append(broadcast.kind.label) }
         if let quality = broadcast.qualityLabel { parts.append(quality) }
         if let feed = broadcast.feed { parts.append(feed.label) }
-        if broadcast.isFailing { parts.append("Failed recently") }
+        if broadcast.isFailing {
+            parts.append("Failed recently")
+        } else if broadcast.isUnstable {
+            // This device's own history: two stalls within 2 h or two failures within 6 h, not yet
+            // followed by two clean starts. It is why a higher-quality feed may sit lower.
+            parts.append("Unstable recently")
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

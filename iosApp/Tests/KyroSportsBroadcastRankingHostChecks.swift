@@ -91,6 +91,24 @@ enum KyroSportsBroadcastRankingHostChecks {
         check(order(recovered).first == "uhd", "two clean starts since the last stall restore 4K first")
         check(order(stalling, at: now.addingTimeInterval(3 * 3_600)).first == "uhd", "stalls older than two hours age out")
 
+        // The row says why a higher-quality feed sits lower; a healthy or failing feed does not say it.
+        func detail(_ id: String, _ health: KyroSportsStreamHealthSnapshot) -> String {
+            let result = rank(game, feeds, nil, .init(preference: .bestAvailable, health: health))
+            guard let match = (result.matches + result.overflowMatches).first(where: { $0.channel.id == id }) else { return "" }
+            return KyroSportsStreamRowModel(match: match, status: .untested, isCurrent: false).broadcastDetail ?? ""
+        }
+        check(detail("uhd", stalling).hasSuffix(" · Unstable recently"), "an unstable feed says so: \(detail("uhd", stalling))")
+        check(!detail("fhd", stalling).contains("Unstable") && !detail("uhd", .empty).contains("Unstable"),
+              "healthy and unknown feeds carry no reason")
+        check(!detail("uhd", recovered).contains("Unstable"), "a recovered feed loses the reason")
+        var failing = KyroSportsStreamHealthSnapshot()
+        failing.channels["uhd"] = health {
+            $0.recordFailure(at: now.addingTimeInterval(-1_200), unavailableAtSource: false)
+            $0.recordFailure(at: now.addingTimeInterval(-600), unavailableAtSource: false)
+        }
+        check(detail("uhd", failing).hasSuffix(" · Failed recently") && !detail("uhd", failing).contains("Unstable"),
+              "a failing feed shows one reason, not both: \(detail("uhd", failing))")
+
         // The event gate is untouched: a confirmed but unstable 4K match still leads an uncertain one.
         let gate = rank(game, [channel("conf", "NFL 10: Broncos @ Chiefs 4K"), channel("maybe", "Broncos Chiefs FHD", guide: "x")],
                         guide([("x", "Football: Broncos at Chiefs")], fetchedAt: now.addingTimeInterval(-3 * 24 * 3600)),
