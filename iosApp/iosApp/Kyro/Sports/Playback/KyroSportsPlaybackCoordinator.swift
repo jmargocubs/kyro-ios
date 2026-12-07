@@ -108,6 +108,20 @@ struct KyroSportsPlaybackContext: Equatable, Sendable {
             ?? overflow.first { $0.channel.id == channelID }
             ?? broadcasters.first { $0.channel.id == channelID }
     }
+
+    /// The player only offers alternatives with strong evidence for this event. Broader leads
+    /// and listed networks remain available in event discovery, not as same-content feeds.
+    var eventAlternatives: [KyroSportsStreamMatch] {
+        (alternatives + overflow).filter {
+            $0.channel.id != currentChannelID && $0.isAutoPlayEligible
+                && ($0.source == .guide || $0.source == .channelName)
+        }
+    }
+
+    var eventSwitchRows: [KyroSportsStreamMatch] {
+        let current = currentChannelID.flatMap { match(for: $0) }
+        return current.map { [$0] + eventAlternatives } ?? eventAlternatives
+    }
 }
 
 /// One-tap Sports Hub playback.

@@ -757,7 +757,7 @@ struct LiveTVPlayerView: View {
     private var chromeLayout: LiveTVPlayerChromeLayout {
         let context: LiveTVPlayerChromeLayout.Context
         if let sports = service?.sportsPlayback, sports.phase == .presented, let event = sports.context {
-            context = .sports(streamCount: event.alternatives.count + event.broadcasters.count)
+            context = .sports(streamCount: event.eventSwitchRows.count)
         } else {
             context = .liveTV
         }
@@ -1044,7 +1044,7 @@ struct LiveTVPlayerView: View {
     private var sportsPlayback: KyroSportsPlaybackCoordinator? {
         guard let service, service.sportsPlayback.phase == .presented,
               let context = service.sportsPlayback.context,
-              context.alternatives.count + context.broadcasters.count > 1 else { return nil }
+              !context.eventAlternatives.isEmpty else { return nil }
         return service.sportsPlayback
     }
     #endif

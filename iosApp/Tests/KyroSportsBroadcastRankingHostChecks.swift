@@ -17,7 +17,7 @@ enum KyroSportsBroadcastRankingHostChecks {
         count += 1
     }
 
-    static func main() {
+    static func main() async {
         qualityParsing()
         broadcastKinds()
         dedicatedBeatsLocalAffiliates()
@@ -32,6 +32,8 @@ enum KyroSportsBroadcastRankingHostChecks {
         coordinatorRecordsPassiveHistory()
         unstableHighResolution()
         otherFeedsLimit()
+        exactOtherFeeds()
+        await liveNowRefreshEvidence()
         print("Sports broadcast ranking: \(count) checks passed.")
         print("Ranking digest: \(digest.joined(separator: ";").hashValueStable)")
     }
@@ -153,6 +155,71 @@ enum KyroSportsBroadcastRankingHostChecks {
         check(defaults.object(forKey: KyroSportsOtherFeedsLimit.defaultsKey) == nil, "the default is stored as absent")
         defaults.set("7", forKey: KyroSportsOtherFeedsLimit.defaultsKey)
         check(KyroSportsOtherFeedsLimit.load(from: defaults) == .top5, "an unknown stored value falls back to Top 5")
+    }
+
+    static func exactOtherFeeds() {
+        let event = game(broncos, at: chiefs, broadcast: "CBS")
+        let matched = rank(event, [
+            channel("exact", "NFL 01: Broncos @ Chiefs"),
+            channel("overflow", "NFL 02: Broncos @ Chiefs"),
+            channel("manual", "NFL 03: Broncos @ Chiefs"),
+            channel("uncertain", "NFL 04: Broncos @ Chiefs"),
+            channel("network", "US| CBS 4 Denver (KCNC)")
+        ], nil)
+        let exact = matched.matches.first { $0.channel.id == "exact" }!
+        let overflow = matched.matches.first { $0.channel.id == "overflow" }!
+        var manual = matched.matches.first { $0.channel.id == "manual" }!
+        manual.source = .manual
+        var uncertain = matched.matches.first { $0.channel.id == "uncertain" }!
+        uncertain.isAutoPlayEligible = false
+        var context = KyroSportsPlaybackContext(game: event, alternatives: [exact, manual],
+                                               overflow: [overflow, uncertain],
+                                               broadcasters: matched.possibleBroadcasters)
+        context.currentChannelID = "exact"
+        check(context.eventAlternatives.map(\.channel.id) == ["overflow"],
+              "an exact overflow feed alone enables switching; manual and weak feeds don't")
+        check(context.eventSwitchRows.map(\.channel.id) == ["exact", "overflow"],
+              "network-only channels never appear as feeds of the current game")
+        context.currentChannelID = "manual"
+        check(context.eventSwitchRows.map(\.channel.id) == ["manual", "exact", "overflow"],
+              "keep a manually selected stream visible without upgrading its evidence")
+    }
+
+    final class LiveNowSource: KyroSportsLiveNowSource {
+        var liveNowAvailability: KyroSportsLiveNowAvailability
+        var result: KyroSportsStreamMatchResult
+
+        init(_ revision: KyroSportsLiveNowRevision, _ result: KyroSportsStreamMatchResult) {
+            liveNowAvailability = .ready(revision)
+            self.result = result
+        }
+
+        func liveNowMatches(for game: KyroSportsGame, now: Date) async -> KyroSportsStreamMatchResult? { result }
+    }
+
+    static func liveNowRefreshEvidence() async {
+        let event = game(broncos, at: chiefs, broadcast: "CBS")
+        let corrected = game(broncos, at: chiefs, broadcast: "ESPN")
+        let feed = channel("exact", "NFL 01: Broncos @ Chiefs")
+        let provider = UUID()
+        let revision = KyroSportsLiveNowRevision(providerID: provider, catalogRevision: 1, guideGeneration: 1)
+        let source = LiveNowSource(revision, rank(event, [feed], nil))
+        let model = KyroSportsLiveNowModel(source: source)
+        model.update(games: [event], now: now)
+        await model.settle()
+        check(model.canPlay(event), "a live event with current strong evidence can play")
+        check(!model.canPlay(corrected), "an event with corrected metadata cannot reuse the old match")
+        source.liveNowAvailability = .ready(.init(providerID: provider, catalogRevision: 2, guideGeneration: 1))
+        model.update(games: [event], now: now)
+        check(!model.items.isEmpty && !model.canPlay(event), "stale catalog evidence may keep a card but cannot unlock playback")
+        model.update(games: [corrected], now: now)
+        await model.settle()
+        check(model.canPlay(corrected) && !model.canPlay(event),
+              "a correction supersedes in-flight evidence even if the event ID and catalog revision have not changed")
+        model.update(games: [corrected], now: now.addingTimeInterval(KyroSportsLiveNowModel.evidenceLifetime))
+        check(!model.canPlay(corrected), "expired evidence is informational until refreshed")
+        await model.settle()
+        check(model.canPlay(corrected), "fresh evidence unlocks playback again")
     }
 
     // MARK: Fixtures

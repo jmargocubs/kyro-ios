@@ -81,7 +81,7 @@ struct KyroSportsInlineInfo: Equatable {
             ? "\(game.away.score.map(String.init) ?? "–")–\(game.home.score.map(String.init) ?? "–")" : nil
         channelName = LiveTVChannel.displayName(channel.name)
         showsPlaybackActions = location == .inline
-        hasOtherStreams = context.alternatives.count + context.broadcasters.count > 1
+        hasOtherStreams = !context.eventAlternatives.isEmpty
     }
 }
 

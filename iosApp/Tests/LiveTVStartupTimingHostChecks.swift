@@ -70,6 +70,20 @@ enum LiveTVStartupTimingHostChecks {
         check(earlyLine.hasSuffix(" before_cover=1") && earlyLine.contains("outcome=completed"),
               "an early start is marked in the journal: \(earlyLine)")
         check(!failedLine.contains("before_cover"), "an ordinary start carries no marker")
+        let phases = LiveTVStartupTrace.EngineTiming(route: .archive(durationSeconds: 13_579),
+                                                      stopMS: 12.4, dispatchMS: 3.8)
+        let phasedLine = completed.map {
+            LiveTVStartupTrace.journalState($0, kind: .channelSwitch, beforeCover: true, engineTiming: phases)
+        } ?? ""
+        check(phasedLine.hasSuffix(" route=archive stop_call_ms=12 load_dispatch_ms=4 before_cover=1"),
+              "teardown call and task dispatch are separate from ready time")
+        check(!phasedLine.contains("13579") && !phasedLine.contains("secret"), "no archive length or channel identity")
+        let pendingDispatch = LiveTVStartupTrace.EngineTiming(route: .hls, stopMS: 5)
+        let dispatchLine = failed.map {
+            LiveTVStartupTrace.journalState($0, kind: .fresh, engineTiming: pendingDispatch)
+        } ?? ""
+        check(dispatchLine.hasSuffix(" route=hls stop_call_ms=5 load_dispatch_ms=na"),
+              "a superseded tune has no invented load dispatch timing")
 
         // The service wiring: only `.present` from the shell under unified navigation starts early,
         // and the cover's task does not ask again for a start that is still the session's.

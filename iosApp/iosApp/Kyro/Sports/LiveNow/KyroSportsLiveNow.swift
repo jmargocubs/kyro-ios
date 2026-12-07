@@ -114,11 +114,11 @@ final class KyroSportsLiveNowModel {
     private(set) var isResolving = false
 
     @ObservationIgnored private weak var source: (any KyroSportsLiveNowSource)?
-    @ObservationIgnored private var evidence: [KyroGameID: KyroSportsLiveNowEvidence] = [:]
+    private var evidence: [KyroGameID: KyroSportsLiveNowEvidence] = [:]
     @ObservationIgnored private var liveGames: [KyroSportsGame] = []
     @ObservationIgnored private var lastNow = Date()
     @ObservationIgnored private var resolveTask: Task<Void, Never>?
-    @ObservationIgnored private var pending: Set<KyroGameID> = []
+    @ObservationIgnored private var pendingSignatures: [KyroGameID: String] = [:]
     @ObservationIgnored private var pendingRevision: KyroSportsLiveNowRevision?
     @ObservationIgnored private var generation = 0
     /// Matching calls made, for tests and diagnostics.
@@ -131,11 +131,16 @@ final class KyroSportsLiveNowModel {
     /// Evidence for a game, current or kept from the previous catalog until re-matched.
     func evidence(for id: KyroGameID) -> KyroSportsLiveNowEvidence? { evidence[id] }
 
-    /// The single playback gate the Sports Hub uses for every entry point. Reads the observed
-    /// `items`, so a card becomes playable or informational as soon as Live Now changes.
+    /// Cached cards can remain visible during a refresh, but only current evidence unlocks Play.
     func canPlay(_ game: KyroSportsGame) -> Bool {
-        KyroSportsPlaybackEligibility.isInProgress(game) && items.contains { $0.id == game.id }
-            && KyroSportsPlaybackEligibility.canStartPlayback(game, evidence: evidence[game.id])
+        guard case .ready(let revision)? = source?.liveNowAvailability,
+              let item = items.first(where: { $0.id == game.id }),
+              let known = evidence[game.id],
+              known.revision == revision,
+              known.signature == KyroSportsPlaybackEligibility.signature(of: game),
+              known.signature == KyroSportsPlaybackEligibility.signature(of: item.game),
+              lastNow.timeIntervalSince(known.computedAt) < Self.evidenceLifetime else { return false }
+        return KyroSportsPlaybackEligibility.canStartPlayback(game, evidence: known)
     }
 
     /// Strong streams known for a playable game, for schedule and featured cards.
@@ -176,10 +181,11 @@ final class KyroSportsLiveNowModel {
             revision = current
         }
 
-        let due = Set(liveGames.filter { needsMatching($0, revision: revision, now: now) }.map(\.id))
-        // A pass already matching these events against this revision is left to finish, so a
-        // score refresh mid-pass never restarts it.
-        let covered = resolveTask != nil && pendingRevision == revision && due.isSubset(of: pending)
+        let due = liveGames.filter { needsMatching($0, revision: revision, now: now) }
+        // Score changes don't restart work, but corrections to the matchup or broadcast do.
+        let covered = resolveTask != nil && pendingRevision == revision && due.allSatisfy {
+            pendingSignatures[$0.id] == KyroSportsPlaybackEligibility.signature(of: $0)
+        }
         if !due.isEmpty, !covered {
             startResolution(due, revision: revision)
         }
@@ -210,20 +216,21 @@ final class KyroSportsLiveNowModel {
             || now.timeIntervalSince(known.computedAt) >= Self.evidenceLifetime
     }
 
-    private func startResolution(_ ids: Set<KyroGameID>, revision: KyroSportsLiveNowRevision) {
+    private func startResolution(_ games: [KyroSportsGame], revision: KyroSportsLiveNowRevision) {
         resolveTask?.cancel()
         generation &+= 1
         let token = generation
-        pending = ids
+        pendingSignatures = Dictionary(uniqueKeysWithValues: games.map {
+            ($0.id, KyroSportsPlaybackEligibility.signature(of: $0))
+        })
         pendingRevision = revision
         isResolving = true
-        let games = liveGames.filter { ids.contains($0.id) }
         let now = lastNow
         resolveTask = Task { [weak self] in
             await self?.resolve(games, revision: revision, now: now, token: token)
             guard let self, self.generation == token else { return }
             self.resolveTask = nil
-            self.pending = []
+            self.pendingSignatures = [:]
             self.pendingRevision = nil
             self.isResolving = false
             self.finish(status: .ready)
@@ -260,11 +267,13 @@ final class KyroSportsLiveNowModel {
                        revision: KyroSportsLiveNowRevision, now: Date) {
         // A cancelled pass, or one computed against a catalog or guide that has since changed,
         // never replaces evidence: the next update re-matches against the new revision.
+        let signature = KyroSportsPlaybackEligibility.signature(of: game)
         guard let result, !result.indexWasCancelled,
               case .ready(let current)? = source?.liveNowAvailability, current == revision,
-              liveGames.contains(where: { $0.id == game.id }) else { return }
+              let newest = liveGames.first(where: { $0.id == game.id }),
+              KyroSportsPlaybackEligibility.signature(of: newest) == signature else { return }
         evidence[game.id] = KyroSportsLiveNowEvidence(result: result, revision: revision, computedAt: now,
-                                                      signature: KyroSportsPlaybackEligibility.signature(of: game))
+                                                      signature: signature)
         rebuildItems()
     }
 
@@ -272,7 +281,7 @@ final class KyroSportsLiveNowModel {
         resolveTask?.cancel()
         resolveTask = nil
         generation &+= 1
-        pending = []
+        pendingSignatures = [:]
         pendingRevision = nil
         isResolving = false
     }

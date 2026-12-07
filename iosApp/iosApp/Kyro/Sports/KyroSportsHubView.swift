@@ -181,9 +181,7 @@ struct KyroSportsHubView: View {
             if let game = selectedWatchingGame, watchingTab != .feed {
                 KyroSportsWatchingContent(tab: watchingTab, game: game, detailStore: eventDetailStore,
                                           channelName: liveTV.presentation.activeChannel?.name,
-                                          hasOtherStreams: (playback.context?.alternatives.count ?? 0)
-                                            + (playback.context?.overflow.count ?? 0)
-                                            + (playback.context?.broadcasters.count ?? 0) > 1,
+                                          hasOtherStreams: playback.context?.eventAlternatives.isEmpty == false,
                                           showOtherStreams: { isShowingOtherStreams = true },
                                           boxScoreSelection: $boxScoreSelection)
             }

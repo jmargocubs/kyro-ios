@@ -183,6 +183,21 @@ final class LiveTVStartupTrace: @unchecked Sendable {
     /// compared with fresh starts.
     enum Kind: String, Sendable { case fresh, channelSwitch = "switch", sports }
 
+    struct EngineTiming {
+        let route: LiveTVStreamRoute
+        let stopMS: Double
+        var dispatchMS: Double?
+
+        var routeLabel: String {
+            switch route {
+            case .transportStream: "transport_stream"
+            case .hls: "hls"
+            case .audioOnly: "audio_only"
+            case .archive: "archive"
+            }
+        }
+    }
+
     let id = UUID()
     let backend: String
     let kind: Kind
@@ -202,6 +217,7 @@ final class LiveTVStartupTrace: @unchecked Sendable {
     private(set) var finished = false
     /// The stream was asked for before the player cover appeared (see `startsBeforeCover`).
     private var startedBeforeCover = false
+    private var engineTiming: EngineTiming?
     private(set) var engine = "unknown"
     private let lock = NSRecursiveLock()
     private let store: PlaybackDiagnosticsStore
@@ -229,14 +245,31 @@ final class LiveTVStartupTrace: @unchecked Sendable {
         store.append(record)
         // Timing only: no channel, stream or provider identity (journal privacy rules).
         KyroLifecycleJournal.record("livetv", "startup_timing",
-                                    Self.journalState(record, kind: kind, beforeCover: startedBeforeCover))
+                                    Self.journalState(record, kind: kind, beforeCover: startedBeforeCover,
+                                                      engineTiming: engineTiming))
     }
 
-    static func journalState(_ record: PlaybackDiagnosticRecord, kind: Kind, beforeCover: Bool = false) -> String {
+    func recordEnginePreparation(route: LiveTVStreamRoute, stopMS: Double) {
+        lock.lock(); defer { lock.unlock() }
+        guard !finished else { return }
+        engineTiming = EngineTiming(route: route, stopMS: stopMS)
+    }
+
+    func recordLoadDispatch(ms: Double) {
+        lock.lock(); defer { lock.unlock() }
+        guard !finished else { return }
+        engineTiming?.dispatchMS = ms
+    }
+
+    static func journalState(_ record: PlaybackDiagnosticRecord, kind: Kind, beforeCover: Bool = false,
+                             engineTiming: EngineTiming? = nil) -> String {
         func ms(_ value: Double?) -> String { value.map { String(Int($0.rounded())) } ?? "na" }
+        let phases = engineTiming.map {
+            " route=\($0.routeLabel) stop_call_ms=\(ms($0.stopMS)) load_dispatch_ms=\(ms($0.dispatchMS))"
+        } ?? ""
         return "outcome=\(record.outcome.rawValue) kind=\(kind.rawValue) engine=\(record.engine) "
             + "tap_to_request_ms=\(ms(record.tapToRequestMS)) request_to_ready_ms=\(ms(record.requestToReadyMS)) "
-            + "total_ms=\(ms(record.totalMS))" + (beforeCover ? " before_cover=1" : "")
+            + "total_ms=\(ms(record.totalMS))" + phases + (beforeCover ? " before_cover=1" : "")
     }
 
     static let startedBeforeCoverEvent = "player_started_before_cover"

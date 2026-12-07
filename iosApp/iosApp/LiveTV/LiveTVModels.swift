@@ -1303,7 +1303,10 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 
     func play(_ channel: LiveTVChannel, startupTrace: LiveTVStartupTrace? = nil) {
         // Build 165: the live stream of a channel playing from its archive is a new tune (Return to Live).
-        if controller.activeChannelID == channel.id, controller.activeArchive == nil, controller.holdsAudio { return }
+        if controller.activeChannelID == channel.id, controller.activeArchive == nil, controller.holdsAudio {
+            startupTrace?.finish(.incomplete)
+            return
+        }
         #if os(iOS)
         playbackChannel = channel
         #endif
@@ -1374,7 +1377,13 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         loadTask?.cancel()
         // Stop the outgoing stream first so nothing it publishes while the load task is being
         // scheduled is tagged with the new generation.
+        #if os(iOS)
+        let stopStartedAt = ProcessInfo.processInfo.systemUptime
+        #endif
         engine.stop(final: false, releaseAudioSession: false)
+        #if os(iOS)
+        let stopMS = (ProcessInfo.processInfo.systemUptime - stopStartedAt) * 1_000
+        #endif
         let route: LiveTVStreamRoute
         if let archive = controller.activeArchive {
             route = .archive(durationSeconds: max(60, archive.programmeEnd.timeIntervalSince(archive.requestStart)))
@@ -1384,8 +1393,16 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         if let liveTVEngine = engine as? AetherLiveTVEngine {
             liveTVEngine.prepareRuntimeDiagnostics(sessionID: startupTrace?.id ?? UUID(), generation: generation, route: route)
         }
+        #if os(iOS)
+        let trace = startupTrace
+        trace?.recordEnginePreparation(route: route, stopMS: stopMS)
+        let scheduledAt = ProcessInfo.processInfo.systemUptime
+        #endif
         loadTask = Task { @MainActor [weak self] in
             guard !Task.isCancelled, self?.controller.generation == generation else { return }
+            #if os(iOS)
+            trace?.recordLoadDispatch(ms: (ProcessInfo.processInfo.systemUptime - scheduledAt) * 1_000)
+            #endif
             do {
                 try await engine.load(url, route: route)
                 self?.controller.loadReturned(generation: generation)

@@ -28,15 +28,15 @@ struct KyroSportsOtherStreamsSheet: View {
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                     } footer: {
-                        Text("Current stream is first. Alternatives are grouped by match strength.")
+                        Text("Current stream is first. Alternatives have matching event listings or channel names.")
                             .font(.caption2)
                     }
                     // The stream on screen first, then what played, then untried, failed last.
                     KyroSportsStreamSectionsView(
                         sections: KyroSportsStreamSection.cappedFeeds(
                             KyroSportsStreamSection.prioritizedForSwitching(KyroSportsStreamSection.make(
-                                matches: context.alternatives, overflow: context.overflow,
-                                broadcasters: context.broadcasters,
+                                matches: context.eventSwitchRows,
+                                broadcasters: [],
                                 status: { context.status(of: $0) }, currentChannelID: context.currentChannelID,
                                 currentProgrammes: currentProgrammes,
                                 unavailableAtSource: context.unavailableAtSource)),
@@ -57,14 +57,14 @@ struct KyroSportsOtherStreamsSheet: View {
             .listSectionSpacing(.compact)
             .scrollContentBackground(.hidden)
             .background(KyroTheme.background)
-            .navigationTitle("Other Streams")
+            .navigationTitle("Other Feeds")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: dismiss) } }
             .task {
                 guard let context = coordinator.context else { return }
-                let channels = (context.alternatives + context.overflow + context.broadcasters)
+                let channels = context.eventSwitchRows
                     .filter { $0.program == nil }.map(\.channel)
                 currentProgrammes = await LiveTVService.shared.sportsCurrentProgrammes(for: channels)
             }
