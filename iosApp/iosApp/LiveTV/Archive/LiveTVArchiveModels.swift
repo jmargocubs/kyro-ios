@@ -281,7 +281,9 @@ struct LiveTVArchiveRequest: Equatable, Hashable, Sendable {
 
     /// Engine position (seconds since the request started) to programme position.
     func programmeOffset(enginePosition: TimeInterval) -> TimeInterval {
-        requestStart.timeIntervalSince(programmeStart) + max(0, enginePosition)
+        // Build 12: a pending seek before this request's start is a negative engine position; it
+        // still names a programme position, never one before the programme.
+        max(0, requestStart.timeIntervalSince(programmeStart) + enginePosition)
     }
 
     /// Programme position to the engine position inside this request, or nil when it lies before

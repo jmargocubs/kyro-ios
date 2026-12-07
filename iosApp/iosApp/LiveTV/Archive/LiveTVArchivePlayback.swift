@@ -87,6 +87,42 @@ enum LiveTVArchiveContinuity {
     }
 }
 
+/// Build 12: how archive seeks spend provider requests. A seek inside what the engine holds is a
+/// local move and goes at once; a new provider request costs about a second of connecting and a
+/// fresh connection, so repeated presses and scrubs are coalesced into one, latest position wins.
+enum LiveTVArchiveSeekPolicy {
+    /// A refused forward move this close to the playing position is usually data still arriving
+    /// over the archive's one connection: wait for it in place before asking the provider again.
+    static let waitableForwardSeconds: TimeInterval = 75
+    /// In-place retries for such a move, seconds after the refusal. No provider request.
+    static let heldRetryDelays: [Double] = [0.4, 0.8]
+    /// A re-request waits this long for further presses; only the newest target is requested.
+    static let rerequestDebounceSeconds: Double = 0.35
+    /// After a minute-aligned re-request, how often and how long to try the exact landing.
+    static let landingRetrySeconds: Double = 0.75
+    static let landingBudgetSeconds: Double = 8
+    /// A re-request already within this of the target needs no correction.
+    static let landingToleranceSeconds: TimeInterval = 3
+
+    /// Worth waiting for in place: forward, and within reach of the download.
+    static func waitsInPlace(target: TimeInterval, from current: TimeInterval) -> Bool {
+        target > current && target - current <= waitableForwardSeconds
+    }
+
+    /// Xtream archives start on whole minutes, so a re-request for 12:40 starts at 12:00. Where the
+    /// engine should then move to reach the target, or nil when the start is close enough.
+    static func landingCorrection(for request: LiveTVArchiveRequest, targetOffset: TimeInterval) -> TimeInterval? {
+        guard let position = request.enginePosition(forProgrammeOffset: targetOffset),
+              position >= landingToleranceSeconds else { return nil }
+        return position
+    }
+
+    /// Journal bucket for seek latency: timing only.
+    static func milliseconds(since start: Double, now: Double = ProcessInfo.processInfo.systemUptime) -> Int {
+        Int(max(0, (now - start) * 1_000).rounded())
+    }
+}
+
 #if os(iOS)
 // MARK: Service orchestration
 
@@ -150,26 +186,101 @@ extension LiveTVService {
 
     /// Moves inside the archive programme. Inside what the engine holds it seeks; anywhere else
     /// (before the request's start, or ahead of what has arrived) it re-requests from that minute.
-    func seekArchive(toProgrammeOffset target: TimeInterval, now: Date = .now) async {
+    ///
+    /// Build 12: synchronous for the caller. The target becomes the session's pending position
+    /// before anything awaits, so the bar stays where the viewer let go and a second skip adds to
+    /// the first. Latest wins throughout: an older seek that answers late does nothing, and a
+    /// re-request waits briefly so a run of presses costs the provider one request.
+    func requestArchiveSeek(toProgrammeOffset target: TimeInterval, now: Date = .now) {
         guard let request = playerSession.activeArchive, let channel = playerSession.playbackChannel else { return }
         let position = LiveTVPlaybackPosition.archive(request, enginePosition: playerSession.playbackPosition, now: now)
         let clamped = position.clampedTarget(target)
-        if let engineTarget = request.enginePosition(forProgrammeOffset: clamped),
-           await playerSession.seekArchive(toEnginePosition: engineTarget) {
-            // Build 166: shows on a device run whether the panel's archive answers seeks in place.
-            KyroLifecycleJournal.record("livetv", "archive_seek_engine", "offset_min=\(Int(clamped / 60))")
-            return
+        let current = position.programmeOffset
+        let engineTarget = clamped - request.requestStart.timeIntervalSince(request.programmeStart)
+        guard let serial = playerSession.beginArchiveSeek(toEnginePosition: engineTarget) else { return }
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        Task { [weak self] in
+            guard let self else { return }
+            var outcome = await self.playerSession.performArchiveSeek(serial: serial)
+            if outcome == .refused, engineTarget >= 0, LiveTVArchiveSeekPolicy.waitsInPlace(target: clamped, from: current) {
+                for delay in LiveTVArchiveSeekPolicy.heldRetryDelays where outcome == .refused {
+                    try? await Task.sleep(for: .seconds(delay))
+                    guard self.playerSession.isLatestArchiveSeek(serial) else { return }
+                    outcome = await self.playerSession.performArchiveSeek(serial: serial)
+                }
+            }
+            switch outcome {
+            case .landed:
+                // Build 166: shows on a device run whether the panel's archive answers seeks in place.
+                KyroLifecycleJournal.record("livetv", "archive_seek_engine",
+                                            "offset_min=\(Int(clamped / 60)) ms=\(LiveTVArchiveSeekPolicy.milliseconds(since: startedAt))")
+            case .superseded:
+                break
+            case .refused:
+                self.scheduleArchiveRerequest(request, offset: clamped, channel: channel, serial: serial, startedAt: startedAt)
+            }
         }
-        // The viewer may have moved on while the engine answered.
-        guard playerSession.activeArchive == request else { return }
-        KyroLifecycleJournal.record("livetv", "archive_seek_rerequest", "offset_min=\(Int(clamped / 60))")
-        startArchive(request.shifted(toProgrammeOffset: clamped), on: channel)
     }
 
-    func skipArchive(by delta: TimeInterval) async {
+    func requestArchiveSkip(by delta: TimeInterval, now: Date = .now) {
         guard let request = playerSession.activeArchive else { return }
-        let position = LiveTVPlaybackPosition.archive(request, enginePosition: playerSession.playbackPosition, now: .now)
-        await seekArchive(toProgrammeOffset: position.skipTarget(by: delta))
+        // `playbackPosition` includes a pending target, so a second press adds to the first.
+        let position = LiveTVPlaybackPosition.archive(request, enginePosition: playerSession.playbackPosition, now: now)
+        requestArchiveSeek(toProgrammeOffset: position.skipTarget(by: delta), now: now)
+    }
+
+    /// One provider request for the newest target of a run of refused seeks.
+    private func scheduleArchiveRerequest(_ request: LiveTVArchiveRequest, offset: TimeInterval, channel: LiveTVChannel,
+                                          serial: Int, startedAt: Double) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(LiveTVArchiveSeekPolicy.rerequestDebounceSeconds))
+            guard let self else { return }
+            // The viewer may have moved on while the engine answered.
+            guard self.playerSession.isLatestArchiveSeek(serial), self.playerSession.activeArchive == request else {
+                self.playerSession.abandonArchiveSeek(serial)
+                return
+            }
+            let moved = request.shifted(toProgrammeOffset: offset)
+            guard moved != request else {
+                // The target's minute is the one playing, just not downloaded yet: asking the
+                // provider again would restart the same request. Wait for the data instead.
+                self.playerSession.abandonArchiveSeek(serial)
+                self.landArchiveSeek(on: request, targetOffset: offset)
+                return
+            }
+            KyroLifecycleJournal.record("livetv", "archive_seek_rerequest",
+                                        "offset_min=\(Int(offset / 60)) waited_ms=\(LiveTVArchiveSeekPolicy.milliseconds(since: startedAt))")
+            guard self.startArchive(moved, on: channel) else {
+                self.playerSession.abandonArchiveSeek(serial)
+                return
+            }
+            self.landArchiveSeek(on: moved, targetOffset: offset)
+        }
+    }
+
+    /// The re-request started on the minute before the target. Once it plays, move to the exact
+    /// target inside it, retrying while the data arrives; any viewer seek or new load ends this.
+    private func landArchiveSeek(on request: LiveTVArchiveRequest, targetOffset: TimeInterval) {
+        guard let enginePosition = LiveTVArchiveSeekPolicy.landingCorrection(for: request, targetOffset: targetOffset) else { return }
+        let expectedSerial = playerSession.currentArchiveSeekSerial
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        Task { [weak self] in
+            while LiveTVArchiveSeekPolicy.milliseconds(since: startedAt) < Int(LiveTVArchiveSeekPolicy.landingBudgetSeconds * 1_000) {
+                try? await Task.sleep(for: .seconds(LiveTVArchiveSeekPolicy.landingRetrySeconds))
+                guard let self, self.playerSession.activeArchive == request,
+                      self.playerSession.currentArchiveSeekSerial == expectedSerial else { return }
+                guard self.playerSession.state == .playing else { continue }
+                switch await self.playerSession.correctArchivePosition(toEnginePosition: enginePosition, expectedSerial: expectedSerial) {
+                case .landed:
+                    KyroLifecycleJournal.record("livetv", "archive_seek_landing",
+                                                "ok=1 delta_s=\(Int(enginePosition)) ms=\(LiveTVArchiveSeekPolicy.milliseconds(since: startedAt))")
+                    return
+                case .superseded: return
+                case .refused: continue
+                }
+            }
+            KyroLifecycleJournal.record("livetv", "archive_seek_landing", "ok=0 delta_s=\(Int(enginePosition))")
+        }
     }
 
     /// Wires the controller's archive callbacks to verification once.

@@ -755,6 +755,95 @@ extension LiveTVEngineDriving {
     func seek(to seconds: Double) async -> Bool { false }
 }
 
+/// Build 12: an engine that can say when a load's first video frame is ready for display. Kept
+/// out of `LiveTVEngineDriving` so engines without a display (and test doubles) need nothing.
+@MainActor
+protocol LiveTVFirstFrameReporting: AnyObject {
+    /// Called on the rising edge of the engine's first-frame latch, once per load.
+    var onFirstFrame: (() -> Void)? { get set }
+}
+
+/// Build 12: how an archive seek ended for the caller that asked for it.
+enum LiveTVArchiveSeekOutcome: Equatable, Sendable {
+    /// The engine moved inside what it holds.
+    case landed
+    /// The target lies outside what the forward-only archive holds: a new request is needed.
+    case refused
+    /// A newer seek, a new load or a stop replaced this one. Its caller does nothing more.
+    case superseded
+}
+
+/// Build 12: one load's way to the screen, for the lifecycle journal. Every load is timed, not
+/// only viewer tunes: Start Over, catch-up, Return to Live, retunes and retries included.
+///
+/// Three milestones, each measured from the load request:
+/// - `load_return_ms`: the engine's `load` returned (connected, probed, route built).
+/// - `first_frame_ms`: AetherEngine's `hasFirstFrameReadyForDisplay` rose, the first picture of
+///   this load ready on the layer. `na` for audio-only routes, which never draw one.
+/// - `motion_ms`: the engine reported moving playback (`playbackPhase == .playing`), the point the
+///   Build 11 `startup_timing` line calls ready.
+/// Timing and labels only: no channel, stream, provider or URL.
+struct LiveTVLoadTimeline: Equatable, Sendable {
+    enum Purpose: String, Sendable {
+        case tune, channelSwitch = "switch", sports, catchup, startOver = "start_over"
+        case returnToLive = "return_live", retune, retry, other
+    }
+
+    enum Outcome: String, Sendable {
+        case completed, failed, replaced, stopped
+        /// Moving, but no first-frame signal arrived within `firstFrameGraceSeconds` of motion.
+        case noFrame = "no_frame"
+    }
+
+    /// How long after motion a missing first-frame signal is waited for before the line is written.
+    static let firstFrameGraceSeconds: Double = 5
+
+    let purpose: Purpose
+    let route: String
+    let generation: Int
+    let startedAt: Double
+    /// Set when this load created the engine: how long creating it took.
+    let engineInitMS: Double?
+    let expectsVideo: Bool
+    private(set) var loadReturnedAt: Double?
+    private(set) var firstFrameAt: Double?
+    private(set) var motionAt: Double?
+
+    init(purpose: Purpose, route: LiveTVStreamRoute, generation: Int, startedAt: Double, engineInitMS: Double? = nil) {
+        self.purpose = purpose
+        self.route = Self.label(route)
+        self.generation = generation
+        self.startedAt = startedAt
+        self.engineInitMS = engineInitMS
+        expectsVideo = route != .audioOnly
+    }
+
+    mutating func loadReturned(at now: Double) { if loadReturnedAt == nil { loadReturnedAt = now } }
+    mutating func firstFrame(at now: Double) { if firstFrameAt == nil { firstFrameAt = now } }
+    mutating func motion(at now: Double) { if motionAt == nil { motionAt = now } }
+
+    /// Both what the viewer sees and what they hear are accounted for.
+    var isComplete: Bool { motionAt != nil && (firstFrameAt != nil || !expectsVideo) }
+
+    func journalDetail(_ outcome: Outcome) -> String {
+        func ms(_ value: Double?) -> String {
+            value.map { String(Int(max(0, ($0 - startedAt) * 1_000).rounded())) } ?? "na"
+        }
+        let engine = engineInitMS.map { "engine=cold init_ms=\(Int($0.rounded()))" } ?? "engine=warm"
+        return "purpose=\(purpose.rawValue) route=\(route) outcome=\(outcome.rawValue) "
+            + "load_return_ms=\(ms(loadReturnedAt)) first_frame_ms=\(ms(firstFrameAt)) motion_ms=\(ms(motionAt)) \(engine)"
+    }
+
+    static func label(_ route: LiveTVStreamRoute) -> String {
+        switch route {
+        case .transportStream: "transport_stream"
+        case .hls: "hls"
+        case .audioOnly: "audio_only"
+        case .archive: "archive"
+        }
+    }
+}
+
 /// Build 165: what the controller tells its session about an archive request.
 enum LiveTVArchiveEvent: Equatable, Sendable {
     /// The archive reached moving video: the request shape is verified for this provider.
@@ -1272,11 +1361,27 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     /// Build 165: the archive request playing, nil while live.
     var activeArchive: LiveTVArchiveRequest? { controller.activeArchive }
     /// Build 165: seconds into the loaded source. Polled by the overlay while it is visible.
-    var playbackPosition: Double? { engine?.playbackPosition }
+    /// Build 12: while an archive seek is on its way this is where the viewer asked to be, so a
+    /// second skip adds to the first and the position bar does not snap back while the engine moves.
+    var playbackPosition: Double? { pendingArchivePosition ?? engine?.playbackPosition }
+
+    /// Build 12: the engine position the newest archive seek asked for, until it lands, is replaced,
+    /// or a new load starts. Observed, so the timeline redraws on the press, not on its next tick.
+    private(set) var pendingArchivePosition: Double?
+    @ObservationIgnored private var archiveSeekSerial = 0
 
     @ObservationIgnored private let makeEngine: @MainActor () throws -> any LiveTVEngineDriving
     @ObservationIgnored private let isOtherVideoActive: @MainActor () -> Bool
+    @ObservationIgnored private let scheduler: any LiveTVScheduling
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Build 12: the load being timed, and what the next load is for.
+    @ObservationIgnored private(set) var loadTimeline: LiveTVLoadTimeline?
+    @ObservationIgnored private var nextLoadPurpose: LiveTVLoadTimeline.Purpose?
+    @ObservationIgnored private var firstFrameGrace: LiveTVTimerHandle?
+    /// Receives one `load_timing` line per load. Tests replace it.
+    @ObservationIgnored var onLoadTiming: (String) -> Void = { detail in
+        KyroLifecycleJournal.record("livetv", "load_timing", detail)
+    }
     @ObservationIgnored private var audioSessionClaim: AetherAudioSessionOwnership.Claim?
     @ObservationIgnored private var startupTrace: LiveTVStartupTrace?
     @ObservationIgnored private var playingReadyGeneration: Int?
@@ -1292,6 +1397,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
          isOwnPictureInPictureEngaged: @escaping @MainActor () -> Bool = { false }) {
         let controller = LiveTVPlaybackController(scheduler: scheduler)
         self.controller = controller
+        self.scheduler = scheduler
         self.makeEngine = makeEngine
         self.isOtherVideoActive = isOtherVideoActive
         controller.output = self
@@ -1319,7 +1425,28 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             return
         }
         self.startupTrace = startupTrace
+        let returnsToLive = controller.activeChannelID == channel.id && controller.activeArchive != nil
+        nextLoadPurpose = returnsToLive ? .returnToLive : Self.livePurpose(startupTrace, holdsAudio: controller.holdsAudio)
         controller.play(channelID: channel.id, url: channel.streamURL, musicPlayback: channel.musicPlayback)
+        nextLoadPurpose = nil
+    }
+
+    /// What a viewer tune is, for the load timeline: the startup trace's kind where there is one.
+    private static func livePurpose(_ trace: LiveTVStartupTrace?, holdsAudio: Bool) -> LiveTVLoadTimeline.Purpose {
+        #if os(iOS)
+        if let trace {
+            switch trace.kind {
+            case .fresh: return .tune
+            case .channelSwitch: return .channelSwitch
+            case .sports: return .sports
+            }
+        }
+        #endif
+        return holdsAudio ? .channelSwitch : .tune
+    }
+
+    private static func archivePurpose(_ request: LiveTVArchiveRequest?) -> LiveTVLoadTimeline.Purpose {
+        request?.kind == .startOver ? .startOver : .catchup
     }
 
     /// Build 165: plays `request` from the channel's archive through the same engine and session.
@@ -1334,16 +1461,81 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             controller.refuse(channelID: channel.id, url: url, failure: .otherVideoActive)
             return
         }
+        nextLoadPurpose = Self.archivePurpose(request)
         controller.play(channelID: channel.id, url: url, archive: request)
+        nextLoadPurpose = nil
     }
 
     /// Build 165: another URL form for the archive request that just failed to start.
-    func restartArchive(url: URL) { controller.restartArchive(url: url) }
+    func restartArchive(url: URL) {
+        nextLoadPurpose = Self.archivePurpose(controller.activeArchive)
+        controller.restartArchive(url: url)
+        nextLoadPurpose = nil
+    }
 
     /// Build 165: a seek inside the loaded archive. False means a new request is needed.
     func seekArchive(toEnginePosition seconds: Double) async -> Bool {
-        guard controller.activeArchive != nil, let engine else { return false }
-        return await engine.seek(to: max(0, seconds))
+        guard let serial = beginArchiveSeek(toEnginePosition: max(0, seconds)) else { return false }
+        let outcome = await performArchiveSeek(serial: serial)
+        // This entry point has no re-request of its own to hand the pending position to.
+        if outcome == .refused, isLatestArchiveSeek(serial) { pendingArchivePosition = nil }
+        return outcome == .landed
+    }
+
+    /// Build 12: records where the viewer asked to be and makes this the newest seek. Synchronous,
+    /// so the position bar and a following skip see the target before any await. Nil when nothing
+    /// seekable is loaded.
+    /// A negative position lies before the request's start: only a new request reaches it, and
+    /// `performArchiveSeek` refuses it without asking the engine.
+    func beginArchiveSeek(toEnginePosition seconds: Double) -> Int? {
+        guard controller.activeArchive != nil, engine != nil, seconds.isFinite else { return nil }
+        archiveSeekSerial &+= 1
+        pendingArchivePosition = seconds
+        return archiveSeekSerial
+    }
+
+    /// Build 12: sends the newest seek to the engine. Latest wins: anything that began after it,
+    /// and any load or stop, turns its answer into `.superseded`. A refusal keeps the pending
+    /// position for the re-request that follows; a landing clears it.
+    func performArchiveSeek(serial: Int) async -> LiveTVArchiveSeekOutcome {
+        guard serial == archiveSeekSerial, let target = pendingArchivePosition, let engine,
+              let request = controller.activeArchive else { return .superseded }
+        guard target >= 0 else { return .refused }
+        let accepted = await engine.seek(to: target)
+        guard serial == archiveSeekSerial, controller.activeArchive == request else { return .superseded }
+        if accepted { pendingArchivePosition = nil }
+        return accepted ? .landed : .refused
+    }
+
+    /// Build 12: no newer seek, load or stop has happened since `serial` began.
+    func isLatestArchiveSeek(_ serial: Int) -> Bool {
+        serial == archiveSeekSerial && pendingArchivePosition != nil
+    }
+
+    /// Build 12: gives up a refused seek whose re-request will not happen (the archive changed,
+    /// or a bounded wait ran out), so the bar shows the engine's real position again.
+    func abandonArchiveSeek(_ serial: Int) {
+        guard serial == archiveSeekSerial else { return }
+        pendingArchivePosition = nil
+    }
+
+    /// Build 12: the newest seek's serial, so a correction the viewer did not ask for can stand
+    /// aside the moment the viewer seeks.
+    var currentArchiveSeekSerial: Int { archiveSeekSerial }
+
+    /// Build 12: moves inside the archive without a pending target, for the landing correction
+    /// after a minute-aligned re-request. Superseded by any seek, load or stop after `expectedSerial`.
+    func correctArchivePosition(toEnginePosition seconds: Double, expectedSerial: Int) async -> LiveTVArchiveSeekOutcome {
+        guard archiveSeekSerial == expectedSerial, pendingArchivePosition == nil, let engine,
+              let request = controller.activeArchive, seconds >= 0 else { return .superseded }
+        let accepted = await engine.seek(to: seconds)
+        guard archiveSeekSerial == expectedSerial, controller.activeArchive == request else { return .superseded }
+        return accepted ? .landed : .refused
+    }
+
+    private func cancelArchiveSeeks() {
+        archiveSeekSerial &+= 1
+        if pendingArchivePosition != nil { pendingArchivePosition = nil }
     }
 
     func retry() {
@@ -1353,7 +1545,9 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             controller.refuse(channelID: channelID, url: url, failure: .otherVideoActive)
             return
         }
+        nextLoadPurpose = .retry
         controller.retry()
+        nextLoadPurpose = nil
     }
 
     func togglePlayback() {
@@ -1366,7 +1560,12 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 
     func load(_ url: URL, generation: Int) {
         startupTrace?.record("player_initialization_requested")
+        finishLoadTimeline(.replaced)
+        cancelArchiveSeeks()
+        let purpose = nextLoadPurpose ?? .other
+        nextLoadPurpose = nil
         let isEngineWarm = (engine != nil)
+        let initStartedAt = ProcessInfo.processInfo.systemUptime
         guard let engine = resolveEngine() else {
             startupTrace?.record("player_engine_initialization_failed")
             startupTrace = nil
@@ -1374,6 +1573,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             return
         }
         startupTrace?.record("player_engine_ready", detail: isEngineWarm ? "engine_warm" : "engine_cold_initialized")
+        let engineInitMS: Double? = isEngineWarm ? nil : (ProcessInfo.processInfo.systemUptime - initStartedAt) * 1_000
         loadTask?.cancel()
         // Stop the outgoing stream first so nothing it publishes while the load task is being
         // scheduled is tagged with the new generation.
@@ -1393,6 +1593,8 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         if let liveTVEngine = engine as? AetherLiveTVEngine {
             liveTVEngine.prepareRuntimeDiagnostics(sessionID: startupTrace?.id ?? UUID(), generation: generation, route: route)
         }
+        loadTimeline = LiveTVLoadTimeline(purpose: purpose, route: route, generation: generation,
+                                          startedAt: scheduler.now, engineInitMS: engineInitMS)
         #if os(iOS)
         let trace = startupTrace
         trace?.recordEnginePreparation(route: route, stopMS: stopMS)
@@ -1405,6 +1607,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             #endif
             do {
                 try await engine.load(url, route: route)
+                self?.markLoadTimeline(generation: generation, at: self?.scheduler.now ?? 0) { $0.loadReturned(at: $1) }
                 self?.controller.loadReturned(generation: generation)
             } catch is CancellationError {
                 // A newer load or a stop superseded this one; the successor owns the session.
@@ -1426,6 +1629,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 
     func recoverLiveSource(_ url: URL, generation: Int) -> Bool {
         if engine?.recoverLiveSource() == true { return true }
+        nextLoadPurpose = .retune
         load(url, generation: generation)
         return false
     }
@@ -1435,6 +1639,9 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     func pause() { engine?.pause() }
 
     func clear(final: Bool) {
+        // A final clear is a stop; any other is a failure or a refusal showing Retry.
+        finishLoadTimeline(final ? .stopped : .failed)
+        cancelArchiveSeeks()
         loadTask?.cancel()
         loadTask = nil
         guard let engine else { return }
@@ -1448,9 +1655,14 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         if let engine { return engine }
         guard let created = try? makeEngine() else { return nil }
         created.onPhase = { [weak self] phase in
+            // Timed when the engine publishes, not when the tagged event is handled.
+            let publishedAt = self?.scheduler.now ?? 0
             self?.deliver { [weak self] controller, generation in
                 let previous = controller.state
                 controller.phaseChanged(phase, generation: generation)
+                if phase == .playing, controller.state == .playing {
+                    self?.markLoadTimeline(generation: generation, at: publishedAt) { $0.motion(at: $1) }
+                }
                 if phase == .playing, previous != .playing, controller.state == .playing {
                     self?.startupTrace?.record("playing_motion_ready")
                     self?.startupTrace = nil
@@ -1478,9 +1690,42 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         created.onAudioRouteLost = { [weak self] in
             self?.deliver { controller, _ in controller.pauseForSystemInterruption(canResumeAutomatically: false) }
         }
+        if let reporter = created as? LiveTVFirstFrameReporting {
+            reporter.onFirstFrame = { [weak self] in
+                let publishedAt = self?.scheduler.now ?? 0
+                self?.deliver { [weak self] _, generation in
+                    self?.markLoadTimeline(generation: generation, at: publishedAt) { $0.firstFrame(at: $1) }
+                }
+            }
+        }
         engine = created
         enginesCreated += 1
         return created
+    }
+
+    /// Build 12: applies a milestone to the load it belongs to and writes the line once the load
+    /// is fully on screen. Motion without a first-frame signal waits a bounded grace for it.
+    private func markLoadTimeline(generation: Int, at time: Double, _ mark: (inout LiveTVLoadTimeline, Double) -> Void) {
+        guard var timeline = loadTimeline, timeline.generation == generation else { return }
+        mark(&timeline, time)
+        loadTimeline = timeline
+        if timeline.isComplete {
+            finishLoadTimeline(.completed)
+        } else if timeline.motionAt != nil, firstFrameGrace == nil {
+            firstFrameGrace = scheduler.schedule(after: LiveTVLoadTimeline.firstFrameGraceSeconds) { [weak self] in
+                guard let self, self.loadTimeline?.generation == generation else { return }
+                self.firstFrameGrace = nil
+                self.finishLoadTimeline(.noFrame)
+            }
+        }
+    }
+
+    private func finishLoadTimeline(_ outcome: LiveTVLoadTimeline.Outcome) {
+        firstFrameGrace?.cancel()
+        firstFrameGrace = nil
+        guard let timeline = loadTimeline else { return }
+        loadTimeline = nil
+        onLoadTiming(timeline.journalDetail(outcome))
     }
 
     /// Tags an engine event with the generation current when the engine published it, then

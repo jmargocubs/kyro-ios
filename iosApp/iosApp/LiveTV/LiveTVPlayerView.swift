@@ -7,9 +7,12 @@ import SwiftUI
 /// The production Live TV engine: a dedicated AetherEngine, separate from Silo's VOD playback
 /// controller. It reports no watch progress and does not own Now Playing.
 @MainActor
-final class AetherLiveTVEngine: LiveTVEngineDriving {
+final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
     let engine: AetherEngine
     var onPhase: ((LiveTVEnginePhase) -> Void)?
+    /// Build 12: the engine's own first-frame latch (`hasFirstFrameReadyForDisplay`), which every
+    /// `load()` resets. Audio-only sessions never raise it.
+    var onFirstFrame: (() -> Void)?
     var onLiveSourceReset: (() -> Void)?
     var onSystemInterruption: (() -> Void)?
     var onSystemInterruptionEnded: (() -> Void)?
@@ -33,6 +36,11 @@ final class AetherLiveTVEngine: LiveTVEngineDriving {
             .store(in: &cancellables)
         engine.liveSourceReset
             .sink { [weak self] in self?.onLiveSourceReset?() }
+            .store(in: &cancellables)
+        engine.$hasFirstFrameReadyForDisplay
+            .removeDuplicates()
+            .filter { $0 }
+            .sink { [weak self] _ in self?.onFirstFrame?() }
             .store(in: &cancellables)
         observeSystemAudioEvents()
     }
@@ -839,7 +847,7 @@ struct LiveTVPlayerView: View {
             onSkip: { delta in
                 controls.interact()
                 guard let service else { return }
-                Task { await service.skipArchive(by: delta) }
+                service.requestArchiveSkip(by: delta)
             }
         ) {
             leadingChromeButton
@@ -865,7 +873,7 @@ struct LiveTVPlayerView: View {
                     onScrub: layout.showsSeek && service != nil ? { offset in
                         controls.interact()
                         guard let service else { return }
-                        Task { await service.seekArchive(toProgrammeOffset: offset) }
+                        service.requestArchiveSeek(toProgrammeOffset: offset)
                     } : nil)
             }
         } bottomLeading: {

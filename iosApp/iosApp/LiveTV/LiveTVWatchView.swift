@@ -877,7 +877,7 @@ private struct LiveTVWatchArchiveChrome: View {
                     Spacer(minLength: 0)
                     LiveTVProgrammeProgressBar(position: position) { offset in
                         onInteract()
-                        Task { await service.seekArchive(toProgrammeOffset: offset) }
+                        service.requestArchiveSeek(toProgrammeOffset: offset)
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 2)
@@ -894,7 +894,7 @@ private struct LiveTVWatchArchiveChrome: View {
     private func skip(_ delta: TimeInterval, symbol: String, label: String) -> some View {
         LiveTVInlineIconButton(symbol: symbol, label: label, identifier: delta < 0 ? "liveTVWatchSkipBack" : "liveTVWatchSkipForward") {
             onInteract()
-            Task { await service.skipArchive(by: delta) }
+            service.requestArchiveSkip(by: delta)
         }
     }
 }
