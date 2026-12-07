@@ -1247,6 +1247,24 @@ final class LiveTVService {
         return (channels: parsed.channels, hitChannelLimit: parsed.hitChannelLimit)
     }
 
+    /// Build 12: how long a tune's guide refresh may wait for the stream to start.
+    static let shortEPGJoinWaitSeconds: Double = 2.5
+
+    /// Build 12: the tapped channel's guide refresh, after its stream has started (or failed, or
+    /// 2.5 s passed). AetherEngine runs its load on the main actor, and the refresh's keychain
+    /// read, decoding and guide update ran there during the join. The player names the programme
+    /// from the guide it already has; the refresh only freshens it, so it can wait a second.
+    func refreshShortEPGAfterJoin(for channel: LiveTVChannel) {
+        let deadline = ProcessInfo.processInfo.systemUptime + Self.shortEPGJoinWaitSeconds
+        Task { [weak self] in
+            while let self, ProcessInfo.processInfo.systemUptime < deadline,
+                  self.playerSession.state == .connecting || self.playerSession.activeChannelID != channel.id {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            await self?.refreshShortEPG(for: channel)
+        }
+    }
+
     func refreshShortEPG(for channel: LiveTVChannel) async {
         guard let streamID = channel.streamID,
               let providerID = UUID(uuidString: String(channel.id.prefix(36))),
@@ -1407,7 +1425,7 @@ final class LiveTVService {
         startupTrace.record("channel_tap_received")
         guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return }
         startupTrace.record("stream_url_available_and_validated")
-        Task { await refreshShortEPG(for: channel) }
+        refreshShortEPGAfterJoin(for: channel)
         // Ordinary Live TV playback never carries a Sports Hub event's Other Streams.
         #if os(iOS)
         if sportsPlaybackIsActive { cancelSportsPlayback(); sportsPlayback.ordinaryPlaybackStarted() }
@@ -1523,7 +1541,7 @@ final class LiveTVService {
         startupTrace.record("channel_tap_received")
         guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return false }
         startupTrace.record("stream_url_available_and_validated")
-        Task { await refreshShortEPG(for: channel) }
+        refreshShortEPGAfterJoin(for: channel)
         errorMessage = nil
         presentation.playerChannelChanged(to: channel)
         playerSession.play(channel, startupTrace: startupTrace)
