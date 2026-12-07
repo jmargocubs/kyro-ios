@@ -462,7 +462,9 @@ enum KyroBuild166LiveTVHostChecks {
         check(watch.contains("liveTVWatchMinimize") && watch.contains("pictureInPicture.toggle()")
               && watch.contains("select(.guide)"),
               "portrait minimize hands the same session to PiP, or keeps playback mounted on the Guide when PiP is unavailable")
-        check(watch.contains("if pictureInPicture.ownsEngagedSession(session)")
+        check(watch.contains("liveTVWatchStop") && watch.contains("Button(action: close)"),
+              "portrait playback has a separate explicit Stop action")
+        check(watch.contains("guard pictureInPicture.ownsEngagedSession(session)")
               && watch.contains("presentation.pictureInPictureStartedFromControl()"),
               "the existing PiP handoff closes the cover into browsing without stopping playback")
         check(player.contains("liveTVPlayerStop") && player.contains("session.stop()"),

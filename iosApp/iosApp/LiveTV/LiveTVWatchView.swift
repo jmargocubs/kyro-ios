@@ -323,6 +323,17 @@ struct LiveTVWatchView: View {
             .accessibilityLabel("Minimize player")
             .accessibilityHint("Keeps playback in Picture in Picture while you browse Live TV")
             .accessibilityIdentifier("liveTVWatchMinimize")
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.siloOnSurface)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop Live TV")
+            .accessibilityHint("Stops playback and closes the player")
+            .accessibilityIdentifier("liveTVWatchStop")
             Spacer(minLength: 0)
             Button {
                 select(tab == .guide ? .details : .guide)
