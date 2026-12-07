@@ -123,6 +123,10 @@ struct LiveTVInlineStatusOverlay<Actions: View>: View {
             .padding(.vertical, 10)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .environment(\.colorScheme, .dark)
+            // Keep transient status clear of the centered play/pause affordance. The 44pt top
+            // inset also leaves the corner controls' hit targets unobscured.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 44)
             .padding(.horizontal, 24)
     }
 }

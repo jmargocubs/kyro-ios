@@ -420,6 +420,7 @@ enum KyroBuild166LiveTVHostChecks {
         let selector = try source("iosApp/LiveTV/LiveTVQualitySelector.swift")
         let watch = try source("iosApp/LiveTV/LiveTVWatchView.swift")
         let player = try source("iosApp/LiveTV/LiveTVPlayerView.swift")
+        let inlineChrome = try source("iosApp/LiveTV/LiveTVInlinePlayerChrome.swift")
         let service = try source("iosApp/LiveTV/LiveTVService.swift")
         let playback = try source("iosApp/LiveTV/Archive/LiveTVArchivePlayback.swift")
         let center = try source("iosApp/LiveTV/Archive/LiveTVArchiveCenter.swift")
@@ -458,6 +459,19 @@ enum KyroBuild166LiveTVHostChecks {
         check(!center.contains("absoluteString") && !playback.contains("absoluteString"), "no URLs in the journal")
         check(watch.contains("TimelineView(.periodic(from: .now, by: 1))") && watch.contains("LazyVStack"),
               "the list is lazy and only the playing row ticks every second")
+        check(watch.contains("liveTVWatchMinimize") && watch.contains("pictureInPicture.toggle()")
+              && watch.contains("select(.guide)"),
+              "portrait minimize hands the same session to PiP, or keeps playback mounted on the Guide when PiP is unavailable")
+        check(watch.contains("if pictureInPicture.ownsEngagedSession(session)")
+              && watch.contains("presentation.pictureInPictureStartedFromControl()"),
+              "the existing PiP handoff closes the cover into browsing without stopping playback")
+        check(player.contains("liveTVPlayerStop") && player.contains("session.stop()"),
+              "explicit Stop remains distinct from minimize")
+        check(inlineChrome.contains(".padding(.top, 44)"),
+              "inline status is placed above, not beneath, the centered transport")
+        check(player.contains("case .stalled: break // The same ticket may land late")
+              && player.contains("ContinuousClock.now + .seconds(8)"),
+              "seek confirmation accepts a late landing after a stall, then resolves unconfirmed within a bound")
     }
 }
 #endif

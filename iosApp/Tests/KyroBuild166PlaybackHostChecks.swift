@@ -130,6 +130,16 @@ enum KyroBuild166PlaybackHostChecks {
         engine.acceptsSeeks = false
         check(await session.seekArchive(toEnginePosition: 5000) == false, "an unheld seek asks for a new request")
 
+        // Repeated and alternating requests execute in caller order and clamp negatives before
+        // reaching the engine; a refusal is not success and is available to the provider fallback.
+        engine.acceptsSeeks = true
+        for target in [1810.0, 1820.0, 1810.0, 1830.0] {
+            check(await session.seekArchive(toEnginePosition: target), "rapid archive seek is accepted")
+        }
+        check(Array(engine.seeks.suffix(4)) == [1810, 1820, 1810, 1830], "alternating directions retain exact requested targets")
+        engine.acceptsSeeks = false
+        check(await session.seekArchive(toEnginePosition: 1840) == false, "refused seek never reports success")
+
         // Quality switch during the archive: same programme, same minute, other version's stream.
         engine.position = 1_234
         let position = LiveTVPlaybackPosition.archive(news, enginePosition: session.playbackPosition, now: start.addingTimeInterval(86_400))

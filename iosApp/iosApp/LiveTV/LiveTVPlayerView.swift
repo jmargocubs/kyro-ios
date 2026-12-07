@@ -90,14 +90,17 @@ final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
         guard engine.isSessionReady else { return .unconfirmed }
         let clamped = max(0, min(seconds, engine.duration))
         var ticket: UInt64?
-        var outcome = LiveTVArchiveSeekOutcome.unconfirmed
+        var outcome: LiveTVArchiveSeekOutcome?
         let watcher = engine.seekEvents.sink { event in
             if let ticket {
                 guard event.id == ticket else { return }
                 switch event.outcome {
+                case .began: break
                 case .landed: outcome = .landed
                 case .superseded: outcome = .superseded
-                default: break
+                case .stalled: break // The same ticket may land late; keep listening.
+                case .rejected(let reason):
+                    outcome = reason == .sourceNotSeekable ? .refused : .superseded
                 }
             } else {
                 guard event.origin == .programmatic,
@@ -106,14 +109,23 @@ final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
                 case .began: ticket = event.id
                 case .rejected(let reason):
                     ticket = event.id
-                    if reason == .sourceNotSeekable { outcome = .refused }
+                    outcome = reason == .sourceNotSeekable ? .refused : .superseded
                 default: break
                 }
             }
         }
         defer { watcher.cancel() }
         await engine.seek(to: seconds, exact: true)
-        return outcome
+        // Aether's async call starts positioning; it is not its completion signal. Keep the
+        // ticket subscription alive through a late landing after `.stalled`, but never reload on
+        // timeout: native recovery may still finish on this connection. The service's seek serial
+        // bounds the pending UI target and drops it when this bounded wait returns unconfirmed.
+        let deadline = ContinuousClock.now + .seconds(8)
+        while outcome == nil, ContinuousClock.now < deadline {
+            if Task.isCancelled { return .superseded }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return outcome ?? .unconfirmed
     }
 
     func play() { engine.play() }
@@ -1087,7 +1099,7 @@ struct LiveTVPlayerView: View {
         case .connecting:
             statusCapsule("Connecting…")
         case .buffering:
-            statusCapsule("Buffering…")
+            statusCapsule(isArchiveSeekInFlight ? "Seeking…" : "Buffering…")
         case .failed:
             VStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.title2)
@@ -1122,6 +1134,8 @@ struct LiveTVPlayerView: View {
             .foregroundStyle(.white)
             .padding(18)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 82)
             .padding(.horizontal, 28)
         case .playing, .paused, .stopped:
             EmptyView()
@@ -1134,6 +1148,15 @@ struct LiveTVPlayerView: View {
             .foregroundStyle(.white)
             .padding(16)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 82)
+    }
+
+    private var isArchiveSeekInFlight: Bool {
+        guard session.activeArchive != nil,
+              let engine = (session.engine as? AetherLiveTVEngine)?.engine else { return false }
+        if case .seeking = engine.playbackPhase { return true }
+        return false
     }
 }
 

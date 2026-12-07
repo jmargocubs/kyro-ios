@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The portrait watch screen, opened by choosing a channel in the guide on iPhone.
 ///
-/// Build 166 (references IMG_8880–8883): a compact header (close, channel, Channels, favorite),
+/// Build 13: a compact header (minimize, channel, Channels, favorite),
 /// the 16:9 frame hosting the one Live TV session's engine surface, the programme playing with
 /// LIVE / Return to Live, and the programme timeline underneath, newest first, where an earlier
 /// programme plays from the provider's archive in one tap without leaving the screen. The header's
@@ -312,7 +312,7 @@ struct LiveTVWatchView: View {
     /// Channels (the guide) and favorite at the trailing edge.
     private var header: some View {
         HStack(spacing: 0) {
-            Button(action: close) {
+            Button(action: minimize) {
                 Image(systemName: "chevron.down")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.siloOnSurface)
@@ -320,9 +320,9 @@ struct LiveTVWatchView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-            .accessibilityHint(channel.map { "Stops \($0.name) and closes the player" } ?? "Closes the player")
-            .accessibilityIdentifier("liveTVWatchClose")
+            .accessibilityLabel("Minimize player")
+            .accessibilityHint("Keeps playback in Picture in Picture while you browse Live TV")
+            .accessibilityIdentifier("liveTVWatchMinimize")
             Spacer(minLength: 0)
             Button {
                 select(tab == .guide ? .details : .guide)
@@ -410,11 +410,24 @@ struct LiveTVWatchView: View {
         controls.interact()
     }
 
-    /// Close stops the channel, as the Build 165 corner control did.
+    /// Explicit close is separate from the expanded player's minimize chevron.
     private func close() {
         controls.cancel()
         session.stop()
         dismiss()
+    }
+
+    /// Hand the existing session to AVKit PiP, then let the existing control-start observer close
+    /// this cover back to the channel browser. If PiP is unavailable, leave the player mounted and
+    /// expose its Guide tab rather than silently stopping playback.
+    private func minimize() {
+        controls.cancel()
+        guard pictureInPicture.isSupported, pictureInPicture.hasSource,
+              pictureInPicture.isPossible else {
+            select(.guide)
+            return
+        }
+        pictureInPicture.toggle()
     }
 
     private func expand() {
