@@ -65,6 +65,7 @@ private final class FakeEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
     private(set) var seeks: [Double] = []
     /// Seeks wait here until the test releases them, so ordering can be controlled.
     var holdsSeeks = false
+    var forcedOutcome: LiveTVArchiveSeekOutcome?
     private var seekWaiters: [CheckedContinuation<Void, Never>] = []
 
     func load(_ url: URL, route: LiveTVStreamRoute) async throws {
@@ -87,6 +88,10 @@ private final class FakeEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
         let accepted = held.contains(seconds)
         if accepted { position = seconds }
         return accepted
+    }
+    func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
+        if let forcedOutcome { return forcedOutcome }
+        return await seek(to: seconds) ? .landed : .refused
     }
     func releaseSeeks() {
         let waiters = seekWaiters
@@ -129,6 +134,7 @@ enum LiveTVBuild12PlaybackHostChecks {
         await loadTimingThroughTheSession()
         await rapidSwitching()
         await archiveSeeks()
+        await seekInterruption()
         seekPolicy()
         print("Build 12 playback: \(count) checks passed.")
     }
@@ -145,18 +151,18 @@ enum LiveTVBuild12PlaybackHostChecks {
         timeline.firstFrame(at: 19)
         check(timeline.isComplete, "first frame and motion complete a video load")
         let line = timeline.journalDetail(.completed)
-        check(line == "purpose=switch route=transport_stream outcome=completed load_return_ms=812 first_frame_ms=1050 motion_ms=1200 engine=warm",
+        check(line == "purpose=switch route=transport_stream outcome=completed load_return_ms=812 display_ready_ms=1050 motion_ms=1200 engine=warm",
               "milestones from the request, first mark wins: \(line)")
 
         var audio = LiveTVLoadTimeline(purpose: .tune, route: .audioOnly, generation: 1, startedAt: 0, engineInitMS: 41.6)
         audio.motion(at: 0.5)
         check(audio.isComplete, "an audio-only load completes at motion")
-        check(audio.journalDetail(.completed).hasSuffix("first_frame_ms=na motion_ms=500 engine=cold init_ms=42"),
+        check(audio.journalDetail(.completed).hasSuffix("display_ready_ms=na motion_ms=500 engine=cold init_ms=42"),
               "no frame for audio, and a cold engine's creation time: \(audio.journalDetail(.completed))")
 
         let archive = LiveTVLoadTimeline(purpose: .startOver, route: .archive(durationSeconds: 3_611), generation: 2, startedAt: 0)
         let failed = archive.journalDetail(.failed)
-        check(failed == "purpose=start_over route=archive outcome=failed load_return_ms=na first_frame_ms=na motion_ms=na engine=warm",
+        check(failed == "purpose=start_over route=archive outcome=failed load_return_ms=na display_ready_ms=na motion_ms=na engine=warm",
               "an unfinished load says so: \(failed)")
         check(!failed.contains("3611") && !failed.contains("http"), "no archive length or address")
     }
@@ -179,7 +185,7 @@ enum LiveTVBuild12PlaybackHostChecks {
         engine.onPhase?(.playing)
         await settle()
         check(session.state == .playing && lines.count == 1, "one line for one tune")
-        check(lines.last?.hasPrefix("purpose=tune route=transport_stream outcome=completed load_return_ms=0 first_frame_ms=900 motion_ms=1100 engine=cold init_ms=") == true,
+        check(lines.last?.hasPrefix("purpose=tune route=transport_stream outcome=completed load_return_ms=0 display_ready_ms=900 motion_ms=1100 engine=cold init_ms=") == true,
               "a fresh tune with its first frame before motion: \(lines.last ?? "")")
         check(lines.allSatisfy { !$0.contains("secret") && !$0.contains("panel.example") && !$0.contains("user") },
               "no channel, provider or address in the journal")
@@ -194,7 +200,7 @@ enum LiveTVBuild12PlaybackHostChecks {
         scheduler.now += 0.3
         engine.onFirstFrame?()
         await settle()
-        check(lines.last == "purpose=switch route=transport_stream outcome=completed load_return_ms=0 first_frame_ms=700 motion_ms=400 engine=warm",
+        check(lines.last == "purpose=switch route=transport_stream outcome=completed load_return_ms=0 display_ready_ms=700 motion_ms=400 engine=warm",
               "a switch whose frame came after motion, on the warm engine: \(lines.last ?? "")")
 
         // Motion with no first-frame signal at all: written after the grace, labelled.
@@ -205,7 +211,7 @@ enum LiveTVBuild12PlaybackHostChecks {
         let beforeGrace = lines.count
         scheduler.advance(by: LiveTVLoadTimeline.firstFrameGraceSeconds + 0.1)
         check(lines.count == beforeGrace + 1 && lines.last?.contains("outcome=no_frame") == true
-              && lines.last?.contains("first_frame_ms=na") == true, "a missing frame signal is not invented: \(lines.last ?? "")")
+              && lines.last?.contains("display_ready_ms=na") == true, "a missing frame signal is not invented: \(lines.last ?? "")")
 
         // Start Over, then Return to Live on the same channel.
         session.playArchive(channel(3), url: archiveURL(0), request: request(.startOver))
@@ -366,13 +372,24 @@ enum LiveTVBuild12PlaybackHostChecks {
         session.abandonArchiveSeek(backSerial)
         check(session.pendingArchivePosition == nil && session.playbackPosition == 10, "an abandoned seek shows the real position")
 
-        // The landing correction stands aside for any viewer seek.
-        let serial = session.currentArchiveSeekSerial
-        check(await session.correctArchivePosition(toEnginePosition: 30, expectedSerial: serial) == .landed
-              && session.pendingArchivePosition == nil, "a correction moves without showing a pending target")
-        _ = session.beginArchiveSeek(toEnginePosition: 50)
-        check(await session.correctArchivePosition(toEnginePosition: 30, expectedSerial: serial) == .superseded,
-              "the viewer's newer seek wins over the correction")
+        // Correct a minute-granularity request only when the held data reaches the target.
+        engine.held = 0...25
+        let correction = session.beginArchiveSeek(toEnginePosition: 30)!
+        check(await session.performArchiveSeek(serial: correction) == .refused
+              && session.playbackPosition == 30, "same-minute pending target survives a refusal")
+        session.restartArchive(url: archiveURL(8))
+        await settle()
+        check(session.isLatestArchiveSeek(correction) && session.playbackPosition == 30,
+              "the same archive's URL fallback keeps the pending landing")
+        engine.held = 0...600
+        check(await session.performArchiveSeek(serial: correction) == .landed
+              && session.pendingArchivePosition == nil, "retry lands at the requested second")
+
+        let stalled = session.beginArchiveSeek(toEnginePosition: 52)!
+        engine.forcedOutcome = .unconfirmed
+        check(await session.performArchiveSeek(serial: stalled) == .unconfirmed
+              && !session.isLatestArchiveSeek(stalled), "timeout is not a landing or a provider re-request")
+        engine.forcedOutcome = nil
 
         // The old Bool entry point keeps its contract for existing callers.
         check(await session.seekArchive(toEnginePosition: 120) && session.pendingArchivePosition == nil, "held seek")
@@ -386,6 +403,44 @@ enum LiveTVBuild12PlaybackHostChecks {
         session.stop()
     }
 
+    private static func seekInterruption() async {
+        for exit in ["switch", "live", "end"] {
+            let scheduler = SteppedScheduler()
+            let engine = FakeEngine()
+            let session = LiveTVPlayerSession(scheduler: scheduler, makeEngine: { engine }, isOtherVideoActive: { false })
+            session.onLoadTiming = { _ in }
+            session.controller.onArchiveEvent = { [weak session] event in
+                if case .ended = event { session?.play(channel(1)) }
+            }
+            session.playArchive(channel(1), url: archiveURL(0), request: request(.catchup))
+            await settle()
+            engine.onPhase?(.playing)
+            await settle()
+            engine.holdsSeeks = true
+            let forward = session.beginArchiveSeek(toEnginePosition: 90)!
+            let oldest = Task { await session.performArchiveSeek(serial: forward) }
+            await settle()
+            let backward = session.beginArchiveSeek(toEnginePosition: 50)!
+            let backwards = Task { await session.performArchiveSeek(serial: backward) }
+            await settle()
+            let scrub = session.beginArchiveSeek(toEnginePosition: 290)!
+            let latest = Task { await session.performArchiveSeek(serial: scrub) }
+            await settle()
+            check(session.playbackPosition == 290, "scrub replaces alternating skips immediately")
+            if exit == "end" { engine.onPhase?(.ended) }
+            else { session.play(channel(exit == "switch" ? 2 : 1)) }
+            await settle()
+            engine.releaseSeeks()
+            let oldResult = await oldest.value
+            let backResult = await backwards.value
+            let scrubResult = await latest.value
+            check(oldResult == .superseded && backResult == .superseded && scrubResult == .superseded,
+                  "no old seek controls the successor after \(exit)")
+            check(session.activeArchive == nil && session.pendingArchivePosition == nil, "exit clears seek intent")
+            session.stop()
+        }
+    }
+
     private static func seekPolicy() {
         check(LiveTVArchiveSeekPolicy.waitsInPlace(target: 330, from: 300), "a short forward skip waits for data")
         check(!LiveTVArchiveSeekPolicy.waitsInPlace(target: 270, from: 300), "backward data is not coming")
@@ -394,8 +449,16 @@ enum LiveTVBuild12PlaybackHostChecks {
         check(shifted.startOffset == 720, "archives start on whole minutes")
         check(LiveTVArchiveSeekPolicy.landingCorrection(for: shifted, targetOffset: 760) == 40,
               "a re-request for 12:40 lands at 12:00 and moves 40 s on")
-        check(LiveTVArchiveSeekPolicy.landingCorrection(for: shifted, targetOffset: 721) == nil,
+        check(LiveTVArchiveSeekPolicy.landingCorrection(for: shifted, targetOffset: 720.1) == nil,
               "a start within tolerance needs no correction")
+        let oddStart = start.addingTimeInterval(40)
+        let odd = LiveTVArchiveRequest(kind: .catchup, channelID: "fixture", streamID: 1,
+                                       programmeID: "odd", programmeTitle: "Odd", programmeStart: oddStart,
+                                       programmeEnd: oddStart.addingTimeInterval(3600))
+        let crossedMinute = odd.shifted(toProgrammeOffset: 21)
+        check(crossedMinute.requestStart == start.addingTimeInterval(60)
+              && LiveTVArchiveSeekPolicy.landingCorrection(for: crossedMinute, targetOffset: 21) == 1,
+              "programme timestamps with seconds seek from the containing provider minute")
         check(LiveTVArchiveSeekPolicy.rerequestDebounceSeconds < 0.5 && LiveTVArchiveSeekPolicy.heldRetryDelays.reduce(0, +) < 1.5,
               "waiting costs well under the ~1 s a provider request takes")
         check(request(.catchup, offset: 600).programmeOffset(enginePosition: -900) == 0, "never before the programme")

@@ -748,11 +748,15 @@ protocol LiveTVEngineDriving: AnyObject {
     /// Build 165: seeks an archive. False when the engine refused it because the target lies outside
     /// what the forward-only source already holds; the caller then re-requests the archive.
     func seek(to seconds: Double) async -> Bool
+    func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome
 }
 
 extension LiveTVEngineDriving {
     var playbackPosition: Double? { nil }
     func seek(to seconds: Double) async -> Bool { false }
+    func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
+        await seek(to: seconds) ? .landed : .refused
+    }
 }
 
 /// Build 12: an engine that can say when a load's first video frame is ready for display. Kept
@@ -769,6 +773,9 @@ enum LiveTVArchiveSeekOutcome: Equatable, Sendable {
     case landed
     /// The target lies outside what the forward-only archive holds: a new request is needed.
     case refused
+    /// The engine did not confirm a landing, but did not rule out an in-place seek.
+    /// In particular, a native seek timeout can still recover on the same connection.
+    case unconfirmed
     /// A newer seek, a new load or a stop replaced this one. Its caller does nothing more.
     case superseded
 }
@@ -778,10 +785,10 @@ enum LiveTVArchiveSeekOutcome: Equatable, Sendable {
 ///
 /// Three milestones, each measured from the load request:
 /// - `load_return_ms`: the engine's `load` returned (connected, probed, route built).
-/// - `first_frame_ms`: AetherEngine's `hasFirstFrameReadyForDisplay` rose, the first picture of
-///   this load ready on the layer. `na` for audio-only routes, which never draw one.
-/// - `motion_ms`: the engine reported moving playback (`playbackPhase == .playing`), the point the
-///   Build 11 `startup_timing` line calls ready.
+/// - `display_ready_ms`: AetherEngine's display-readiness latch rose. Not a decoded frame or
+///   physical presentation timestamp; external playback may use item readiness instead.
+/// - `motion_ms`: engine phase accepted as playing, the endpoint of Build 11's startup trace.
+///   Not proof of visible motion or of the SwiftUI overlay leaving the screen.
 /// Timing and labels only: no channel, stream, provider or URL.
 struct LiveTVLoadTimeline: Equatable, Sendable {
     enum Purpose: String, Sendable {
@@ -831,7 +838,7 @@ struct LiveTVLoadTimeline: Equatable, Sendable {
         }
         let engine = engineInitMS.map { "engine=cold init_ms=\(Int($0.rounded()))" } ?? "engine=warm"
         return "purpose=\(purpose.rawValue) route=\(route) outcome=\(outcome.rawValue) "
-            + "load_return_ms=\(ms(loadReturnedAt)) first_frame_ms=\(ms(firstFrameAt)) motion_ms=\(ms(motionAt)) \(engine)"
+            + "load_return_ms=\(ms(loadReturnedAt)) display_ready_ms=\(ms(firstFrameAt)) motion_ms=\(ms(motionAt)) \(engine)"
     }
 
     static func label(_ route: LiveTVStreamRoute) -> String {
@@ -1369,6 +1376,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     /// or a new load starts. Observed, so the timeline redraws on the press, not on its next tick.
     private(set) var pendingArchivePosition: Double?
     @ObservationIgnored private var archiveSeekSerial = 0
+    @ObservationIgnored private var preservingArchiveSeekForFormatFallback = false
 
     @ObservationIgnored private let makeEngine: @MainActor () throws -> any LiveTVEngineDriving
     @ObservationIgnored private let isOtherVideoActive: @MainActor () -> Bool
@@ -1469,8 +1477,14 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     /// Build 165: another URL form for the archive request that just failed to start.
     func restartArchive(url: URL) {
         nextLoadPurpose = Self.archivePurpose(controller.activeArchive)
+        // This is the same logical request. A minute-landing correction waiting for the
+        // first playable item should survive a provider URL-format fallback.
+        preservingArchiveSeekForFormatFallback = true
+        defer {
+            preservingArchiveSeekForFormatFallback = false
+            nextLoadPurpose = nil
+        }
         controller.restartArchive(url: url)
-        nextLoadPurpose = nil
     }
 
     /// Build 165: a seek inside the loaded archive. False means a new request is needed.
@@ -1501,10 +1515,12 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         guard serial == archiveSeekSerial, let target = pendingArchivePosition, let engine,
               let request = controller.activeArchive else { return .superseded }
         guard target >= 0 else { return .refused }
-        let accepted = await engine.seek(to: target)
-        guard serial == archiveSeekSerial, controller.activeArchive == request else { return .superseded }
-        if accepted { pendingArchivePosition = nil }
-        return accepted ? .landed : .refused
+        let generation = controller.generation
+        let outcome = await engine.seekArchivePosition(to: target)
+        guard serial == archiveSeekSerial, controller.generation == generation,
+              controller.activeArchive == request else { return .superseded }
+        if outcome != .refused { pendingArchivePosition = nil }
+        return outcome
     }
 
     /// Build 12: no newer seek, load or stop has happened since `serial` began.
@@ -1517,20 +1533,6 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     func abandonArchiveSeek(_ serial: Int) {
         guard serial == archiveSeekSerial else { return }
         pendingArchivePosition = nil
-    }
-
-    /// Build 12: the newest seek's serial, so a correction the viewer did not ask for can stand
-    /// aside the moment the viewer seeks.
-    var currentArchiveSeekSerial: Int { archiveSeekSerial }
-
-    /// Build 12: moves inside the archive without a pending target, for the landing correction
-    /// after a minute-aligned re-request. Superseded by any seek, load or stop after `expectedSerial`.
-    func correctArchivePosition(toEnginePosition seconds: Double, expectedSerial: Int) async -> LiveTVArchiveSeekOutcome {
-        guard archiveSeekSerial == expectedSerial, pendingArchivePosition == nil, let engine,
-              let request = controller.activeArchive, seconds >= 0 else { return .superseded }
-        let accepted = await engine.seek(to: seconds)
-        guard archiveSeekSerial == expectedSerial, controller.activeArchive == request else { return .superseded }
-        return accepted ? .landed : .refused
     }
 
     private func cancelArchiveSeeks() {
@@ -1561,7 +1563,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
     func load(_ url: URL, generation: Int) {
         startupTrace?.record("player_initialization_requested")
         finishLoadTimeline(.replaced)
-        cancelArchiveSeeks()
+        if !preservingArchiveSeekForFormatFallback { cancelArchiveSeeks() }
         let purpose = nextLoadPurpose ?? .other
         nextLoadPurpose = nil
         let isEngineWarm = (engine != nil)

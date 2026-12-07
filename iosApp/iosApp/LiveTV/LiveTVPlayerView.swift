@@ -80,16 +80,40 @@ final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
         }
     }
 
-    /// The engine announces a refused seek synchronously, before `seek` returns, on its seek-event
-    /// stream; that is the only signal that a forward-only archive cannot reach the target.
+    /// Do not assume the async call returning means it landed. The seek ticket distinguishes an
+    /// actual landing from a timeout (which can still recover) and a forward-only refusal.
     func seek(to seconds: Double) async -> Bool {
-        var refused = false
+        await seekArchivePosition(to: seconds) == .landed
+    }
+
+    func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
+        guard engine.isSessionReady else { return .unconfirmed }
+        let clamped = max(0, min(seconds, engine.duration))
+        var ticket: UInt64?
+        var outcome = LiveTVArchiveSeekOutcome.unconfirmed
         let watcher = engine.seekEvents.sink { event in
-            if case .rejected = event.outcome, abs(event.target - seconds) < 1 { refused = true }
+            if let ticket {
+                guard event.id == ticket else { return }
+                switch event.outcome {
+                case .landed: outcome = .landed
+                case .superseded: outcome = .superseded
+                default: break
+                }
+            } else {
+                guard event.origin == .programmatic,
+                      abs(event.target - seconds) < 0.001 || abs(event.target - clamped) < 0.001 else { return }
+                switch event.outcome {
+                case .began: ticket = event.id
+                case .rejected(let reason):
+                    ticket = event.id
+                    if reason == .sourceNotSeekable { outcome = .refused }
+                default: break
+                }
+            }
         }
-        await engine.seek(to: seconds)
-        watcher.cancel()
-        return !refused
+        defer { watcher.cancel() }
+        await engine.seek(to: seconds, exact: true)
+        return outcome
     }
 
     func play() { engine.play() }

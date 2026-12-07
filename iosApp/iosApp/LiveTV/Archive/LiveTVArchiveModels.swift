@@ -242,8 +242,7 @@ struct LiveTVArchiveRequest: Equatable, Hashable, Sendable {
     let programmeTitle: String
     let programmeStart: Date
     let programmeEnd: Date
-    /// Seconds after the programme start where this request begins. Xtream addresses archives to
-    /// the minute, so this is always a whole number of minutes.
+    /// Seconds after the programme's containing minute where this request begins.
     let startOffset: TimeInterval
 
     init(kind: Kind, channelID: String, streamID: Int, programmeID: String, programmeTitle: String,
@@ -274,9 +273,10 @@ struct LiveTVArchiveRequest: Equatable, Hashable, Sendable {
     /// The same programme from another point, for a seek outside what the engine holds.
     func shifted(toProgrammeOffset offset: TimeInterval) -> Self {
         let limit = max(0, programmeEnd.timeIntervalSince(programmeStart) - 60)
+        let secondsIntoStartMinute = programmeStart.timeIntervalSince(requestStart) + startOffset
         return Self(kind: kind, channelID: channelID, streamID: streamID, programmeID: programmeID,
                     programmeTitle: programmeTitle, programmeStart: programmeStart, programmeEnd: programmeEnd,
-                    startOffset: min(max(0, offset), limit))
+                    startOffset: min(max(0, offset), limit) + secondsIntoStartMinute)
     }
 
     /// Engine position (seconds since the request started) to programme position.

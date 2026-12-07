@@ -10,10 +10,10 @@ on the same phone. Journal lines hold timing and labels only (no channel, stream
   python3 -I scripts/livetv-journal-benchmark.py --self-test
 
 Operations:
-  startup.<kind>            startup_timing total_ms (tap to motion), Build 160 and later
-  load.<purpose>.<milestone> load_timing (Build 12): load_return / first_frame / motion, ms from request
-  archive_first_frame.<kind> archive start to motion, Build 165 and later
-  return_to_live            archive_return_to_live to the next connecting->playing (derived)
+  startup.<kind>            startup_timing total_ms (tap to accepted playing phase)
+  load.<purpose>.<milestone> Build 12 only: load_return / display_ready / playing_phase, from load
+  archive_start_to_playing.<kind> legacy archive callback (not a first-frame observation)
+  return_to_live_derived    archive_return_to_live to connecting->playing in the same launch
   archive_seek_in_place     archive_seek_engine ms (Build 12 adds ms)
   rebuffer                  playing->buffering to buffering->playing (derived)
 Counts: failures, rebuffers, re-requests, landing corrections, no_frame loads.
@@ -21,8 +21,10 @@ Counts: failures, rebuffers, re-requests, landing corrections, no_frame loads.
 import re
 import sys
 from datetime import datetime
+from math import ceil, isfinite
+from statistics import median
 
-LINE = re.compile(r"^(\S+) livetv (\S+) ?(.*)$")
+LINE = re.compile(r"^(\S+) (livetv|app) (\S+) ?(.*)$")
 PAIR = re.compile(r"(\w+)=(\S+)")
 
 
@@ -47,19 +49,21 @@ def only_build(lines, build):
 def events(lines):
     for raw in lines:
         match = LINE.match(raw.rstrip("\n"))
-        if not match:
+        if not match or (match.group(2) == "app" and match.group(3) != "launch"):
             continue
         try:
             when = parse_time(match.group(1))
         except ValueError:
             continue
-        name, rest = match.group(2), match.group(3)
+        name = "app_launch" if match.group(2) == "app" else match.group(3)
+        rest = match.group(4)
         yield when, name, rest, dict(PAIR.findall(rest))
 
 
 def number(value):
     try:
-        return float(value)
+        parsed = float(value)
+        return parsed if parsed >= 0 and isfinite(parsed) else None
     except (TypeError, ValueError):
         return None
 
@@ -75,9 +79,13 @@ def collect(lines):
         counts[key] = counts.get(key, 0) + 1
 
     return_started = None
+    return_connecting = False
     buffering_since = None
     for when, name, rest, fields in events(lines):
-        if name == "startup_timing":
+        if name == "app_launch":
+            return_started = buffering_since = None
+            return_connecting = False
+        elif name == "startup_timing":
             kind = fields.get("kind", "unknown")
             if fields.get("outcome") == "completed":
                 add(f"startup.{kind}", number(fields.get("total_ms")))
@@ -89,29 +97,38 @@ def collect(lines):
             outcome = fields.get("outcome", "unknown")
             bump(f"load.{purpose}.{outcome}")
             if outcome in ("completed", "no_frame"):
-                for milestone in ("load_return", "first_frame", "motion"):
-                    add(f"load.{purpose}.{milestone}", number(fields.get(f"{milestone}_ms")))
+                add(f"load.{purpose}.load_return", number(fields.get("load_return_ms")))
+                ready = fields.get("display_ready_ms", fields.get("first_frame_ms"))
+                add(f"load.{purpose}.display_ready", number(ready))
+                add(f"load.{purpose}.playing_phase", number(fields.get("motion_ms")))
             if fields.get("engine") == "cold":
                 add("engine_init", number(fields.get("init_ms")))
         elif name == "archive_first_frame":
-            add(f"archive_first_frame.{fields.get('kind', 'unknown')}", number(fields.get("ms")))
+            add(f"archive_start_to_playing.{fields.get('kind', 'unknown')}", number(fields.get("ms")))
         elif name == "archive_return_to_live":
             return_started = when
+            return_connecting = False
         elif name == "archive_seek_engine":
             bump("archive_seek_in_place")
             add("archive_seek_in_place", number(fields.get("ms")))
         elif name == "archive_seek_rerequest":
             bump("archive_seek_rerequest")
+        elif name == "archive_seek_unconfirmed":
+            bump("archive_seek_unconfirmed")
         elif name == "archive_seek_landing":
             bump(f"archive_seek_landing.ok_{fields.get('ok', '?')}")
         elif name == "session_failed":
             bump("session_failed")
         elif name == "session_state":
-            if rest == "connecting->playing" and return_started is not None:
-                add("return_to_live", (when - return_started) * 1000)
-                return_started = None
-            elif rest.startswith("playing->stopped") or rest.endswith("->failed"):
-                return_started = None
+            if return_started is not None:
+                elapsed = when - return_started
+                if rest == "connecting->playing" and return_connecting and 0 <= elapsed <= 30:
+                    add("return_to_live_derived", elapsed * 1000)
+                    return_started = None
+                elif rest.endswith("->connecting") and not return_connecting and 0 <= elapsed <= 1:
+                    return_connecting = True
+                else:
+                    return_started = None
             if rest == "playing->buffering":
                 bump("rebuffer")
                 buffering_since = when
@@ -125,12 +142,11 @@ def collect(lines):
 
 def percentile(values, share):
     ordered = sorted(values)
-    rank = max(1, -(-len(ordered) * share // 1))  # nearest rank
-    return ordered[int(rank) - 1]
+    return ordered[max(1, ceil(len(ordered) * share)) - 1]  # nearest rank
 
 
 def summary(values):
-    return {"n": len(values), "median": percentile(values, 0.5), "p90": percentile(values, 0.9), "max": max(values)}
+    return {"n": len(values), "median": median(values), "p90": percentile(values, 0.9), "max": max(values)}
 
 
 def report(labelled):
@@ -182,14 +198,22 @@ def self_test():
     samples, counts = collect(SAMPLE.splitlines())
     assert samples["startup.fresh"] == [1156.0], samples
     assert samples["startup.switch"] == [3163.0], samples
-    assert abs(samples["return_to_live"][0] - 1038) < 1, samples["return_to_live"]
+    assert abs(samples["return_to_live_derived"][0] - 1038) < 1, samples["return_to_live_derived"]
     assert abs(samples["rebuffer"][0] - 85) < 1, samples["rebuffer"]
-    assert samples["archive_first_frame.catchup"] == [937.0]
-    assert samples["load.switch.first_frame"] == [1050.0] and samples["load.switch.motion"] == [1200.0]
-    assert "load.start_over.motion" not in samples and counts["load.start_over.failed"] == 1
+    assert samples["archive_start_to_playing.catchup"] == [937.0]
+    assert samples["load.switch.display_ready"] == [1050.0] and samples["load.switch.playing_phase"] == [1200.0]
+    assert "load.start_over.playing_phase" not in samples and counts["load.start_over.failed"] == 1
     assert samples["archive_seek_in_place"] == [140.0] and counts["rebuffer"] == 1
     assert percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9) == 9 and percentile([5], 0.5) == 5
     assert percentile([1, 2, 3, 4], 0.5) == 2
+    assert summary([1, 2, 3, 4])["median"] == 2.5
+    assert number("NaN") is None and number("-1") is None
+    restarted = """\
+2026-12-07T14:00:00.000Z livetv archive_return_to_live
+2026-12-07T14:00:00.001Z livetv session_state playing->connecting
+2026-12-07T14:00:01.000Z app launch build=12
+2026-12-07T14:00:02.000Z livetv session_state connecting->playing"""
+    assert "return_to_live_derived" not in collect(restarted.splitlines())[0]
     marked = ["t app launch build=10 state=x", "t livetv a", "t app launch build=11 state=x", "t livetv b"]
     assert list(only_build(marked, "11")) == marked[2:] and list(only_build(marked, None)) == marked
     print("Live TV journal benchmark: self-test passed.")

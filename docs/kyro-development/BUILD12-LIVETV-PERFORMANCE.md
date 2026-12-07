@@ -4,6 +4,9 @@ Branch `kyro/ios-staging-after-build11`, cut from Build 11's tip `b3b7c8cc` (lef
 `kyro/ios-staging-after-build10`). `kyro/ios`, `kyro/ios-accepted-build9` and the Build 9/10 tags
 are unchanged. No IPA was built or published.
 
+The [extended milestone](BUILD12-LIVETV-EXTENDED.md) supersedes this initial report's
+provenance, timing definitions, seek implementation and benchmark interpretation.
+
 ## Outcome
 
 Kyro's own share of the Live TV critical path was already small in Build 11: 1 to 49 ms from tap
