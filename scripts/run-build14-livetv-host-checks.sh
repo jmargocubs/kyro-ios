@@ -9,10 +9,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUTPUT="$(mktemp -d /private/tmp/kyro-build14-checks.XXXXXX)"
 LIVE=iosApp/iosApp/LiveTV
-xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_BUILD14_PLAYBACK_HOST_TESTS -parse-as-library -Onone \
+xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_BUILD14_PLAYBACK_HOST_TESTS -D KYRO_BUILD16_ENTRY_HOST_TESTS -parse-as-library -Onone \
   -o "$OUTPUT/build14playback" \
   iosApp/Tests/LiveTVBuild14PlaybackHostChecks.swift \
   "$LIVE"/LiveTVModels.swift \
+  "$LIVE"/LiveTVPlayerChromeLayout.swift \
   "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline}.swift \
   "$LIVE"/EPG/*.swift \
   iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift \

@@ -188,6 +188,11 @@ enum LiveTVBuild14PlaybackHostChecks {
     }
 
     static func main() async {
+        if CommandLine.arguments.contains("--compare-only") {
+            await comparativeTransportTrace()
+            measurements.forEach { print($0) }
+            return
+        }
         await sportsUnexpectedPause()
         await unrequestedPauseRecoveryIsBounded()
         await interruptionsClaimEnginePauses()
@@ -202,61 +207,14 @@ enum LiveTVBuild14PlaybackHostChecks {
         await seekingWhilePaused()
         await seekCancellation()
         await seekDelayedAndMissingCompletion()
-        startOverEligibility()
-        await liveToArchiveAndBack()
+        #if KYRO_BUILD16_ENTRY_HOST_TESTS
+        await correctiveProgrammeEntry()
+        #endif
         surfaceStatus()
         await controlsDoNotPopUpOnBuffering()
         diagnosticsReport()
         print("Build 14 playback: \(count) checks passed.")
         measurements.forEach { print("  measured: \($0)") }
-    }
-
-    static func startOverEligibility() {
-        let now = start.addingTimeInterval(180)
-        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
-        let programme = EPGProgram(channelID: "fixture", start: start,
-                                   end: start.addingTimeInterval(600), title: "Fixture", summary: nil)
-        for flag in [true, false, nil] as [Bool?] {
-            let listing = XtreamArchiveListing(program: programme, hasArchive: flag, observedOffsetSeconds: nil)
-            let timeline = LiveTVProgrammeTimeline.make(guide: [], archive: [listing], support: support,
-                                                       panelZoneKnown: true, now: now)
-            check((timeline.confirmedStartOver(in: [listing], now: now) != nil) == (flag == true),
-                  "Start Over requires a current playable programme with an affirmative archive flag")
-            check(timeline.confirmedStartOver(in: [listing], now: programme.end) == nil, "expired EPG cannot start over")
-            check(timeline.confirmedStartOver(in: [], now: now) == nil, "missing panel evidence")
-        }
-    }
-
-    static func liveToArchiveAndBack() async {
-        let now = start.addingTimeInterval(37)
-        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
-        func plan(_ known: Bool) -> LiveTVArchiveRequest? {
-            LiveTVLiveRewind.request(channelID: channel(1).id, streamID: 1, support: support,
-                                     panelZoneKnown: known, target: now.addingTimeInterval(-10), now: now)
-        }
-        check(plan(false) == nil, "unknown panel clock cannot address rewind")
-        guard let rewind = plan(true) else { preconditionFailure("expected live rewind request") }
-        check(rewind.requestStart == start.addingTimeInterval(-120), "near-live rewind floors the conservative landing")
-        check(rewind.durationMinutes == 3 && rewind.programmeStart < start && rewind.programmeEnd > start,
-              "request can span a programme boundary and does not request an entire historical window")
-        let utc = XtreamArchiveURLBuilder.startText(rewind.requestStart, in: TimeZone(secondsFromGMT: 0)!)
-        let otherZone = XtreamArchiveURLBuilder.startText(rewind.requestStart, in: TimeZone(secondsFromGMT: 19_800)!)
-        check(utc != otherZone, "archive minute is expressed in panel time")
-        let position = LiveTVPlaybackPosition.archive(rewind, enginePosition: 0, now: now)
-        check(position.behindLive == 157, "report the earlier landing, not an exact ten-second rewind")
-
-        let clock = TestClock()
-        let engine = FakeEngine()
-        let session = await playing(clock, engine)
-        session.togglePlayback()
-        await settle()
-        session.playArchive(channel(1), url: archiveURL(rewind), request: rewind, continuation: true)
-        await settle()
-        check(session.state == .paused && session.surfaceStatus == .none, "live rewind preserves pause without a popup")
-        session.play(channel(1), preservingPauseWhenReturning: true)
-        await settle()
-        check(session.activeArchive == nil && session.state == .paused, "return to live preserves viewer pause")
-        check(engine.urls.count == 3 && engine.maximumOpenConnections == 1, "one connection across both transitions")
     }
 
     // MARK: Sports Hub unexpected pause
@@ -618,6 +576,117 @@ enum LiveTVBuild14PlaybackHostChecks {
         LiveTVPlaybackPosition.archive(session.activeArchive!, enginePosition: session.observedEnginePosition,
                                        now: watchingAt).programmeOffset
     }
+
+    /// Identical command-size fixtures on the tagged implementation and the candidate.
+    /// An engine held in flight separates immediate UI dispatch from confirmation and landing.
+    static func comparativeTransportTrace() async {
+        let scenarios: [(String, [Double], Bool)] = [
+            ("back", [-10], false), ("forward", [10], false),
+            ("five-back", Array(repeating: -10, count: 5), false),
+            ("five-forward", Array(repeating: 10, count: 5), false),
+            ("alternating", [-10, 10, -10, 10, 10], false),
+            ("paused", [-10, -10], true)
+        ]
+        for (name, deltas, paused) in scenarios {
+            let clock = TestClock()
+            let engine = FakeEngine()
+            let (session, seeks, rerequests) = await archiveFixture(clock, engine)
+            engine.position = 120
+            if paused { session.togglePlayback() }
+            engine.holdsSeeks = true
+            let pressed = clock.now
+            seeks.skip(by: deltas[0], at: watchingAt)
+            check(session.playbackPosition == 120 + deltas[0] && clock.now == pressed,
+                  "pending target is visible synchronously")
+            await settle()
+            check(engine.heldSeekCount == 1, "an engine request is outstanding before newer commands")
+            let dispatch = clock.now - pressed
+            for delta in deltas.dropFirst() { seeks.skip(by: delta, at: watchingAt) }
+            let target = 120 + deltas.reduce(0, +)
+            await clock.advance(by: 0.25)
+            check(engine.position == 120 && session.playbackPosition == target,
+                  "pending target accumulates without pretending the engine landed")
+            engine.holdsSeeks = false
+            engine.releaseSeeks()
+            await settle()
+            check(engine.position == target && session.pendingArchivePosition == nil,
+                  "latest confirmed target matches actual engine position")
+            check(rerequests() == 0 && engine.urls.count == 1 && session.state == (paused ? .paused : .playing),
+                  "held data does not reload or change viewer transport")
+            measure("\(name): path=native dispatch_ms=\(Int(dispatch * 1000)) confirmation_and_landing_ms=\(Int((clock.now - pressed) * 1000)) target=\(Int(target)) actual=\(Int(engine.position!)) engine_dispatches=\(engine.seeks.count) provider_requests=\(rerequests()) reloads=\(engine.urls.count - 1)")
+            session.stop()
+        }
+        await seeking()
+        await seekCancellation()
+        measure("cancellation: Stop and Return to Live prevent pending provider calls; channel switch prevents stale landing")
+    }
+
+    #if KYRO_BUILD16_ENTRY_HOST_TESTS
+    static func correctiveProgrammeEntry() async {
+        let now = start.addingTimeInterval(377)
+        let end = start.addingTimeInterval(3600)
+        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
+        let programme = EPGProgram(channelID: "fixture", start: start, end: end, title: "Fixture", summary: nil)
+        func plan(at time: Date = now, timeline: [EPGProgram] = [programme], zone: Bool = true,
+                  advertised: Bool? = nil) -> LiveTVProgrammePlayerActions {
+            let listings = advertised.map { [XtreamArchiveListing(program: programme, hasArchive: $0,
+                                                                   observedOffsetSeconds: nil)] } ?? []
+            return .init(timeline: .make(guide: timeline, archive: listings, support: support,
+                                         panelZoneKnown: zone, now: time),
+                         channelID: channel(1).id, streamID: 1, now: time)
+        }
+        check(plan().startOver?.start == start, "Start Over names the same current programme as the guide")
+        check(plan(advertised: false).startOver == nil && plan(advertised: false).rewind == nil,
+              "provider rejection flag suppresses both actions")
+        check(plan(timeline: []).startOver == nil && plan(zone: false).startOver == nil,
+              "no programme or unknown provider clock means no Start Over")
+        check(plan(at: end).startOver == nil, "a programme ending during a tap is no longer current")
+        check(plan(at: start.addingTimeInterval(99)).rewind == nil, "never pick a different programme near a boundary")
+        guard let entry = plan().startOver, let rewind = plan().rewind else { preconditionFailure("fixture can enter archive") }
+        check(rewind.kind == .startOver && rewind.programmeID == entry.id && rewind.programmeEnd == end
+              && rewind.requestStart == start.addingTimeInterval(240),
+              "live rewind uses a bounded minute of the current programme, not a channel timeline")
+
+        func centre(mode: LiveTVPlaybackPosition.Mode, rewind: Bool, sports: Bool = false) -> LiveTVPlayerCentreControls {
+            LiveTVPlayerChromeLayout(context: sports ? .sports(streamCount: 2) : .liveTV,
+                                     state: .playing, canStepChannels: false, supportsPictureInPicture: true,
+                                     showsRotate: true, playback: mode, offersLiveRewind: rewind).centre
+        }
+        check(centre(mode: .live, rewind: true) == .liveRewind
+              && centre(mode: .live, rewind: false) == .transportOnly,
+              "live transport never maps playback controls to channel navigation")
+        check(centre(mode: .catchup, rewind: true) == .skip && centre(mode: .startOver, rewind: true) == .skip,
+              "archive transport takes precedence and routes to programme skips")
+        check(centre(mode: .live, rewind: true, sports: true) == .transportOnly, "Sports keeps its original transport")
+
+        let clock = TestClock()
+        let engine = FakeEngine()
+        let session = await playing(clock, engine)
+        let restart = LiveTVArchiveRequest(kind: .startOver, channelID: channel(1).id, streamID: 1,
+                                           programmeID: entry.id, programmeTitle: entry.title,
+                                           programmeStart: entry.start, programmeEnd: entry.end)
+        session.playArchive(channel(1), url: archiveURL(restart), request: restart)
+        await settle()
+        engine.onPhase?(.playing)
+        await settle()
+        check(session.activeArchive == restart && restart.requestStart == start && offset(session) == 0,
+              "guide-style Start Over enters the programme at engine offset zero")
+        session.play(channel(1))
+        await settle()
+        engine.onPhase?(.playing)
+        await settle()
+        session.togglePlayback()
+        session.playArchive(channel(1), url: archiveURL(rewind), request: rewind, continuation: true)
+        await settle()
+        check(session.activeArchive == rewind && session.state == .paused && session.surfaceStatus == .none,
+              "same-channel direct entry preserves pause with no transient overlay")
+        check(offset(session) == 240 && engine.maximumOpenConnections == 1, "fixture lands on the requested minute")
+        session.play(channel(1))
+        await settle()
+        check(session.activeArchive == nil, "Return to Live leaves the archive")
+        session.stop()
+    }
+    #endif
 
     static func seeking() async {
         let clock = TestClock()

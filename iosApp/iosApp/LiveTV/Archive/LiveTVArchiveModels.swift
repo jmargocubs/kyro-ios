@@ -233,8 +233,6 @@ struct LiveTVArchiveRequest: Equatable, Hashable, Sendable {
         case catchup
         /// The programme on now, from its start.
         case startOver
-        /// A bounded channel timeline, independent of EPG programme boundaries.
-        case timeShift
     }
 
     let kind: Kind
@@ -293,27 +291,6 @@ struct LiveTVArchiveRequest: Equatable, Hashable, Sendable {
     func enginePosition(forProgrammeOffset offset: TimeInterval) -> TimeInterval? {
         let position = offset - requestStart.timeIntervalSince(programmeStart)
         return position >= 0 ? position : nil
-    }
-}
-
-enum LiveTVLiveRewind {
-    static let archiveLag: TimeInterval = 120  // Conservative policy, not a measured provider delay.
-    static let maxLookback: TimeInterval = 3600
-
-    static func request(channelID: String, streamID: Int?, support: LiveTVArchiveSupport?,
-                        panelZoneKnown: Bool, target: Date, now: Date) -> LiveTVArchiveRequest? {
-        guard let streamID, streamID > 0, let support, support.isPlaybackImplemented,
-              let retention = support.retention, panelZoneKnown else { return nil }
-        let lookback = min(maxLookback, retention - 15 * 60)
-        guard lookback >= archiveLag + 60 else { return nil }
-        let floor = now.addingTimeInterval(-lookback)
-        // Round the oldest allowed minute up, never outside the safe retention boundary.
-        let start = Date(timeIntervalSince1970: (floor.timeIntervalSince1970 / 60).rounded(.up) * 60)
-        let latest = now.addingTimeInterval(-archiveLag)
-        let offset = max(start, min(target, latest)).timeIntervalSince(start)
-        return .init(kind: .timeShift, channelID: channelID, streamID: streamID,
-                     programmeID: "timeshift", programmeTitle: "", programmeStart: start,
-                     programmeEnd: now, startOffset: offset)
     }
 }
 

@@ -15,7 +15,8 @@
 | 12 | `kyro-ios-v1.0.166-build12-baseline` | Archive seek confirmation and load diagnostics; [report](BUILD12-LIVETV-PERFORMANCE.md). |
 | 13 | `kyro-ios-v1.0.166-build13-dev` | PiP minimize and separate portrait Stop. |
 | 14 | `kyro-ios-v1.0.166-build14-dev` | Implementation `a905e6a489a4ee91b009b9fa048c89833f92f09c`; [report](BUILD14-PLAYBACK-RELIABILITY.md). Owner: 9/10 initial physical checks passed, Sports Hub unexpected pause remains outstanding. Not fully accepted. |
-| 15 | `kyro-ios-v1.0.166-build15-dev` (local checkpoint) | Approved for private owner testing only. Public distribution remains on hold. |
+| 15 | `kyro-ios-v1.0.166-build15-dev` (local checkpoint) | Delivered privately; failed device acceptance (11 pass, 6 fail, 3 not tested). |
+| 16 | No package or tag | [Corrective playback milestone](BUILD16-PLAYBACK-CORRECTION.md). Review required before any IPA packaging. |
 
 ## 1. Release Verification Record Schema
 

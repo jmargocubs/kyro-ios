@@ -97,14 +97,6 @@ struct LiveTVProgrammeTimeline: Equatable, Sendable {
     /// True when no listing covers the current moment: never filled with a made-up programme.
     var hasCurrent: Bool { entries.contains { $0.phase == .current } }
     var current: Entry? { entries.first { $0.phase == .current } }
-    /// The player shortcut requires a positive panel flag, not merely channel-level retention.
-    func confirmedStartOver(in listings: [XtreamArchiveListing], now: Date) -> Entry? {
-        guard let current, current.isPlayable, current.start <= now, now < current.end,
-              listings.contains(where: {
-                  $0.hasArchive == true && $0.program.start == current.start && $0.program.end == current.end
-              }) else { return nil }
-        return current
-    }
     var next: Entry? { entries.first { $0.phase == .upcoming } }
 
     /// How far back and ahead the timeline reads. The archive can reach further back than the
@@ -224,9 +216,6 @@ struct LiveTVWatchNowPlaying: Equatable, Sendable {
     static func make(channelName: String, category: String, archive: LiveTVArchiveRequest?,
                      live: LiveTVNowPlayingInfo?) -> Self {
         if let archive {
-            if archive.kind == .timeShift {
-                return Self(title: channelName, subtitle: category, isLive: false, tag: "CATCH-UP")
-            }
             return Self(title: archive.programmeTitle,
                         subtitle: "\(channelName) · \(window(archive.programmeStart, archive.programmeEnd))",
                         isLive: false, tag: archive.kind == .startOver ? "START OVER" : "CATCH-UP")

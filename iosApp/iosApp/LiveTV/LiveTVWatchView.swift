@@ -261,16 +261,26 @@ struct LiveTVWatchView: View {
     /// Settings, Picture in Picture and Full Screen at the trailing corner and the transport
     /// control in the middle. Close lives in the header above the picture (Build 166), and the
     /// programme is named on the line below it, so nothing is written over the picture.
+    @ViewBuilder
     private func controlsOverlay(_ channel: LiveTVChannel) -> some View {
-        LiveTVInlineControlsOverlay(transport: LiveTVTransportControl(state: session.state)) {
+        if playingArchive == nil {
+            LiveTVProgrammePlayerControls(service: service, channel: channel, model: timelineModel) { plan, startOver, rewind in
+                controlsOverlay(channel, startOver: plan?.startOver == nil ? nil : { startOver("embedded") },
+                                liveRewind: plan?.rewind == nil ? nil : { rewind("embedded") })
+            }
+        } else {
+            controlsOverlay(channel, startOver: nil, liveRewind: nil)
+        }
+    }
+
+    private func controlsOverlay(_ channel: LiveTVChannel, startOver: (() -> Void)?, liveRewind: (() -> Void)?) -> some View {
+        LiveTVInlineControlsOverlay(transport: LiveTVTransportControl(state: session.state),
+                                    startOver: startOver.map { action in { controls.interact(); action() } },
+                                    liveRewind: liveRewind.map { action in { controls.interact(); action() } }) {
             controls.interact()
             session.togglePlayback()
         } leading: {
-            if service.playerSession.canStartTimeShift(on: channel) {
-                LiveTVLiveTimeShiftControls(service: service, channel: channel, model: timelineModel) {
-                    controls.interact()
-                }
-            }
+            EmptyView()
         } trailing: {
             // Build 166: the compact quality popover, separate from audio and subtitle settings.
             LiveTVQualityMenuButton(service: service, channel: channel,

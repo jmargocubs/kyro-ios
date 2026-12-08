@@ -36,12 +36,14 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
     let showsSkip: Bool
     /// Build 165: the LIVE control returns to the live stream.
     let showsReturnToLive: Bool
+    let offersLiveRewind: Bool
     let bottomActions: [BottomAction]
     let leadingActions: [LeadingAction]
 
     init(context: Context, state: LiveTVPlaybackState, canStepChannels: Bool,
          supportsPictureInPicture: Bool, showsRotate: Bool,
-         playback: LiveTVPlaybackPosition.Mode = .live, offersPanel: Bool = false) {
+         playback: LiveTVPlaybackPosition.Mode = .live, offersPanel: Bool = false,
+         offersLiveRewind: Bool = false) {
         let isSports: Bool
         let hasOtherStreams: Bool
         switch context {
@@ -57,6 +59,7 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
         let isSeekable = playback != .live
         showsChannelStep = !isSports && canStepChannels && !isSeekable
         showsTransport = LiveTVTransportControl(state: state) != nil
+        self.offersLiveRewind = !isSports && !isSeekable && showsTransport && offersLiveRewind
         showsSeek = isSeekable
         showsSkip = isSeekable && showsTransport
         showsReturnToLive = isSeekable
@@ -73,6 +76,7 @@ struct LiveTVPlayerChromeLayout: Equatable, Sendable {
     /// Build 165: what the centre shows around the transport.
     var centre: LiveTVPlayerCentreControls {
         if showsSkip { return .skip }
+        if offersLiveRewind { return .liveRewind }
         return showsChannelStep ? .channelStep : .transportOnly
     }
 }
@@ -83,8 +87,35 @@ enum LiveTVPlayerCentreControls: Equatable, Sendable {
     case channelStep
     /// Archive: back 10 s, Pause, forward 10 s.
     case skip
+    /// Provider rewind as a separate live entry. Forward is disabled at live.
+    case liveRewind
     /// Transport only (Sports, or no lineup to step through).
     case transportOnly
+}
+
+/// A live-only entry plan. It produces an ordinary Build 14 programme request, never a
+/// channel-wide timeline. No new seek path is installed after the transition.
+struct LiveTVProgrammePlayerActions {
+    let startOver: LiveTVProgrammeTimeline.Entry?
+    let rewind: LiveTVArchiveRequest?
+
+    init(timeline: LiveTVProgrammeTimeline, channelID: String, streamID: Int?, now: Date) {
+        guard let current = timeline.current, current.isPlayable,
+              current.start <= now, now < current.end, let streamID, streamID > 0 else {
+            startOver = nil
+            rewind = nil
+            return
+        }
+        startOver = current
+        // The provider is not known to archive the most recent minutes. Do not guess a
+        // different programme or use a whole minute that begins before this one.
+        let target = now.addingTimeInterval(-120)
+        let request = LiveTVArchiveRequest(kind: .startOver, channelID: channelID, streamID: streamID,
+                                           programmeID: current.id, programmeTitle: current.title,
+                                           programmeStart: current.start, programmeEnd: current.end)
+                         .shifted(toProgrammeOffset: target.timeIntervalSince(current.start))
+        rewind = target >= current.start && request.requestStart >= current.start ? request : nil
+    }
 }
 
 /// The transport control a Live TV player shows for the session's state. Pause only while there is

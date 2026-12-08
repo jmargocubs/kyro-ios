@@ -7,6 +7,7 @@ translations. This backlog follows the [Build 14 audit](audit/KYRO-X-IOS-AUDIT-R
 |---|---|---|
 | P0 | Build 15: foundation and Live TV | Reproducible Rooms identity, contamination-safe IPA tooling, host regressions, simple Start Over and provider rewind. Gate experimental local DVR on strict storage and cleanup bounds. |
 | P0 | Private acceptance and licensing | Review Build 15 before packaging. Test on a personal device with owner approval, including the outstanding Build 14 Sports Hub pause check. Do not distribute publicly pending licensing review; leave existing releases untouched. |
+| P0 | Build 16 corrective playback | Restore the actual Build 14 programme seek path and protect it with comparative fixtures. Correct player entry controls without changing that path. This supersedes Build 16 performance work. |
 | P1 | Sports reliability | One bounded automatic switch after genuine mid-event failure to a strongly verified same-event alternative, preserving ranking. Do not switch on intentional pause, seeking, or a recoverable stall. |
 | P1 | Unified DVR follow-up | Configurable retention defaulting to Off, hard storage bound and low-space eviction, safe crash and stop cleanup, local-first seeks and provider coverage for earlier content. No permanent recordings. |
 | P2 | Performance | Measure startup, playback responsiveness, resource usage and package size on device. Investigate resource duplication without dropping supported languages. |
@@ -25,7 +26,7 @@ are run through that chain. Build 138's obsolete release-stamp assertion
 and Builds 158–159's external feed captures are excluded. The optional
 Shazam probe requires separate audio inputs and is not part of this command.
 
-The default `Silo` iOS scheme builds Rooms 1.0.166 (15). No ad hoc identity
+The default `Silo` iOS scheme builds Rooms 1.0.166 (16). No ad hoc identity
 flags are needed. Signing and entitlements are still handled by the existing
 target configs. Compile-only command, after `cd iosApp && xcodegen generate`:
 

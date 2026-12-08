@@ -52,6 +52,8 @@ struct LiveTVInlineIconButton: View {
 /// leading and trailing buttons; the transport control and gradient scrims are common.
 struct LiveTVInlineControlsOverlay<Leading: View, Trailing: View>: View {
     let transport: LiveTVTransportControl?
+    var startOver: (() -> Void)? = nil
+    var liveRewind: (() -> Void)? = nil
     let onTransport: () -> Void
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
@@ -70,21 +72,44 @@ struct LiveTVInlineControlsOverlay<Leading: View, Trailing: View>: View {
                 .padding(.horizontal, LiveTVInlineChromeMetrics.edgeInset - 5)
                 .padding(.top, LiveTVInlineChromeMetrics.edgeInset - 5)
                 Spacer(minLength: 0)
+                if let startOver {
+                    HStack {
+                        LiveTVStartOverButton(action: startOver)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, LiveTVInlineChromeMetrics.edgeInset)
+                    .background {
+                        LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
             if let transport {
-                Button(action: onTransport) {
-                    Image(systemName: transport.symbol)
-                        .font(.title3.weight(.bold))
-                        .frame(width: LiveTVInlineChromeMetrics.transportButton,
-                               height: LiveTVInlineChromeMetrics.transportButton)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .environment(\.colorScheme, .dark)
-                        .contentShape(Circle())
+                HStack(spacing: 22) {
+                    if let liveRewind {
+                        LiveTVInlineIconButton(symbol: "backward.fill", label: "Rewind live",
+                                               identifier: "liveTVPlayerRewindLive", action: liveRewind)
+                    }
+                    Button(action: onTransport) {
+                        Image(systemName: transport.symbol)
+                            .font(.title3.weight(.bold))
+                            .frame(width: LiveTVInlineChromeMetrics.transportButton,
+                                   height: LiveTVInlineChromeMetrics.transportButton)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .environment(\.colorScheme, .dark)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white)
+                    .accessibilityLabel(transport.accessibilityLabel)
+                    .accessibilityHint("Temporary live-stream pause; the provider may not retain paused video.")
+                    if liveRewind != nil {
+                        LiveTVInlineIconButton(symbol: "forward.fill", label: "Fast-forward unavailable at live",
+                                               identifier: "liveTVPlayerForwardAtLive") {}
+                            .disabled(true)
+                            .opacity(0.35)
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .accessibilityLabel(transport.accessibilityLabel)
-                .accessibilityHint("Temporary live-stream pause; the provider may not retain paused video.")
             }
         }
     }
