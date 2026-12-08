@@ -10,6 +10,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -parse-as-library -o "$OUTPUT/build141" \
   "$ROOT"/LiveTVNavigation/Kyro{LiveTVNavigationPreferences,LiveTVDestination,NavigationHandleTrace,LiveTVNavigationGeometry}.swift \
   "$ROOT"/Settings/Backup/{KyroPrimaryTabsBackup,SettingsBackupCore}.swift
 "$OUTPUT/build141"
+if [[ ${1:-} == --behavior-only ]]; then exit 0; fi
 
 bash scripts/run-build129-host-checks.sh
 bash scripts/run-build130-host-checks.sh

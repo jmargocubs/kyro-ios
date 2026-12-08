@@ -266,7 +266,11 @@ struct LiveTVWatchView: View {
             controls.interact()
             session.togglePlayback()
         } leading: {
-            EmptyView()
+            if service.playerSession.canStartTimeShift(on: channel) {
+                LiveTVLiveTimeShiftControls(service: service, channel: channel, model: timelineModel) {
+                    controls.interact()
+                }
+            }
         } trailing: {
             // Build 166: the compact quality popover, separate from audio and subtitle settings.
             LiveTVQualityMenuButton(service: service, channel: channel,

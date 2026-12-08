@@ -5,3 +5,4 @@ SILO_APP_GROUP = group.com.cubbiestream.kyro
 PRODUCT_BUNDLE_IDENTIFIER = $(KYRO_WIDGET_BUNDLE_ID)
 CODE_SIGN_ENTITLEMENTS = $(KYRO_WIDGET_ENTITLEMENTS)
 #include? "Local.xcconfig"
+#include "Rooms.xcconfig"

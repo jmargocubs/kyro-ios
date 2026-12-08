@@ -41,6 +41,7 @@ final class LiveTVProgrammeTimelineModel {
     func cancel() {
         loadTask?.cancel()
         loadTask = nil
+        channelID = nil
     }
 
     /// The timeline at `now` for `channel`, from the guide plus whatever the archive returned.
@@ -51,6 +52,49 @@ final class LiveTVProgrammeTimelineModel {
         return LiveTVProgrammeTimeline.make(guide: guide, archive: channelID == channel.id ? listings : [],
                                             support: channelID == channel.id ? support : nil,
                                             panelZoneKnown: service.archive.panelZone(for: channel) != nil, now: now)
+    }
+}
+
+/// Uses the same programme and provider capability checks as the existing panel.
+struct LiveTVLiveTimeShiftControls: View {
+    let service: LiveTVService
+    let channel: LiveTVChannel
+    let model: LiveTVProgrammeTimelineModel
+    let onInteraction: () -> Void
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if service.playerSession.canStartTimeShift(on: channel), model.channelID == channel.id {
+                let now = context.date
+                let timeline = model.timeline(for: channel, service: service, now: now)
+                HStack(spacing: 4) {
+                    if !model.archiveListingFailed,
+                       let entry = timeline.confirmedStartOver(in: model.listings, now: now) {
+                        Button {
+                            onInteraction()
+                            service.startOverFromLive(entry, on: channel)
+                        } label: {
+                            Label("detail.startOver", systemImage: "arrow.counterclockwise")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if service.liveRewindRequest(on: channel, target: now, now: now) != nil {
+                        LiveTVInlineIconButton(symbol: "backward.fill", label: "Rewind Live",
+                                               identifier: "liveTVRewindLive") {
+                            onInteraction()
+                            service.rewindFromLive(on: channel)
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: channel.id) {
+            // The view is mounted only after playback starts, off the tune's critical path.
+            model.load(channel, service: service)
+        }
     }
 }
 

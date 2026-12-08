@@ -202,11 +202,61 @@ enum LiveTVBuild14PlaybackHostChecks {
         await seekingWhilePaused()
         await seekCancellation()
         await seekDelayedAndMissingCompletion()
+        startOverEligibility()
+        await liveToArchiveAndBack()
         surfaceStatus()
         await controlsDoNotPopUpOnBuffering()
         diagnosticsReport()
         print("Build 14 playback: \(count) checks passed.")
         measurements.forEach { print("  measured: \($0)") }
+    }
+
+    static func startOverEligibility() {
+        let now = start.addingTimeInterval(180)
+        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
+        let programme = EPGProgram(channelID: "fixture", start: start,
+                                   end: start.addingTimeInterval(600), title: "Fixture", summary: nil)
+        for flag in [true, false, nil] as [Bool?] {
+            let listing = XtreamArchiveListing(program: programme, hasArchive: flag, observedOffsetSeconds: nil)
+            let timeline = LiveTVProgrammeTimeline.make(guide: [], archive: [listing], support: support,
+                                                       panelZoneKnown: true, now: now)
+            check((timeline.confirmedStartOver(in: [listing], now: now) != nil) == (flag == true),
+                  "Start Over requires a current playable programme with an affirmative archive flag")
+            check(timeline.confirmedStartOver(in: [listing], now: programme.end) == nil, "expired EPG cannot start over")
+            check(timeline.confirmedStartOver(in: [], now: now) == nil, "missing panel evidence")
+        }
+    }
+
+    static func liveToArchiveAndBack() async {
+        let now = start.addingTimeInterval(37)
+        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
+        func plan(_ known: Bool) -> LiveTVArchiveRequest? {
+            LiveTVLiveRewind.request(channelID: channel(1).id, streamID: 1, support: support,
+                                     panelZoneKnown: known, target: now.addingTimeInterval(-10), now: now)
+        }
+        check(plan(false) == nil, "unknown panel clock cannot address rewind")
+        guard let rewind = plan(true) else { preconditionFailure("expected live rewind request") }
+        check(rewind.requestStart == start.addingTimeInterval(-120), "near-live rewind floors the conservative landing")
+        check(rewind.durationMinutes == 3 && rewind.programmeStart < start && rewind.programmeEnd > start,
+              "request can span a programme boundary and does not request an entire historical window")
+        let utc = XtreamArchiveURLBuilder.startText(rewind.requestStart, in: TimeZone(secondsFromGMT: 0)!)
+        let otherZone = XtreamArchiveURLBuilder.startText(rewind.requestStart, in: TimeZone(secondsFromGMT: 19_800)!)
+        check(utc != otherZone, "archive minute is expressed in panel time")
+        let position = LiveTVPlaybackPosition.archive(rewind, enginePosition: 0, now: now)
+        check(position.behindLive == 157, "report the earlier landing, not an exact ten-second rewind")
+
+        let clock = TestClock()
+        let engine = FakeEngine()
+        let session = await playing(clock, engine)
+        session.togglePlayback()
+        await settle()
+        session.playArchive(channel(1), url: archiveURL(rewind), request: rewind, continuation: true)
+        await settle()
+        check(session.state == .paused && session.surfaceStatus == .none, "live rewind preserves pause without a popup")
+        session.play(channel(1), preservingPauseWhenReturning: true)
+        await settle()
+        check(session.activeArchive == nil && session.state == .paused, "return to live preserves viewer pause")
+        check(engine.urls.count == 3 && engine.maximumOpenConnections == 1, "one connection across both transitions")
     }
 
     // MARK: Sports Hub unexpected pause

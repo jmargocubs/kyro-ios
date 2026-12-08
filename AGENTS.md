@@ -15,6 +15,7 @@ These rules override any older notes about projects, worktrees or branches.
 - **AetherEngine is reproducible from tracked files.** `Packages/AetherEngine` is ignored. `xcodegen generate` runs `scripts/prepare-aether-audio-engine.sh`, which checks out upstream `f470d8dc` and applies `Packages/Patches/aether-audio-only-pcm.patch` and `aether-musicchoice-video.patch` as staged changes. Those staged changes are expected, not stray work; Kyro's IPTV audio and Music Choice code needs them. Change the engine by editing the patches, never by committing inside that checkout.
 - **This Mac has 8 GB RAM:** run only one Xcode build/archive at a time (check `pgrep -x xcodebuild` first and wait if one is running), and never interrupt another session's build. Don't launch simulators unless the task strictly requires it.
 - `~/.t3/worktrees/kyro-legacy-migration` is temporary; keep it until Jon confirms the physical iPhone migration.
+- **Rooms Build 15 provenance:** audit starting commit `18ed317e1099301906d3ea745f5c7bf30483b10c`; Build 14 development tag `kyro-ios-v1.0.166-build14-dev` at `9512456956af84adad9c0fb1571d80d93e59eed9`. Build 15 is approved only for private physical-device testing.
 
 
 The project owner decides how this codebase is built. Unless your own

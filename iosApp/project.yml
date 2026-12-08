@@ -42,9 +42,9 @@ settings:
 # This is a target template, NOT the project-level `settings.base`, and that
 # distinction is load-bearing. Xcode resolves build settings target settings >
 # target xcconfig > project settings > project xcconfig. Every target below
-# carries a Signing/<Target>.xcconfig that ends with
-# `#include? "Local.xcconfig"` — a gitignored file contributors are told to
-# create. At project level a stray MARKETING_VERSION in someone's
+# carries a Signing/<Target>.xcconfig that optionally includes the gitignored
+# Local.xcconfig. Rooms applies its identity settings after that include.
+# At project level a stray MARKETING_VERSION in someone's
 # Local.xcconfig would silently outrank the committed value; template settings
 # are merged into the target, where they win, which is the same guarantee the
 # per-target blocks used to provide. CI still outranks everything via
@@ -69,7 +69,7 @@ targetTemplates:
 
 packages:
   # Built from the same upstream revision: f470d8dc610537929c83ef31877287e9d2ad9d28.
-  # The pre-generation helper applies only the checked-in PCM tap patch.
+  # The pre-generation helper applies the checked-in PCM and Music Choice video patches.
   # Package.resolved still freezes its binary dependencies.
   AetherEngine:
     path: ../Packages/AetherEngine
@@ -117,8 +117,10 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Silo
-        MARKETING_VERSION: "1.0.167"
-        CURRENT_PROJECT_VERSION: 167
+        MARKETING_VERSION: "1.0.166"
+        CURRENT_PROJECT_VERSION: 15
+        SILO_BUILD_CHANNEL: sideload
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KYRO_ROOMS_EXPERIMENTAL"
         INFOPLIST_FILE: iosApp/Info.plist
         # Kyro's iPhone icon lives in Kyro/KyroBrand.xcassets; the Silo
         # AppIcon set stays in place for the macOS target.
@@ -320,8 +322,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: SiloNotificationService
-        MARKETING_VERSION: "1.0.167"
-        CURRENT_PROJECT_VERSION: 167
+        MARKETING_VERSION: "1.0.166"
+        CURRENT_PROJECT_VERSION: 15
         INFOPLIST_FILE: NotificationService/Info.plist
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
@@ -349,8 +351,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: SiloDownloadsActivity
-        MARKETING_VERSION: "1.0.167"
-        CURRENT_PROJECT_VERSION: 167
+        MARKETING_VERSION: "1.0.166"
+        CURRENT_PROJECT_VERSION: 15
         INFOPLIST_FILE: DownloadsActivity/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         SDKROOT: iphoneos
@@ -374,8 +376,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: KyroWidgets
-        MARKETING_VERSION: "1.0.167"
-        CURRENT_PROJECT_VERSION: 167
+        MARKETING_VERSION: "1.0.166"
+        CURRENT_PROJECT_VERSION: 15
         INFOPLIST_FILE: KyroWidgets/Info.plist
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "1,2"

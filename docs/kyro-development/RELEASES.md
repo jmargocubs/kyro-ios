@@ -1,9 +1,21 @@
 # Kyro Release & Artifact History
 
-**Last Updated:** 2026-11-29  
+**Last Updated:** 2026-12-08
 **Tracking System Version:** 1.2.0
 
 ---
+
+## Rooms iOS — 1.0.166
+
+| Build | Local rollback reference | Record |
+|---|---|---|
+| 9 | `kyro-ios-v1.0.166-build9-accepted` | Accepted physical release; [staging record](STAGING-AFTER-BUILD9.md). |
+| 10 | `kyro-ios-v1.0.166-build10-baseline` / `kyro-x-ios-v1.0.166-build10-released` | Published Rooms checkpoint. |
+| 11 | `kyro-ios-v1.0.166-build11-baseline` | Live TV timing and tuning; [development record](BUILD12-LIVETV-EXTENDED.md). |
+| 12 | `kyro-ios-v1.0.166-build12-baseline` | Archive seek confirmation and load diagnostics; [report](BUILD12-LIVETV-PERFORMANCE.md). |
+| 13 | `kyro-ios-v1.0.166-build13-dev` | PiP minimize and separate portrait Stop. |
+| 14 | `kyro-ios-v1.0.166-build14-dev` | Implementation `a905e6a489a4ee91b009b9fa048c89833f92f09c`; [report](BUILD14-PLAYBACK-RELIABILITY.md). Owner: 9/10 initial physical checks passed, Sports Hub unexpected pause remains outstanding. Not fully accepted. |
+| 15 | `kyro-ios-v1.0.166-build15-dev` (local checkpoint) | Approved for private owner testing only. Public distribution remains on hold. |
 
 ## 1. Release Verification Record Schema
 

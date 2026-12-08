@@ -309,13 +309,12 @@ enum KyroBuild153AlertChecks {
         check(widgetView.contains("kind != .podcastLauncher") && widgetView.contains("kind == .radio || kind == .podcastLauncher"),
               "launchers do not depend on the shared container")
         let project = source("iosApp/project.yml")
-        // Also a regression gate for later builds (as 5bd1d6cb did for Build 165).
+        // The default template stamp is separate from the four Rooms targets.
         let projectLines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        let builds = projectLines.compactMap { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") ? Int($0.dropFirst(25)) : nil }.filter { $0 >= 161 }
-        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: \"1.0.") && $0 != "MARKETING_VERSION: \"1.0.0\"" }
-        check(builds.count == 4 && Set(builds).count == 1, "four iOS products share one build of at least 161")
-        check(builds.count == 4 && versions == Array(repeating: "MARKETING_VERSION: \"1.0.\(builds[0])\"", count: 4),
-              "marketing version matches the build (1.0.161 or later)")
+        let builds = projectLines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") }.dropFirst()
+        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: ") }.dropFirst()
+        check(builds.count == 4 && Set(builds).count == 1, "Rooms app and extensions share a build")
+        check(versions.count == 4 && Set(versions).count == 1, "Rooms app and extensions share a version")
 
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try status(.needsProfile).write(to: folder)

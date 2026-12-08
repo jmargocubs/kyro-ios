@@ -1,10 +1,20 @@
 # Kyro Development & Platform Status
 
-**Last Updated:** 2026-11-29  
+**Last Updated:** 2026-12-08
 **Repository:** `<repo>`  
 **Tracking System Version:** 1.2.0
 
-## Current stable iOS baseline
+## Current Rooms iOS baseline
+
+The canonical iOS branch is `kyro/ios`. Rooms Build 9 is the accepted rollback
+checkpoint. Build 14 is provisionally accepted: the owner passed nine of ten
+initial checks, reporting nearly instant catch-up seeking and normal subsequent
+playback. The Sports Hub unexpected-pause check is still open. Build 15 is
+approved for private packaging and owner testing, not physical acceptance
+or public distribution. See
+[release records](RELEASES.md) and the [official roadmap](ROADMAP.md).
+
+## Historical stable iOS baseline
 
 **Kyro X iOS Build 157** (`1.0.157`, `035bd28000ae31334c6d82af1eb5bb6ad415ca21`,
 `kyro/ios-recovered`) is physically accepted on iPhone 16 Plus. All 18 checks
@@ -13,7 +23,7 @@ passed. The unsigned IPA and catalog listing are published as **Kyro X — Build
 
 ---
 
-## 1. Executive Summary
+## 1. Historical snapshot (pre-Rooms)
 
 Kyro iOS and tvOS development branches have completed their planned integrations and stand ready for independent candidate packaging:
 

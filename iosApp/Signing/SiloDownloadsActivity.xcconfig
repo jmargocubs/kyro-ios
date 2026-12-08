@@ -10,3 +10,4 @@ SILO_DOWNLOADS_ACTIVITY_BUNDLE_ID = $(SILO_IOS_BUNDLE_ID).DownloadsActivity
 PRODUCT_BUNDLE_IDENTIFIER = $(SILO_DOWNLOADS_ACTIVITY_BUNDLE_ID)
 
 #include? "Local.xcconfig"
+#include "Rooms.xcconfig"

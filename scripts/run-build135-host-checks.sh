@@ -20,6 +20,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_PODCAST_HOST_TESTS -parse-as-libra
   "$ROOT"/Sports/Providers/KyroSportsProvider.swift \
   "$ROOT"/Settings/Backup/SettingsBackupCore.swift \
   "$ROOT"/Settings/Backup/SettingsBackupRestore.swift
+if [[ ${1:-} == --behavior-only ]]; then "$OUTPUT/build135"; exit; fi
 "$OUTPUT/build135" "$@"
 BASE=e2bbac97e4f2254067a2edf6d45256cdb715fb06
 PROTECTED=(

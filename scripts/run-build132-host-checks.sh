@@ -22,6 +22,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -parse-as-library -o "$OUTPUT/build132" \
   iosApp/iosApp/Kyro/Settings/Backup/SettingsBackupCore.swift \
   iosApp/iosApp/Kyro/Settings/Backup/SettingsBackupRestore.swift
 "$OUTPUT/build132"
+if [[ ${1:-} == --behavior-only ]]; then exit 0; fi
 # Build 157 changes player instrumentation and adds a directory cache entry
 # point. Its checks cover those files; the remaining components stay protected.
 BASE=3b8241c4

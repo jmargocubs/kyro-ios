@@ -1,0 +1,7 @@
+// Official Rooms iOS identity, matching the Build 14 archive.
+SILO_IOS_BUNDLE_ID = com.cubbiestream.kyro.rooms
+SILO_APP_GROUP = group.com.cubbiestream.kyro.rooms
+SILO_KEYCHAIN_ACCESS_GROUP = com.cubbiestream.kyro.rooms.shared
+SILO_URL_SCHEME = kyrorooms
+SILO_BG_TASK_PREFIX = com.cubbiestream.kyro.rooms
+SILO_BACKUP_UTI = com.cubbiestream.kyro.rooms.settings-backup

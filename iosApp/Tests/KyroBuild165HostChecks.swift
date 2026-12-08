@@ -162,9 +162,10 @@ enum KyroBuild165HostChecks {
                 .map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: CharacterSet(charactersIn: "\" ")) }
         }
         let build = value("CURRENT_PROJECT_VERSION").flatMap(Int.init)
-        check(build.map { $0 >= 165 } ?? false, "iOS build number is at least 165")
-        check(build.map { value("MARKETING_VERSION") == "1.0.\($0)" } ?? false,
-              "iOS marketing version and build number agree")
+        check(build.map { $0 > 0 } ?? false, "Rooms has a positive build number")
+        let version = value("MARKETING_VERSION")?.split(separator: ".") ?? []
+        check(version.count == 3 && version.allSatisfy { Int($0) != nil },
+              "Rooms marketing version is independent of the build number")
     }
 }
 #endif

@@ -6,16 +6,18 @@ texts are bundled beside this file and are available from Settings > About >
 Acknowledgements.
 
 AetherEngine
-  Revision: f470d8dc610537929c83ef31877287e9d2ad9d28 (upstream release
-  7.56.0 and upstream main through commit a6fbf0a1, plus Silo patches for
+  Revision: f470d8dc610537929c83ef31877287e9d2ad9d28 (unreleased Silo fork,
+  upstream base after 7.56.0 through commit a6fbf0a1, plus Silo patches for
   subtitle renditions, source timing, primary ASS routing with normalized
   secondary/PiP text, refreshable authorization for native HLS, sidecar
   subtitles and fonts, truncated sidecar refetch, dense subtitle catch-up,
   audio-switch tracking, playback recovery, and resuming forward-only
   sources)
   License: GNU LGPL version 3 with the upstream Apple Store / DRM exception
-  Source (modified, as built): https://github.com/Silo-Server/AetherEngine/tree/f470d8dc610537929c83ef31877287e9d2ad9d28
+  Pinned Silo fork base (before Kyro patches): https://github.com/Silo-Server/AetherEngine/tree/f470d8dc610537929c83ef31877287e9d2ad9d28
   Upstream base: https://github.com/superuser404notfound/AetherEngine/tree/a6fbf0a1c469df98df66d886482b9f062cdab7f8
+  Kyro iOS also applies Packages/Patches/aether-audio-only-pcm.patch and
+  Packages/Patches/aether-musicchoice-video.patch to that revision.
   Rebuild: the Package.swift and source tree at that revision, with its
   default package traits, which leave every optional component out: TrueHD
   Atmos and DTS:X object rendering, Dolby Vision Profile 7 FEL composition and

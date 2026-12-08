@@ -1296,7 +1296,7 @@ final class LiveTVPlaybackController {
         #endif
         requestedMusicPlayback = musicPlayback
         playsAudioOnly = musicPlayback == .audioOnly && archive == nil
-        let continues = continuation && archive != nil && activeChannelID == channelID
+        let continues = continuation && activeChannelID == channelID
             && (state == .playing || state == .buffering || state == .paused)
         if !continues {
             sessionSerial &+= 1
@@ -1883,7 +1883,8 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         })
     }
 
-    func play(_ channel: LiveTVChannel, startupTrace: LiveTVStartupTrace? = nil) {
+    func play(_ channel: LiveTVChannel, startupTrace: LiveTVStartupTrace? = nil,
+              preservingPauseWhenReturning: Bool = false) {
         // Build 165: the live stream of a channel playing from its archive is a new tune (Return to Live).
         if controller.activeChannelID == channel.id, controller.activeArchive == nil, controller.holdsAudio {
             startupTrace?.finish(.incomplete)
@@ -1903,7 +1904,8 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         self.startupTrace = startupTrace
         let returnsToLive = controller.activeChannelID == channel.id && controller.activeArchive != nil
         nextLoadPurpose = returnsToLive ? .returnToLive : Self.livePurpose(startupTrace, holdsAudio: controller.holdsAudio)
-        controller.play(channelID: channel.id, url: channel.streamURL, musicPlayback: channel.musicPlayback)
+        controller.play(channelID: channel.id, url: channel.streamURL, musicPlayback: channel.musicPlayback,
+                        continuation: returnsToLive && preservingPauseWhenReturning)
         nextLoadPurpose = nil
     }
 
@@ -1947,6 +1949,13 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 
     /// Build 14: what the video surface shows. A continuation never shows connecting.
     var surfaceStatus: LiveTVSurfaceStatus { LiveTVSurfaceStatus(state: controller.state) }
+
+    #if os(iOS)
+    func canStartTimeShift(on channel: LiveTVChannel) -> Bool {
+        controller.activeChannelID == channel.id && activeArchive == nil && controller.hasLoadReturned
+            && (state == .playing || state == .paused)
+    }
+    #endif
 
     /// Build 14: the loaded archive can take a seek now (its load returned and nothing failed).
     var isArchiveSeekReady: Bool {

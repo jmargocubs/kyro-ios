@@ -484,14 +484,12 @@ enum KyroBuild156HostChecks {
               "restoring collections merges, never replaces")
         let project = try String(contentsOfFile: root + "/iosApp/project.yml", encoding: .utf8)
         check(project.contains("revision: f470d8dc610537929c83ef31877287e9d2ad9d28"), "AetherEngine stays at the reviewed revision")
-        // Also a regression gate for later builds (as 5bd1d6cb did for Build 165): the four
-        // iOS products share one build of at least 160, and each marketing version matches it.
+        // The default template stamp is separate from the four Rooms targets.
         let projectLines = project.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-        let builds = projectLines.compactMap { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") ? Int($0.dropFirst(25)) : nil }.filter { $0 >= 160 }
-        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: \"1.0.") && $0 != "MARKETING_VERSION: \"1.0.0\"" }
-        check(builds.count == 4 && Set(builds).count == 1
-              && versions == Array(repeating: "MARKETING_VERSION: \"1.0.\(builds[0])\"", count: 4),
-              "all four iOS products share one version and build, at least 1.0.160 (160)")
+        let builds = projectLines.filter { $0.hasPrefix("CURRENT_PROJECT_VERSION: ") }.dropFirst()
+        let versions = projectLines.filter { $0.hasPrefix("MARKETING_VERSION: ") }.dropFirst()
+        check(builds.count == 4 && Set(builds).count == 1, "Rooms app and extensions share a build")
+        check(versions.count == 4 && Set(versions).count == 1, "Rooms app and extensions share a version")
         let resolved = try String(contentsOfFile: root + "/iosApp/Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
                                   encoding: .utf8)
         // Since 127d0b90 the engine is a local patched checkout; its upstream pin lives in the prepare script.

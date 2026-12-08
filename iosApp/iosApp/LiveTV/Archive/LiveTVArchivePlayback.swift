@@ -46,7 +46,9 @@ struct LiveTVPlaybackPosition: Equatable, Sendable {
         return Self(mode: request.kind == .startOver ? .startOver : .catchup,
                     programmeOffset: offset, programmeDuration: duration,
                     reachableOffset: isLiveProgramme ? broadcast : duration,
-                    behindLive: isLiveProgramme ? max(0, broadcast - offset) : nil)
+                    behindLive: request.kind == .timeShift
+                        ? max(0, now.timeIntervalSince(request.programmeStart) - offset)
+                        : isLiveProgramme ? max(0, broadcast - offset) : nil)
     }
 
     /// Where a skip of `delta` seconds lands, kept inside what can be reached. A Start Over skip
@@ -203,6 +205,16 @@ final class LiveTVArchiveSeekCoordinator {
         seek(toProgrammeOffset: position.skipTarget(by: delta), at: date)
     }
 
+    /// Correct a new request's initial minute landing without another provider reload.
+    func correctInitialLanding(_ request: LiveTVArchiveRequest, offset: TimeInterval) {
+        guard let session, session.activeArchive == request,
+              let position = LiveTVArchiveSeekPolicy.landingCorrection(for: request, targetOffset: offset),
+              let serial = session.beginArchiveSeek(toEnginePosition: position) else { return }
+        Task { @MainActor [weak self] in
+            await self?.land(on: request, serial: serial, enginePosition: position)
+        }
+    }
+
     func seek(toProgrammeOffset target: TimeInterval, at date: Date = .now) {
         guard let session, let request = session.activeArchive else { return }
         let position = LiveTVPlaybackPosition.archive(request, enginePosition: session.playbackPosition, now: date)
@@ -317,13 +329,43 @@ extension LiveTVService {
     /// Catch-up for a finished programme, or Start Over for the one on now, on the channel that is
     /// playing. False when the entry cannot be played or the provider cannot be addressed.
     @discardableResult
-    func playFromArchive(_ entry: LiveTVProgrammeTimeline.Entry, on channel: LiveTVChannel) -> Bool {
+    func playFromArchive(_ entry: LiveTVProgrammeTimeline.Entry, on channel: LiveTVChannel,
+                         continuation: Bool = false) -> Bool {
         guard entry.isPlayable, entry.phase != .upcoming, let streamID = channel.streamID else { return false }
         let request = LiveTVArchiveRequest(kind: entry.phase == .current ? .startOver : .catchup,
                                            channelID: channel.id, streamID: streamID, programmeID: entry.id,
                                            programmeTitle: entry.title, programmeStart: entry.start,
                                            programmeEnd: entry.end)
-        return startArchive(request, on: channel)
+        guard startArchive(request, on: channel, continuation: continuation) else { return false }
+        if continuation { archiveSeeks.correctInitialLanding(request, offset: 0) }
+        return true
+    }
+
+    func startOverFromLive(_ entry: LiveTVProgrammeTimeline.Entry, on channel: LiveTVChannel, now: Date = .now) {
+        guard playerSession.canStartTimeShift(on: channel), entry.phase == .current,
+              entry.start <= now, now < entry.end else { return }
+        playerSession.recordPlaybackEvent("start_over_request", "start_min=\(Int(entry.start.timeIntervalSince1970 / 60))")
+        _ = playFromArchive(entry, on: channel, continuation: true)
+    }
+
+    func liveRewindRequest(on channel: LiveTVChannel, target: Date, now: Date) -> LiveTVArchiveRequest? {
+        guard playerSession.canStartTimeShift(on: channel) else { return nil }
+        return LiveTVLiveRewind.request(channelID: channel.id, streamID: channel.streamID,
+                                       support: channel.archive ?? archive.cachedSupport(for: channel.id),
+                                       panelZoneKnown: archive.panelZone(for: channel) != nil,
+                                       target: target, now: now)
+    }
+
+    func rewindFromLive(on channel: LiveTVChannel, now: Date = .now) {
+        if playerSession.activeArchive?.channelID == channel.id {
+            requestArchiveSkip(by: -10, now: now)
+            return
+        }
+        let target = now.addingTimeInterval(-10)
+        guard let request = liveRewindRequest(on: channel, target: target, now: now) else { return }
+        playerSession.recordPlaybackEvent("live_to_archive",
+            "requested_min=\(Int(target.timeIntervalSince1970 / 60)) archive_min=\(Int(request.requestStart.timeIntervalSince1970 / 60))")
+        _ = startArchive(request, on: channel, continuation: true)
     }
 
     @discardableResult
@@ -374,7 +416,7 @@ extension LiveTVService {
         guard playerSession.activeArchive != nil, let channel = playerSession.playbackChannel else { return }
         archive.endAttempt()
         KyroLifecycleJournal.record("livetv", "archive_return_to_live", "")
-        playerSession.play(channel)
+        playerSession.play(channel, preservingPauseWhenReturning: true)
     }
 
     /// Moves inside the archive programme (see `LiveTVArchiveSeekCoordinator`). Synchronous for
@@ -384,6 +426,13 @@ extension LiveTVService {
     }
 
     func requestArchiveSkip(by delta: TimeInterval, now: Date = .now) {
+        if delta > 0, let request = playerSession.activeArchive, request.kind == .timeShift {
+            let position = LiveTVPlaybackPosition.archive(request, enginePosition: playerSession.playbackPosition, now: now)
+            if position.programmeOffset + delta >= position.reachableOffset - LiveTVLiveRewind.archiveLag {
+                returnToLive()
+                return
+            }
+        }
         archiveSeeks.skip(by: delta, at: now)
     }
 

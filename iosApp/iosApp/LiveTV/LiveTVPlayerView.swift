@@ -837,9 +837,10 @@ struct LiveTVPlayerView: View {
         let channelName = LiveTVChannel.displayName(channel.name)
         if let request = session.activeArchive {
             let position = LiveTVPlaybackPosition.archive(request, enginePosition: session.playbackPosition, now: now)
-            return .init(kicker: channelName, title: request.programmeTitle,
+            return .init(kicker: channelName,
+                         title: request.kind == .timeShift ? channelName : request.programmeTitle,
                          tag: request.kind == .startOver ? "START OVER" : "CATCH-UP",
-                         window: Self.windowText(start: request.programmeStart, end: request.programmeEnd),
+                         window: request.kind == .timeShift ? nil : Self.windowText(start: request.programmeStart, end: request.programmeEnd),
                          upNext: nil,
                          clock: position.behindLiveText
                             ?? "\(LiveTVNowPlayingInfo.clock(position.programmeOffset)) / \(LiveTVNowPlayingInfo.clock(position.programmeDuration))",
@@ -916,6 +917,11 @@ struct LiveTVPlayerView: View {
                     } : nil)
             }
         } bottomLeading: {
+            if !isSportsPresented, let service, service.playerSession.canStartTimeShift(on: channel) {
+                LiveTVLiveTimeShiftControls(service: service, channel: channel, model: programmeModel) {
+                    controls.interact()
+                }
+            }
             ForEach(layout.leadingActions, id: \.self) { action in
                 leadingAction(action)
             }
