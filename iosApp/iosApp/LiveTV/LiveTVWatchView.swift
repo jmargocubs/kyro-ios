@@ -261,22 +261,8 @@ struct LiveTVWatchView: View {
     /// Settings, Picture in Picture and Full Screen at the trailing corner and the transport
     /// control in the middle. Close lives in the header above the picture (Build 166), and the
     /// programme is named on the line below it, so nothing is written over the picture.
-    @ViewBuilder
     private func controlsOverlay(_ channel: LiveTVChannel) -> some View {
-        if playingArchive == nil {
-            LiveTVProgrammePlayerControls(service: service, channel: channel, model: timelineModel) { plan, startOver, rewind in
-                controlsOverlay(channel, startOver: plan?.startOver == nil ? nil : { startOver("embedded") },
-                                liveRewind: plan?.rewind == nil ? nil : { rewind("embedded") })
-            }
-        } else {
-            controlsOverlay(channel, startOver: nil, liveRewind: nil)
-        }
-    }
-
-    private func controlsOverlay(_ channel: LiveTVChannel, startOver: (() -> Void)?, liveRewind: (() -> Void)?) -> some View {
-        LiveTVInlineControlsOverlay(transport: LiveTVTransportControl(state: session.state),
-                                    startOver: startOver.map { action in { controls.interact(); action() } },
-                                    liveRewind: liveRewind.map { action in { controls.interact(); action() } }) {
+        LiveTVInlineControlsOverlay(transport: LiveTVTransportControl(state: session.state)) {
             controls.interact()
             session.togglePlayback()
         } leading: {
@@ -908,6 +894,7 @@ private struct LiveTVWatchArchiveChrome: View {
                             .background(.ultraThinMaterial, in: Capsule())
                             .environment(\.colorScheme, .dark)
                             .accessibilityLabel("Position \(LiveTVNowPlayingInfo.clock(position.programmeOffset)) of \(LiveTVNowPlayingInfo.clock(position.programmeDuration))")
+                        .allowsHitTesting(false) // Status only; never consume a playback tap.
                         Spacer(minLength: 0)
                     }
                     .padding(.leading, LiveTVInlineChromeMetrics.edgeInset)
@@ -930,9 +917,18 @@ private struct LiveTVWatchArchiveChrome: View {
     }
 
     private func skip(_ delta: TimeInterval, symbol: String, label: String) -> some View {
-        LiveTVInlineIconButton(symbol: symbol, label: label, identifier: delta < 0 ? "liveTVWatchSkipBack" : "liveTVWatchSkipForward") {
-            onInteract()
-            service.requestArchiveSkip(by: delta)
+        LiveTVArchiveSkipButton(label: label, identifier: delta < 0 ? "liveTVWatchSkipBack" : "liveTVWatchSkipForward",
+                                origin: delta < 0 ? .portraitBack : .portraitForward, hitSize: 44,
+                                action: {
+                                    onInteract()
+                                    service.requestArchiveSkip(by: delta)
+                                }) {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: LiveTVInlineChromeMetrics.cornerButton, height: LiveTVInlineChromeMetrics.cornerButton)
+                .background(.ultraThinMaterial, in: Circle())
+                .environment(\.colorScheme, .dark)
         }
     }
 }

@@ -6,13 +6,12 @@
 
 ## Current Rooms iOS baseline
 
-The canonical iOS branch is `kyro/ios`. Rooms Build 9 is the accepted rollback
-checkpoint. Build 14 is provisionally accepted: the owner passed nine of ten
-initial checks, reporting nearly instant catch-up seeking and normal subsequent
-playback. The Sports Hub unexpected-pause check is still open. Build 15
-failed private device acceptance (11 passed, 6 failed, 3 not tested).
-Build 16 restores and protects the Build 14 programme seek path before any
-performance work. Packaging is held for review. See
+The canonical iOS branch is `kyro/ios`. Rooms Build 9 remains a rollback
+checkpoint. The owner reinstalled Build 14 and confirmed its catch-up playback
+is noticeably more responsive than Builds 15 and 16, both rejected. Build 14 is
+the authoritative runtime and playback baseline. The Sports Hub unexpected-pause
+check is still open. Build 17 restores that baseline and adds acknowledgement
+to the existing catch-up buttons; packaging is held for review. See
 [release records](RELEASES.md) and the [official roadmap](ROADMAP.md).
 
 ## Historical stable iOS baseline

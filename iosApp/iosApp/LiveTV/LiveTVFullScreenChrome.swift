@@ -9,8 +9,9 @@ import SwiftUI
 /// and quality, Channels and LIVE on the right. The centre carries only the transport. Everything
 /// fades together; connecting, buffering and failures are drawn by the player outside this view.
 ///
-/// Live playback has no scrubber. A supported live programme can enter its archive via Rewind.
-/// Archive playback gets the existing draggable bar, 10-second skips and Return to Live.
+/// Live-only playback shows the bar without a thumb and the channel step around Pause, because
+/// nothing can be scrubbed. Archive playback (catch-up, Start Over) gets a draggable bar, 10-second
+/// skips, time behind live and a LIVE control that returns to the live stream.
 enum LiveTVPlayerChromeMetrics {
     static let button: CGFloat = 44
     static let step: CGFloat = 52
@@ -154,7 +155,6 @@ struct LiveTVFullScreenChrome<Leading: View, TopTrailing: View, Info: View, Bott
     let centre: LiveTVPlayerCentreControls
     let onTransport: () -> Void
     let onStep: (Int) -> Void
-    let onLiveRewind: () -> Void
     let onSkip: (Double) -> Void
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let topTrailing: () -> TopTrailing
@@ -215,9 +215,7 @@ struct LiveTVFullScreenChrome<Leading: View, TopTrailing: View, Info: View, Bott
             case .channelStep:
                 sideButton("backward.end.fill", label: "Previous channel", id: "liveTVPlayerPreviousChannel") { onStep(-1) }
             case .skip:
-                sideButton("gobackward.10", label: "Back 10 seconds", id: "liveTVPlayerSkipBack") { onSkip(-10) }
-            case .liveRewind:
-                sideButton("backward.fill", label: "Rewind live", id: "liveTVPlayerRewindLive", action: onLiveRewind)
+                archiveSkipButton(back: true)
             case .transportOnly:
                 EmptyView()
             }
@@ -241,14 +239,23 @@ struct LiveTVFullScreenChrome<Leading: View, TopTrailing: View, Info: View, Bott
             case .channelStep:
                 sideButton("forward.end.fill", label: "Next channel", id: "liveTVPlayerNextChannel") { onStep(1) }
             case .skip:
-                sideButton("goforward.10", label: "Forward 10 seconds", id: "liveTVPlayerSkipForward") { onSkip(10) }
-            case .liveRewind:
-                sideButton("forward.fill", label: "Fast-forward unavailable at live", id: "liveTVPlayerForwardAtLive") {}
-                    .disabled(true)
-                    .opacity(0.35)
+                archiveSkipButton(back: false)
             case .transportOnly:
                 EmptyView()
             }
+        }
+    }
+
+    private func archiveSkipButton(back: Bool) -> some View {
+        LiveTVArchiveSkipButton(label: back ? "Back 10 seconds" : "Forward 10 seconds",
+                                identifier: back ? "liveTVPlayerSkipBack" : "liveTVPlayerSkipForward",
+                                origin: back ? .fullscreenBack : .fullscreenForward,
+                                hitSize: LiveTVPlayerChromeMetrics.step,
+                                action: { onSkip(back ? -10 : 10) }) {
+            Image(systemName: back ? "gobackward.10" : "goforward.10")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.45), radius: 6)
         }
     }
 

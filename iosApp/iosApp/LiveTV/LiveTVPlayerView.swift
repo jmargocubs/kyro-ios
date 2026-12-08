@@ -801,7 +801,7 @@ struct LiveTVPlayerView: View {
         return sports.phase == .presented && sports.context != nil
     }
 
-    private func chromeLayout(offersLiveRewind: Bool) -> LiveTVPlayerChromeLayout {
+    private var chromeLayout: LiveTVPlayerChromeLayout {
         let context: LiveTVPlayerChromeLayout.Context
         if let sports = service?.sportsPlayback, sports.phase == .presented, let event = sports.context {
             context = .sports(streamCount: event.eventSwitchRows.count)
@@ -809,11 +809,10 @@ struct LiveTVPlayerView: View {
             context = .liveTV
         }
         return LiveTVPlayerChromeLayout(
-            context: context, state: session.state, canStepChannels: false,
+            context: context, state: session.state, canStepChannels: service != nil,
             supportsPictureInPicture: pictureInPicture.isSupported && pictureInPicture.hasSource,
             showsRotate: orientation.showsRotateControl,
-            playback: playbackMode, offersPanel: programmePanelAvailable,
-            offersLiveRewind: offersLiveRewind)
+            playback: playbackMode, offersPanel: programmePanelAvailable)
     }
 
     /// Build 165: the in-player panel (Programmes for Live TV, Game for Sports) needs the service.
@@ -873,20 +872,8 @@ struct LiveTVPlayerView: View {
         "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 
-    @ViewBuilder
     private var fullScreenChrome: some View {
-        if let service, !isSportsPresented, session.activeArchive == nil {
-            LiveTVProgrammePlayerControls(service: service, channel: channel, model: programmeModel) { plan, startOver, rewind in
-                fullScreenChrome(startOver: plan?.startOver == nil ? nil : { startOver("fullscreen") },
-                                 liveRewind: plan?.rewind == nil ? nil : { rewind("fullscreen") })
-            }
-        } else {
-            fullScreenChrome(startOver: nil, liveRewind: nil)
-        }
-    }
-
-    private func fullScreenChrome(startOver: (() -> Void)?, liveRewind: (() -> Void)?) -> some View {
-        let layout = chromeLayout(offersLiveRewind: liveRewind != nil)
+        let layout = chromeLayout
         return LiveTVFullScreenChrome(
             isVisible: controls.isVisible,
             transport: LiveTVTransportControl(state: session.state),
@@ -896,10 +883,6 @@ struct LiveTVPlayerView: View {
                 session.togglePlayback()
             },
             onStep: stepChannel,
-            onLiveRewind: {
-                controls.interact()
-                liveRewind?()
-            },
             onSkip: { delta in
                 controls.interact()
                 guard let service else { return }
@@ -933,12 +916,6 @@ struct LiveTVPlayerView: View {
                     } : nil)
             }
         } bottomLeading: {
-            if let startOver {
-                LiveTVStartOverButton {
-                    controls.interact()
-                    startOver()
-                }
-            }
             ForEach(layout.leadingActions, id: \.self) { action in
                 leadingAction(action)
             }

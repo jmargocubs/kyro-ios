@@ -207,8 +207,8 @@ enum LiveTVBuild14PlaybackHostChecks {
         await seekingWhilePaused()
         await seekCancellation()
         await seekDelayedAndMissingCompletion()
-        #if KYRO_BUILD16_ENTRY_HOST_TESTS
-        await correctiveProgrammeEntry()
+        #if KYRO_ARCHIVE_INPUT_HOST_TESTS
+        await measuredInputFeedback()
         #endif
         surfaceStatus()
         await controlsDoNotPopUpOnBuffering()
@@ -621,69 +621,61 @@ enum LiveTVBuild14PlaybackHostChecks {
         measure("cancellation: Stop and Return to Live prevent pending provider calls; channel switch prevents stale landing")
     }
 
-    #if KYRO_BUILD16_ENTRY_HOST_TESTS
-    static func correctiveProgrammeEntry() async {
-        let now = start.addingTimeInterval(377)
-        let end = start.addingTimeInterval(3600)
-        let support = LiveTVArchiveSupport(source: .xtream, days: 1)
-        let programme = EPGProgram(channelID: "fixture", start: start, end: end, title: "Fixture", summary: nil)
-        func plan(at time: Date = now, timeline: [EPGProgram] = [programme], zone: Bool = true,
-                  advertised: Bool? = nil) -> LiveTVProgrammePlayerActions {
-            let listings = advertised.map { [XtreamArchiveListing(program: programme, hasArchive: $0,
-                                                                   observedOffsetSeconds: nil)] } ?? []
-            return .init(timeline: .make(guide: timeline, archive: listings, support: support,
-                                         panelZoneKnown: zone, now: time),
-                         channelID: channel(1).id, streamID: 1, now: time)
-        }
-        check(plan().startOver?.start == start, "Start Over names the same current programme as the guide")
-        check(plan(advertised: false).startOver == nil && plan(advertised: false).rewind == nil,
-              "provider rejection flag suppresses both actions")
-        check(plan(timeline: []).startOver == nil && plan(zone: false).startOver == nil,
-              "no programme or unknown provider clock means no Start Over")
-        check(plan(at: end).startOver == nil, "a programme ending during a tap is no longer current")
-        check(plan(at: start.addingTimeInterval(99)).rewind == nil, "never pick a different programme near a boundary")
-        guard let entry = plan().startOver, let rewind = plan().rewind else { preconditionFailure("fixture can enter archive") }
-        check(rewind.kind == .startOver && rewind.programmeID == entry.id && rewind.programmeEnd == end
-              && rewind.requestStart == start.addingTimeInterval(240),
-              "live rewind uses a bounded minute of the current programme, not a channel timeline")
-
-        func centre(mode: LiveTVPlaybackPosition.Mode, rewind: Bool, sports: Bool = false) -> LiveTVPlayerCentreControls {
-            LiveTVPlayerChromeLayout(context: sports ? .sports(streamCount: 2) : .liveTV,
-                                     state: .playing, canStepChannels: false, supportsPictureInPicture: true,
-                                     showsRotate: true, playback: mode, offersLiveRewind: rewind).centre
-        }
-        check(centre(mode: .live, rewind: true) == .liveRewind
-              && centre(mode: .live, rewind: false) == .transportOnly,
-              "live transport never maps playback controls to channel navigation")
-        check(centre(mode: .catchup, rewind: true) == .skip && centre(mode: .startOver, rewind: true) == .skip,
-              "archive transport takes precedence and routes to programme skips")
-        check(centre(mode: .live, rewind: true, sports: true) == .transportOnly, "Sports keeps its original transport")
-
+    #if KYRO_ARCHIVE_INPUT_HOST_TESTS
+    @inline(never)
+    static func measuredInputFeedback() async {
         let clock = TestClock()
         let engine = FakeEngine()
-        let session = await playing(clock, engine)
-        let restart = LiveTVArchiveRequest(kind: .startOver, channelID: channel(1).id, streamID: 1,
-                                           programmeID: entry.id, programmeTitle: entry.title,
-                                           programmeStart: entry.start, programmeEnd: entry.end)
-        session.playArchive(channel(1), url: archiveURL(restart), request: restart)
+        let (session, seeks, rerequests) = await archiveFixture(clock, engine)
+        let routes: [(LiveTVArchiveSkipInput.Origin, TimeInterval)] = [
+            (.portraitBack, -10), (.portraitForward, 10), (.fullscreenBack, -10), (.fullscreenForward, 10)
+        ]
+        var timings: [[UInt64]] = [[], []]
+        var acknowledged = 0
+        var commands = 0
+        for i in 0..<320 {
+            let withFeedback = i % 2
+            let (origin, delta) = routes[(i / 2) % routes.count]
+            engine.position = 120
+            let before = DispatchTime.now().uptimeNanoseconds
+            let dispatch = {
+                let received = DispatchTime.now().uptimeNanoseconds
+                timings[withFeedback].append(received - before)
+                commands += 1
+                seeks.skip(by: delta, at: watchingAt)
+            }
+            if withFeedback == 1 {
+                LiveTVArchiveSkipInput.activate(origin, acknowledge: { acknowledged += 1 }, dispatch: dispatch)
+            } else {
+                dispatch() // Build 14: native action invokes the exact same coordinator directly.
+            }
+            check(session.playbackPosition == 120 + delta, "pending target is visible before the native action returns")
+            await settle()
+            check(engine.position == 120 + delta && session.pendingArchivePosition == nil,
+                  "the exact engine landing matches both input routes")
+        }
+        check(acknowledged == 160 && commands == 320, "one acknowledgement and dispatch per registered activation")
+        engine.position = 120
+        engine.holdsSeeks = true
+        for (origin, delta) in routes + [(.portraitBack, -10), (.portraitBack, -10)] {
+            LiveTVArchiveSkipInput.activate(origin, acknowledge: { acknowledged += 1 }) {
+                commands += 1
+                seeks.skip(by: delta, at: watchingAt)
+            }
+        }
+        check(acknowledged == 166 && commands == 326 && session.playbackPosition == 100,
+              "all rapid presses individually acknowledge and accumulate before engine receipt")
         await settle()
-        engine.onPhase?(.playing)
+        check(engine.heldSeekCount == 1 && engine.position == 120, "acknowledgement is independent of engine landing")
+        engine.holdsSeeks = false
+        engine.releaseSeeks()
         await settle()
-        check(session.activeArchive == restart && restart.requestStart == start && offset(session) == 0,
-              "guide-style Start Over enters the programme at engine offset zero")
-        session.play(channel(1))
-        await settle()
-        engine.onPhase?(.playing)
-        await settle()
-        session.togglePlayback()
-        session.playArchive(channel(1), url: archiveURL(rewind), request: rewind, continuation: true)
-        await settle()
-        check(session.activeArchive == rewind && session.state == .paused && session.surfaceStatus == .none,
-              "same-channel direct entry preserves pause with no transient overlay")
-        check(offset(session) == 240 && engine.maximumOpenConnections == 1, "fixture lands on the requested minute")
-        session.play(channel(1))
-        await settle()
-        check(session.activeArchive == nil, "Return to Live leaves the archive")
+        check(engine.position == 100 && rerequests() == 0 && engine.urls.count == 1,
+              "rapid native input lands at the net target without reload")
+        for (index, label) in ["Build 14-style direct", "Build 17 acknowledged"].enumerated() {
+            let ordered = timings[index].sorted()
+            measure("\(label): n=\(ordered.count) activation-to-dispatch host median=\(ordered[ordered.count / 2]) ns p90=\(ordered[ordered.count * 9 / 10]) ns (excludes touch, display and engine)")
+        }
         session.stop()
     }
     #endif

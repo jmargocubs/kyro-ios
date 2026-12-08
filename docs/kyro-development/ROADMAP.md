@@ -5,11 +5,10 @@ translations. This backlog follows the [Build 14 audit](audit/KYRO-X-IOS-AUDIT-R
 
 | Priority | Milestone | Exit criteria |
 |---|---|---|
-| P0 | Build 15: foundation and Live TV | Reproducible Rooms identity, contamination-safe IPA tooling, host regressions, simple Start Over and provider rewind. Gate experimental local DVR on strict storage and cleanup bounds. |
-| P0 | Private acceptance and licensing | Review Build 15 before packaging. Test on a personal device with owner approval, including the outstanding Build 14 Sports Hub pause check. Do not distribute publicly pending licensing review; leave existing releases untouched. |
-| P0 | Build 16 corrective playback | Restore the actual Build 14 programme seek path and protect it with comparative fixtures. Correct player entry controls without changing that path. This supersedes Build 16 performance work. |
+| P0 | Build 17 restoration and responsiveness | Restore the owner-confirmed Build 14 runtime; retain Rooms identity and packaging safeguards. Add touch acknowledgement to the existing skip buttons. Builds 15 and 16 are rejected. |
+| P0 | Private acceptance and licensing | Review Build 17 before packaging. Compare directly with Build 14 on the owner's phone; the Sports Hub pause check remains open. Do not distribute publicly pending licensing review. |
 | P1 | Sports reliability | One bounded automatic switch after genuine mid-event failure to a strongly verified same-event alternative, preserving ranking. Do not switch on intentional pause, seeking, or a recoverable stall. |
-| P1 | Unified DVR follow-up | Configurable retention defaulting to Off, hard storage bound and low-space eviction, safe crash and stop cleanup, local-first seeks and provider coverage for earlier content. No permanent recordings. |
+| Deferred | New Start Over, direct live or cross-programme rewind, and local DVR | Preserve Build 14 programme-guide behavior. Reconsider only after an accepted baseline and separate review; DVR also requires a hard storage bound. |
 | P2 | Performance | Measure startup, playback responsiveness, resource usage and package size on device. Investigate resource duplication without dropping supported languages. |
 | P2 | Standard and Legacy retirement study | Inventory shared routes, preferences, backups, and migration behavior before proposing removal. Keep both in Build 15. |
 | P2 | Rooms on iPad | Plan native Rooms navigation and test iPad layouts in a separate milestone. |
@@ -26,7 +25,7 @@ are run through that chain. Build 138's obsolete release-stamp assertion
 and Builds 158–159's external feed captures are excluded. The optional
 Shazam probe requires separate audio inputs and is not part of this command.
 
-The default `Silo` iOS scheme builds Rooms 1.0.166 (16). No ad hoc identity
+The default `Silo` iOS scheme builds Rooms 1.0.166 (17). No ad hoc identity
 flags are needed. Signing and entitlements are still handled by the existing
 target configs. Compile-only command, after `cd iosApp && xcodegen generate`:
 

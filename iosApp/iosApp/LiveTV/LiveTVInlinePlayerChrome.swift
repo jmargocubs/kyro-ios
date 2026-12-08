@@ -1,4 +1,32 @@
 import SwiftUI
+#if os(iOS) || KYRO_ARCHIVE_INPUT_HOST_TESTS
+import os
+
+/// The presentation-to-command boundary, deliberately synchronous and independent of a seek.
+enum LiveTVArchiveSkipInput {
+    enum Origin: String { case portraitBack, portraitForward, fullscreenBack, fullscreenForward }
+
+    private static let trace = OSSignposter(subsystem: "com.kyro.app", category: "ArchiveSkipInput")
+
+    static func pressed(_ origin: Origin) {
+        if trace.isEnabled { trace.emitEvent("Native button pressed", "\(origin.rawValue, privacy: .public)") }
+    }
+
+    static func activate(_ origin: Origin, acknowledge: () -> Void, dispatch: () -> Void) {
+        if trace.isEnabled {
+            let id = trace.makeSignpostID()
+            trace.emitEvent("Button activated", id: id, "\(origin.rawValue, privacy: .public)")
+            acknowledge()
+            trace.emitEvent("Visual acknowledgement requested", id: id)
+            trace.emitEvent("Seek dispatch", id: id)
+            dispatch()
+        } else {
+            acknowledge()
+            dispatch()
+        }
+    }
+}
+#endif
 
 /// Sizes shared by the two inline players (the iPhone watch screen and Sports Hub), so their
 /// controls match: small glass circles at the corners and one transport control in the middle,
@@ -23,6 +51,60 @@ enum LiveTVCoverTransition {
 }
 
 #if os(iOS)
+/// Native button: the glyph animates, not the target; activation never waits for the animation.
+struct LiveTVArchiveSkipButton<Glyph: View>: View {
+    let label: String
+    let identifier: String
+    let origin: LiveTVArchiveSkipInput.Origin
+    let hitSize: CGFloat
+    let action: () -> Void
+    @ViewBuilder let glyph: () -> Glyph
+    @State private var pulse: UInt = 0
+
+    var body: some View {
+        Button {
+            LiveTVArchiveSkipInput.activate(origin, acknowledge: { pulse &+= 1 }, dispatch: action)
+        } label: {
+            glyph()
+                .overlay {
+                    Circle()
+                        .fill(.white)
+                        .frame(width: hitSize - 10, height: hitSize - 10)
+                        .keyframeAnimator(initialValue: 0.0, trigger: pulse) { highlight, opacity in
+                            highlight.opacity(opacity)
+                        } keyframes: { _ in
+                            MoveKeyframe(0.22)
+                            LinearKeyframe(0.0, duration: 0.14)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        }
+        .buttonStyle(LiveTVArchiveSkipPressStyle(hitSize: hitSize, origin: origin))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct LiveTVArchiveSkipPressStyle: ButtonStyle {
+    let hitSize: CGFloat
+    let origin: LiveTVArchiveSkipInput.Origin
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
+            .brightness(configuration.isPressed ? 0.13 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: configuration.isPressed ? 0.10 : 0.14),
+                       value: configuration.isPressed)
+            .frame(width: hitSize, height: hitSize)
+            .contentShape(Rectangle())
+            .onChange(of: configuration.isPressed) { _, pressed in
+                if pressed { LiveTVArchiveSkipInput.pressed(origin) }
+            }
+    }
+}
+
 /// A small glass circle for a corner of an inline player.
 struct LiveTVInlineIconButton: View {
     let symbol: String
@@ -52,8 +134,6 @@ struct LiveTVInlineIconButton: View {
 /// leading and trailing buttons; the transport control and gradient scrims are common.
 struct LiveTVInlineControlsOverlay<Leading: View, Trailing: View>: View {
     let transport: LiveTVTransportControl?
-    var startOver: (() -> Void)? = nil
-    var liveRewind: (() -> Void)? = nil
     let onTransport: () -> Void
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
@@ -72,44 +152,21 @@ struct LiveTVInlineControlsOverlay<Leading: View, Trailing: View>: View {
                 .padding(.horizontal, LiveTVInlineChromeMetrics.edgeInset - 5)
                 .padding(.top, LiveTVInlineChromeMetrics.edgeInset - 5)
                 Spacer(minLength: 0)
-                if let startOver {
-                    HStack {
-                        LiveTVStartOverButton(action: startOver)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, LiveTVInlineChromeMetrics.edgeInset)
-                    .background {
-                        LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
-                            .allowsHitTesting(false)
-                    }
-                }
             }
             if let transport {
-                HStack(spacing: 22) {
-                    if let liveRewind {
-                        LiveTVInlineIconButton(symbol: "backward.fill", label: "Rewind live",
-                                               identifier: "liveTVPlayerRewindLive", action: liveRewind)
-                    }
-                    Button(action: onTransport) {
-                        Image(systemName: transport.symbol)
-                            .font(.title3.weight(.bold))
-                            .frame(width: LiveTVInlineChromeMetrics.transportButton,
-                                   height: LiveTVInlineChromeMetrics.transportButton)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .environment(\.colorScheme, .dark)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.white)
-                    .accessibilityLabel(transport.accessibilityLabel)
-                    .accessibilityHint("Temporary live-stream pause; the provider may not retain paused video.")
-                    if liveRewind != nil {
-                        LiveTVInlineIconButton(symbol: "forward.fill", label: "Fast-forward unavailable at live",
-                                               identifier: "liveTVPlayerForwardAtLive") {}
-                            .disabled(true)
-                            .opacity(0.35)
-                    }
+                Button(action: onTransport) {
+                    Image(systemName: transport.symbol)
+                        .font(.title3.weight(.bold))
+                        .frame(width: LiveTVInlineChromeMetrics.transportButton,
+                               height: LiveTVInlineChromeMetrics.transportButton)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .environment(\.colorScheme, .dark)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .accessibilityLabel(transport.accessibilityLabel)
+                .accessibilityHint("Temporary live-stream pause; the provider may not retain paused video.")
             }
         }
     }

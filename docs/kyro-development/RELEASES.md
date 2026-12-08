@@ -14,9 +14,10 @@
 | 11 | `kyro-ios-v1.0.166-build11-baseline` | Live TV timing and tuning; [development record](BUILD12-LIVETV-EXTENDED.md). |
 | 12 | `kyro-ios-v1.0.166-build12-baseline` | Archive seek confirmation and load diagnostics; [report](BUILD12-LIVETV-PERFORMANCE.md). |
 | 13 | `kyro-ios-v1.0.166-build13-dev` | PiP minimize and separate portrait Stop. |
-| 14 | `kyro-ios-v1.0.166-build14-dev` | Implementation `a905e6a489a4ee91b009b9fa048c89833f92f09c`; [report](BUILD14-PLAYBACK-RELIABILITY.md). Owner: 9/10 initial physical checks passed, Sports Hub unexpected pause remains outstanding. Not fully accepted. |
-| 15 | `kyro-ios-v1.0.166-build15-dev` (local checkpoint) | Delivered privately; failed device acceptance (11 pass, 6 fail, 3 not tested). |
-| 16 | No package or tag | [Corrective playback milestone](BUILD16-PLAYBACK-CORRECTION.md). Review required before any IPA packaging. |
+| 14 | `kyro-ios-v1.0.166-build14-dev` | Owner-confirmed playback baseline after reinstall. Tagged IPA source `9512456956af84adad9c0fb1571d80d93e59eed9`; implementation `a905e6a489a4ee91b009b9fa048c89833f92f09c`. Sports Hub unexpected-pause verification remains outstanding. |
+| 15 | `kyro-ios-v1.0.166-build15-dev` | Rejected after private testing (11 pass, 6 fail, 3 not tested). |
+| 16 | `kyro-ios-v1.0.166-build16-dev` | Delivered privately and rejected; restoring the core seek functions did not establish Build 14 equivalence. |
+| 17 | Not packaged | [Complete Build 14 restoration and touch feedback](BUILD17-RESTORATION-AND-RESPONSIVENESS.md); review before private packaging. |
 
 ## 1. Release Verification Record Schema
 

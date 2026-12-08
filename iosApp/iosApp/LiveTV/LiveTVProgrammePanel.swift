@@ -41,7 +41,6 @@ final class LiveTVProgrammeTimelineModel {
     func cancel() {
         loadTask?.cancel()
         loadTask = nil
-        if isLoadingArchive { channelID = nil }
     }
 
     /// The timeline at `now` for `channel`, from the guide plus whatever the archive returned.
@@ -52,76 +51,6 @@ final class LiveTVProgrammeTimelineModel {
         return LiveTVProgrammeTimeline.make(guide: guide, archive: channelID == channel.id ? listings : [],
                                             support: channelID == channel.id ? support : nil,
                                             panelZoneKnown: service.archive.panelZone(for: channel) != nil, now: now)
-    }
-}
-
-/// Computes the same live entry options in both player surfaces, off the tuning path.
-struct LiveTVProgrammePlayerControls<Content: View>: View {
-    let service: LiveTVService
-    let channel: LiveTVChannel
-    let model: LiveTVProgrammeTimelineModel
-    @ViewBuilder let content: (LiveTVProgrammePlayerActions?, @escaping (String) -> Void,
-                               @escaping (String) -> Void) -> Content
-
-    var body: some View {
-        if isLiveOnChannel {
-            TimelineView(.periodic(from: .now, by: 15)) { context in
-                content(actions(at: context.date), startOver, rewind)
-            }
-            .task(id: channel.id) { model.load(channel, service: service) }
-        } else {
-            content(nil, startOver, rewind)
-        }
-    }
-
-    private var isLiveOnChannel: Bool {
-        let session = service.playerSession
-        return session.activeArchive == nil && session.playbackChannel?.id == channel.id
-            && (session.state == .playing || session.state == .paused)
-    }
-
-    private func actions(at now: Date) -> LiveTVProgrammePlayerActions? {
-        guard isLiveOnChannel, model.channelID == channel.id else { return nil }
-        return LiveTVProgrammePlayerActions(timeline: model.timeline(for: channel, service: service, now: now),
-                                             channelID: channel.id, streamID: channel.streamID, now: now)
-    }
-
-    private func startOver(origin: String) {
-        let now = Date.now
-        guard let entry = actions(at: now)?.startOver else { return }
-        let start = Int(entry.start.timeIntervalSince1970.rounded(.down))
-        let session = service.playerSession
-        session.recordPlaybackEvent("programme_start_over", "origin=\(origin) requested_s=\(start) request_min=\(start / 60)")
-        let accepted = service.playFromArchive(entry, on: channel)
-        session.recordPlaybackEvent("programme_start_over_dispatch", "accepted=\(accepted ? 1 : 0)")
-    }
-
-    private func rewind(origin: String) {
-        let now = Date.now
-        guard let request = actions(at: now)?.rewind else { return }
-        let session = service.playerSession
-        session.recordPlaybackEvent("programme_live_rewind", "origin=\(origin) requested_min=\(Int(now.timeIntervalSince1970 / 60)) request_min=\(Int(request.requestStart.timeIntervalSince1970 / 60)) path=provider")
-        let accepted = service.startArchive(request, on: channel, continuation: true)
-        session.recordPlaybackEvent("programme_live_rewind_dispatch", "accepted=\(accepted ? 1 : 0)")
-    }
-}
-
-struct LiveTVStartOverButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label("detail.startOver", systemImage: "arrow.counterclockwise")
-                .labelStyle(.titleAndIcon)
-                .fixedSize(horizontal: true, vertical: false)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("liveTVPlayerStartOver")
     }
 }
 
