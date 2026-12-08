@@ -18,12 +18,17 @@ extension LiveTVPlayerSession {
         let coordinator = PictureInPictureCoordinator.shared
         guard coordinator.isSupported,
               let aether = (engine as? AetherLiveTVEngine)?.engine else { return }
-        if coordinator.isEngaged, !coordinator.ownsEngagedSession(self) { return }
+        if coordinator.isEngaged, !coordinator.ownsEngagedSession(self) {
+            controller.record("pip_bind_skipped", "reason=other_owner")
+            return
+        }
+        if !coordinator.isBound(to: self) { controller.record("pip_bound") }
         coordinator.bind(
             engine: aether,
             owner: self,
             onEngagementEnded: { [weak self, weak presentation] in
                 guard let self, let presentation else { return }
+                self.controller.record("pip_engagement_ended", "still_bound=\(coordinator.isBound(to: self) ? 1 : 0)")
                 // A torn-down coordinator (sign-out, profile or server change) is never a window the
                 // user closed, so it must stop playback even with a return pending.
                 _ = presentation.engagementEnded(isStillBound: coordinator.isBound(to: self))

@@ -90,19 +90,20 @@ struct LiveTVInlineControlsOverlay<Leading: View, Trailing: View>: View {
     }
 }
 
-/// Connecting, buffering and failure status for an inline player, in one compact glass panel.
+/// First-connection and failure status for an inline player, in one compact glass panel.
+///
+/// Build 14 (owner decision): nothing is drawn while playback buffers, seeks or reconnects. The
+/// video and the normal transport controls stay clean; the session's diagnostics keep the detail.
 struct LiveTVInlineStatusOverlay<Actions: View>: View {
     let state: LiveTVPlaybackState
     let errorMessage: String?
     @ViewBuilder let failureActions: () -> Actions
 
     var body: some View {
-        switch state {
-        case .connecting:
+        switch LiveTVSurfaceStatus(state: state) {
+        case .initialConnection:
             panel { ProgressView("Connecting…").tint(.white).font(.footnote) }
-        case .buffering:
-            panel { ProgressView("Buffering…").tint(.white).font(.footnote) }
-        case .failed:
+        case .failure:
             panel {
                 VStack(spacing: 8) {
                     Text(errorMessage ?? LiveTVPlaybackFailure.unknown.message)
@@ -111,7 +112,7 @@ struct LiveTVInlineStatusOverlay<Actions: View>: View {
                         .controlSize(.small)
                 }
             }
-        case .playing, .paused, .stopped:
+        case .none:
             EmptyView()
         }
     }

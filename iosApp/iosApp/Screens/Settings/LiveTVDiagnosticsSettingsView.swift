@@ -9,6 +9,8 @@ struct LiveTVDiagnosticsSettingsView: View {
     @Bindable var service: LiveTVService
     @AppStorage(KyroPerformanceDiagnostics.defaultsKey) private var performanceOverlayEnabled = false
     @State private var journalCopyStatus: String?
+    /// Build 14: the prepared playback diagnostics report, shared as text.
+    @State private var playbackReport: String?
     /// Build 165: advertised versus verified catch-up for the selected provider.
     @State private var catchup: LiveTVArchiveCenter.Diagnostics?
     #if KYRO_INTERNAL_EPG_STORAGE_TOGGLE
@@ -45,11 +47,22 @@ struct LiveTVDiagnosticsSettingsView: View {
                     journalCopyStatus = lines == 0 ? "The log is empty." : "Copied \(lines) lines."
                 }
                 .accessibilityIdentifier("kyroCopyLifecycleLog")
+                Button("Prepare Playback Diagnostics") {
+                    playbackReport = makePlaybackReport()
+                }
+                .accessibilityIdentifier("kyroPreparePlaybackDiagnostics")
+                if let playbackReport {
+                    ShareLink(item: playbackReport,
+                              preview: SharePreview("Kyro playback diagnostics")) {
+                        Label("Share Playback Diagnostics", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("kyroSharePlaybackDiagnostics")
+                }
             } header: {
                 Text("Logs")
                     .foregroundStyle(Color.siloSecondaryText)
             } footer: {
-                Text(journalCopyStatus ?? LiveTVDiagnosticsCopy.logNote)
+                Text(journalCopyStatus ?? LiveTVDiagnosticsCopy.logNote + " " + LiveTVDiagnosticsCopy.playbackReportNote)
                     .foregroundStyle(Color.siloSecondaryText)
             }
             .listRowBackground(Color.siloGroupedCell)
@@ -107,6 +120,20 @@ struct LiveTVDiagnosticsSettingsView: View {
         .navigationTitle(LiveTVDiagnosticsCopy.title)
         .siloNavigationTitleDisplayMode(.inline)
         .siloToolbarColorSchemeDark()
+    }
+}
+
+extension LiveTVDiagnosticsSettingsView {
+    /// Build 14: commands with their source, engine phases, seeks, recoveries and PiP ownership for
+    /// the current and recent Live TV sessions. Redacted; never leaves the device unless shared.
+    fileprivate func makePlaybackReport() -> String {
+        let info = Bundle.main.infoDictionary
+        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        return LiveTVPlaybackDiagnosticsReport.make(
+            appVersion: version, generatedAt: .now,
+            snapshot: LiveTVPlaybackDiagnosticsReport.snapshot(of: service.playerSession.controller),
+            events: LiveTVPlaybackEventLog.shared.entries,
+            journal: KyroLifecycleJournal.contents())
     }
 }
 
@@ -182,9 +209,10 @@ enum LiveTVDiagnosticsCopy {
     static let rowSubtitle = "Performance overlay, playback log and catch-up"
     static let searchTerms = ["live tv diagnostics", "performance overlay", "performance", "frame pacing",
                               "playback log", "sports log", "copy log", "lifecycle log", "debug",
-                              "catch-up", "catch up", "archive", "timeshift"]
+                              "catch-up", "catch up", "archive", "timeshift", "playback diagnostics", "seek", "pause"]
     static let performanceOverlayNote = "Shows frame pacing, main-thread stalls and guide update counts in a corner of the screen. Tap the overlay to copy a report; press and hold to reset it. Takes effect after force-quitting and reopening Kyro. Leave it off for normal use."
     static let catchupNote = "What the selected provider advertises for catch-up, and whether an archive request has played on this device. Advertised support comes from the channel list; it is verified only after a catch-up or Start Over request reaches playing video. Refresh the provider to update the advertised counts. No stream, channel or account details."
     static let logNote = "Picture in Picture, app, audio and Live TV session events, and why tennis statistics were or were not found. No stream, channel or account details. Paste it into a message after a test."
+    static let playbackReportNote = "Playback Diagnostics adds who paused, resumed or stopped playback and why, every seek with its outcome, buffering, recovery and Picture in Picture ownership, with addresses and credentials removed."
 }
 #endif

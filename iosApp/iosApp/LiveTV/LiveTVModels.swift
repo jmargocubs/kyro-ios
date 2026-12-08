@@ -716,9 +716,165 @@ enum LiveTVStreamRoute: Equatable, Sendable {
 /// AetherEngine's `PlaybackPhase`, mirrored so the playback policy has no engine dependency.
 enum LiveTVEnginePhase: Equatable, Sendable {
     case idle, loading, playing, paused, rebuffering
+    /// Build 14: the engine is positioning after a seek. Not a rebuffer: it is not counted as a
+    /// stall and changes nothing the viewer sees, but it is bounded by the stall timer.
+    case seeking
     case stalled(reconnecting: Bool)
     case ended
     case failed(LiveTVPlaybackFailure, detail: String?)
+
+    var journalLabel: String {
+        switch self {
+        case .idle: "idle"
+        case .loading: "loading"
+        case .playing: "playing"
+        case .paused: "paused"
+        case .rebuffering: "rebuffering"
+        case .seeking: "seeking"
+        case .stalled(let reconnecting): reconnecting ? "stalled_reconnecting" : "stalled"
+        case .ended: "ended"
+        case .failed: "failed"
+        }
+    }
+}
+
+/// Build 14: who asked for a transport change. Every play, pause, resume and stop the Live TV
+/// controller performs or observes is written with one of these, so a device log can say why
+/// playback paused instead of only that it did.
+enum LiveTVCommandSource: String, Sendable {
+    /// A control the viewer touched in the app.
+    case viewer
+    /// AVKit's Picture in Picture window (its Play and Pause reach the engine directly).
+    case pictureInPicture = "pip"
+    /// An audio-session interruption (call, Siri, another app's audio).
+    case interruption
+    /// The audio output disappeared (headphones unplugged).
+    case routeLost = "route_lost"
+    /// Radio or a podcast started and Live TV yields to it.
+    case exclusivity
+    /// The engine reported a pause nobody in the app asked for.
+    case engineUnrequested = "engine_unrequested"
+    /// The controller's own bounded recovery from an unrequested pause.
+    case recovery
+    /// A new load that continues the same viewing (an archive seek's provider re-request).
+    case continuation
+    /// The service or presentation (channel change, Return to Live, closing the player).
+    case app
+    /// A player view disappearing (SwiftUI lifecycle), not a control the viewer touched.
+    case viewLifecycle = "view_lifecycle"
+}
+
+/// Build 14: a bounded, privacy-safe record of the Live TV session's commands and state changes.
+/// Opaque counters and enum labels only: never a channel name, URL, provider or account.
+@MainActor
+final class LiveTVPlaybackEventLog {
+    struct Entry: Equatable, Sendable {
+        let uptime: Double
+        /// One viewer tune: a new channel, catch-up, Start Over or Return to Live.
+        let session: Int
+        /// The engine load (playback request) the event belongs to.
+        let request: Int
+        let event: String
+        let detail: String
+
+        var line: String {
+            "t=\(String(format: "%.3f", uptime)) s=\(session) r=\(request) \(event)\(detail.isEmpty ? "" : " " + detail)"
+        }
+    }
+
+    static let shared = LiveTVPlaybackEventLog()
+    static let capacity = 400
+
+    private(set) var entries: [Entry] = []
+    /// Also writes each entry to the lifecycle journal. Tests turn it off.
+    var writesJournal = true
+
+    init(writesJournal: Bool = true) { self.writesJournal = writesJournal }
+
+    func record(session: Int, request: Int, _ event: String, _ detail: String = "",
+                uptime: Double = ProcessInfo.processInfo.systemUptime) {
+        let entry = Entry(uptime: uptime, session: session, request: request, event: event,
+                          detail: KyroLifecycleJournal.clean(detail))
+        entries.append(entry)
+        if entries.count > Self.capacity { entries.removeFirst(entries.count - Self.capacity) }
+        if writesJournal { KyroLifecycleJournal.record("livetv_pb", event, "s=\(session) r=\(request) \(entry.detail)") }
+    }
+
+    func clear() { entries.removeAll() }
+}
+
+/// Build 14: the shareable playback diagnostics report. Built from the controller's snapshot, the
+/// bounded event log and the playback categories of the lifecycle journal, then redacted again as
+/// defence in depth (the sources already avoid names and addresses): any URL, credential-looking
+/// key/value pair, IP address or long token is replaced. Local text only; nothing is sent anywhere.
+enum LiveTVPlaybackDiagnosticsReport {
+    static let journalCategories: Set<String> = ["livetv", "livetv_pb", "sports", "pip"]
+    static let maximumJournalLines = 600
+
+    struct Snapshot: Equatable, Sendable {
+        var state: String
+        var pauseSource: String
+        var session: Int
+        var request: Int
+        var archive: Bool
+        var continuation: Bool
+        var engineSeeking: Bool
+        var recoveriesUsed: Int
+    }
+
+    static func make(appVersion: String, generatedAt: Date, snapshot: Snapshot,
+                     events: [LiveTVPlaybackEventLog.Entry], journal: String) -> String {
+        var lines: [String] = []
+        lines.append("Kyro X playback diagnostics")
+        lines.append("app=\(appVersion) generated=\(ISO8601DateFormatter().string(from: generatedAt))")
+        lines.append("now: state=\(snapshot.state) pause_src=\(snapshot.pauseSource) s=\(snapshot.session) r=\(snapshot.request) "
+                     + "archive=\(snapshot.archive ? 1 : 0) continuation=\(snapshot.continuation ? 1 : 0) "
+                     + "seeking=\(snapshot.engineSeeking ? 1 : 0) recoveries=\(snapshot.recoveriesUsed)")
+        lines.append("")
+        lines.append("## Session events (\(events.count), newest last)")
+        lines.append(contentsOf: events.map(\.line))
+        lines.append("")
+        let playbackLines = journal.split(separator: "\n").filter { line in
+            let parts = line.split(separator: " ", maxSplits: 2)
+            return parts.count >= 2 && journalCategories.contains(String(parts[1]))
+        }.suffix(maximumJournalLines)
+        lines.append("## Playback journal (\(playbackLines.count) lines, newest last)")
+        lines.append(contentsOf: playbackLines.map(String.init))
+        return lines.map(redact).joined(separator: "\n") + "\n"
+    }
+
+    private static let patterns: [(NSRegularExpression, String)] = [
+        (#"[A-Za-z][A-Za-z0-9+.-]*://[^\s]+"#, "<url>"),
+        (#"(?i)\b(user(name)?|pass(word)?|token|auth[a-z]*|key|secret|session_?id|sig(nature)?)=[^\s&]+"#, "$1=<redacted>"),
+        (#"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b"#, "<ip>"),
+        (#"\b[A-Za-z0-9_\-]{32,}\b"#, "<token>"),
+    ].compactMap { pattern, template in
+        (try? NSRegularExpression(pattern: pattern)).map { ($0, template) }
+    }
+
+    static func redact(_ line: String) -> String {
+        patterns.reduce(line) { text, entry in
+            entry.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: entry.1)
+        }
+    }
+}
+
+/// Build 14: what the video surface may show over playback. The owner removed every transient
+/// buffering, seeking and reconnecting overlay; only a first connection with nothing on screen yet
+/// and a genuine failure are presented.
+enum LiveTVSurfaceStatus: Equatable, Sendable {
+    case none
+    /// A viewer-started connection with no picture yet (a fresh tune, channel switch, catch-up start).
+    case initialConnection
+    case failure
+
+    init(state: LiveTVPlaybackState) {
+        switch state {
+        case .connecting: self = .initialConnection
+        case .failed: self = .failure
+        case .playing, .buffering, .paused, .stopped: self = .none
+        }
+    }
 }
 
 /// A load that failed for a reason other than being superseded.
@@ -749,9 +905,12 @@ protocol LiveTVEngineDriving: AnyObject {
     /// what the forward-only source already holds; the caller then re-requests the archive.
     func seek(to seconds: Double) async -> Bool
     func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome
+    /// Build 14: the loaded source can take a seek now.
+    var isReadyForSeek: Bool { get }
 }
 
 extension LiveTVEngineDriving {
+    var isReadyForSeek: Bool { playbackPosition != nil }
     var playbackPosition: Double? { nil }
     func seek(to seconds: Double) async -> Bool { false }
     func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
@@ -778,6 +937,69 @@ enum LiveTVArchiveSeekOutcome: Equatable, Sendable {
     case unconfirmed
     /// A newer seek, a new load or a stop replaced this one. Its caller does nothing more.
     case superseded
+}
+
+/// Build 14: decides when one archive seek is over, from AetherEngine's seek events and the clock.
+/// Engine-free so it can be tested; the adapter feeds it.
+///
+/// Build 13 matched only `.programmatic` events and mapped every rejection other than
+/// "not seekable" to superseded, so a seek the engine deferred (origin `.deferred`) waited the
+/// full 8 s and one it refused for having no session was silently dropped: the press did nothing.
+/// Now any origin of ours is matched, a refusal sends the caller to a provider re-request, and the
+/// rendered position can confirm a landing when no event arrives.
+struct LiveTVSeekConfirmation: Equatable, Sendable {
+    enum Origin: Equatable, Sendable { case programmatic, deferred, other }
+    enum Signal: Equatable, Sendable {
+        case began, landed, stalled, superseded
+        case rejected(notSeekable: Bool)
+    }
+
+    let requested: Double
+    let clamped: Double
+    private(set) var ticket: UInt64?
+    private(set) var outcome: LiveTVArchiveSeekOutcome?
+    private(set) var stalledAt: Double?
+
+    init(requested: Double, clamped: Double) {
+        self.requested = requested
+        self.clamped = clamped
+    }
+
+    private func targets(_ target: Double) -> Bool {
+        abs(target - requested) < 0.001 || abs(target - clamped) < 0.001
+    }
+
+    mutating func observe(id: UInt64, origin: Origin, signal: Signal, target: Double, now: Double) {
+        guard outcome == nil else { return }
+        if let ticket {
+            guard id == ticket else { return }
+        } else {
+            guard origin != .other, targets(target) else { return }
+            ticket = id
+        }
+        switch signal {
+        case .began: break
+        case .landed: outcome = .landed
+        case .superseded: outcome = .superseded
+        case .stalled: stalledAt = now // a late landing may still come under this ticket
+        // Any refusal means the engine will not move in place: the provider must be asked again.
+        // A newer seek of ours is reported as `.superseded` on the older ticket, never as a refusal.
+        case .rejected: outcome = .refused
+        }
+    }
+
+    /// The clock reached the target with the engine settled: a landing whatever the events said.
+    mutating func observePosition(_ position: Double?, settled: Bool, startedAt: Double, now: Double) {
+        guard outcome == nil, settled, let position, now - startedAt >= LiveTVArchiveSeekPolicy.positionConfirmationDelaySeconds,
+              abs(position - clamped) <= LiveTVArchiveSeekPolicy.positionToleranceSeconds else { return }
+        outcome = .landed
+    }
+
+    /// The bounded wait is over: nothing more will be learned on this connection soon.
+    func hasExpired(startedAt: Double, now: Double) -> Bool {
+        if let stalledAt, now - stalledAt >= LiveTVArchiveSeekPolicy.stalledLandingGraceSeconds { return true }
+        return now - startedAt >= LiveTVArchiveSeekPolicy.confirmationTimeoutSeconds
+    }
 }
 
 /// Build 12: one load's way to the screen, for the lifecycle journal. Every load is timed, not
@@ -986,6 +1208,52 @@ final class LiveTVPlaybackController {
     /// Pause there drive the engine directly, never through this controller, so motion over a
     /// pause is the viewer pressing Play in the window rather than an engine resuming itself.
     @ObservationIgnored var isTransportInPictureInPicture: @MainActor () -> Bool = { false }
+    /// Build 14: the app is in the foreground. An unrequested pause is recovered only then.
+    @ObservationIgnored var isApplicationActive: @MainActor () -> Bool = { true }
+    /// Build 14: the command and state log. Production uses the shared log.
+    @ObservationIgnored var eventLog: LiveTVPlaybackEventLog = .shared
+
+    // MARK: Build 14 playback intent
+
+    /// How long an unrequested engine pause is left alone before the controller resumes it once.
+    /// Long enough for an audio interruption or route change notification that caused it to
+    /// arrive (they can land after the engine's own pause) and for the engine's own bounded
+    /// re-assert to finish; short enough that the viewer sees a hiccup, not a stopped stream.
+    static let unrequestedPauseGraceSeconds: Double = 1.0
+    /// At most this many automatic resumes in any `unrequestedPauseRecoveryWindowSeconds`, and
+    /// never two within the spacing. A rolling window, so a three-hour game keeps its protection
+    /// while a stream that keeps pausing is left to the viewer.
+    static let unrequestedPauseRecoveryBudget = 3
+    static let unrequestedPauseRecoveryWindowSeconds: Double = 600
+    static let unrequestedPauseRecoverySpacingSeconds: Double = 30
+
+    /// A viewer-visible session number for diagnostics: one per viewer tune (not per engine load).
+    @ObservationIgnored private(set) var sessionSerial = 0
+    /// Why the controller is paused, nil when it is not.
+    @ObservationIgnored private(set) var pauseSource: LiveTVCommandSource?
+    /// The engine paused without being asked and the controller has not decided yet.
+    @ObservationIgnored private var unrequestedPauseCheck: LiveTVTimerHandle?
+    /// Recoveries performed this tune, for diagnostics.
+    @ObservationIgnored private(set) var unrequestedPauseRecoveries = 0
+    @ObservationIgnored private var recentUnrequestedRecoveries: [Double] = []
+    /// The engine is positioning after a seek; the stall timer bounds it.
+    @ObservationIgnored private(set) var isEngineSeeking = false
+    /// The current load continues the same viewing (an archive seek's provider re-request):
+    /// the viewer's play or pause choice carries over and no connecting status is shown.
+    @ObservationIgnored private(set) var isContinuationLoad = false
+    /// True between a continuation load starting and its first motion.
+    @ObservationIgnored private(set) var continuationAwaitingMotion = false
+    /// True once the current load's `load` call returned.
+    @ObservationIgnored private(set) var hasLoadReturned = false
+    @ObservationIgnored private var lastLoggedEnginePhase: String?
+
+    private func log(_ event: String, _ detail: String = "") {
+        eventLog.record(session: sessionSerial, request: generation, event, detail)
+    }
+
+    /// Build 14: an event from outside the controller (seeks, PiP ownership), tagged with this
+    /// session and request.
+    func record(_ event: String, _ detail: String = "") { log(event, detail) }
 
     init(scheduler: any LiveTVScheduling) {
         self.scheduler = scheduler
@@ -1001,8 +1269,8 @@ final class LiveTVPlaybackController {
     /// Radio started: pause a playing stream, abandon one still connecting.
     private func yieldToRadio() {
         switch state {
-        case .playing, .buffering: togglePlayback()
-        case .connecting: stop()
+        case .playing, .buffering: togglePlayback(source: .exclusivity)
+        case .connecting: stop(source: .exclusivity)
         case .paused, .stopped, .failed: break
         }
     }
@@ -1016,8 +1284,11 @@ final class LiveTVPlaybackController {
 
     /// Replaying the channel that is already active is a no-op, so a restarted SwiftUI task
     /// cannot throw away a healthy stream.
+    /// Build 14: `continuation` marks a load that continues the same viewing (an archive seek's
+    /// provider re-request). It keeps the viewer's play or pause choice and shows no connecting
+    /// status; it is still bounded by the startup timeout.
     func play(channelID: String, url: URL, musicPlayback: LiveTVMusicPlayback = .standard,
-              archive: LiveTVArchiveRequest? = nil) {
+              archive: LiveTVArchiveRequest? = nil, continuation: Bool = false) {
         // Build 165: the same channel live and from its archive are different streams.
         guard activeChannelID != channelID || activeArchive != archive || !holdsAudio else { return }
         #if os(iOS)
@@ -1025,7 +1296,15 @@ final class LiveTVPlaybackController {
         #endif
         requestedMusicPlayback = musicPlayback
         playsAudioOnly = musicPlayback == .audioOnly && archive == nil
-        start(channelID: channelID, url: url, archive: archive)
+        let continues = continuation && archive != nil && activeChannelID == channelID
+            && (state == .playing || state == .buffering || state == .paused)
+        if !continues {
+            sessionSerial &+= 1
+            unrequestedPauseRecoveries = 0
+            recentUnrequestedRecoveries = []
+        }
+        start(channelID: channelID, url: url, archive: archive, continuation: continues,
+              source: continues ? .continuation : .app)
     }
 
     func retry() {
@@ -1033,13 +1312,15 @@ final class LiveTVPlaybackController {
         #if os(iOS)
         tuneID &+= 1
         #endif
-        start(channelID: channelID, url: url, archive: activeArchive)
+        sessionSerial &+= 1
+        start(channelID: channelID, url: url, archive: activeArchive, source: .viewer)
     }
 
     /// Build 165: the same archive request at another address (the panel's other URL form).
     func restartArchive(url: URL) {
         guard let channelID = activeChannelID, let activeArchive else { return }
-        start(channelID: channelID, url: url, archive: activeArchive)
+        start(channelID: channelID, url: url, archive: activeArchive, continuation: isContinuationLoad,
+              source: .app)
     }
 
     /// Shows a failure for a channel without loading it, keeping Retry available.
@@ -1049,6 +1330,8 @@ final class LiveTVPlaybackController {
         #endif
         invalidateCurrentStream()
         output?.clear(final: false)
+        pauseSource = nil
+        log("refused", "failure=\(failure)")
         if let musicPlayback {
             requestedMusicPlayback = musicPlayback
             playsAudioOnly = musicPlayback == .audioOnly
@@ -1065,23 +1348,30 @@ final class LiveTVPlaybackController {
         state = .failed
     }
 
-    func togglePlayback() {
+    func togglePlayback(source: LiveTVCommandSource = .viewer) {
         switch state {
         case .playing, .buffering:
             systemPauseAwaitingResume = false
             interruptionMayResumeAutomatically = false
+            cancelUnrequestedPauseCheck()
             cancelStallTimer()
+            isEngineSeeking = false
+            pauseSource = source
             state = .paused
+            log("cmd_pause", "src=\(source.rawValue)")
             output?.pause()
         case .paused:
-            if hasStartedPlayback && !sourceLostWhilePaused {
-                systemPauseAwaitingResume = false
-                announcePlaybackStart()
-                state = .playing
-                output?.resume()
+            if continuationAwaitingMotion, !sourceLostWhilePaused {
+                // Build 14: a seek re-request that has not moved yet. Play continues it rather
+                // than restarting it, and the startup bound still applies.
+                resumeCommand(source: source, to: .buffering)
+                armContinuationTimer()
+            } else if hasStartedPlayback && !sourceLostWhilePaused {
+                resumeCommand(source: source, to: .playing)
             } else if let channelID = activeChannelID, let url = activeURL {
                 // Paused before the first frame, or the source died meanwhile: reconnect.
-                start(channelID: channelID, url: url, archive: activeArchive)
+                log("cmd_reconnect", "src=\(source.rawValue) source_lost=\(sourceLostWhilePaused ? 1 : 0)")
+                start(channelID: channelID, url: url, archive: activeArchive, source: source)
             }
         case .failed:
             retry()
@@ -1090,7 +1380,19 @@ final class LiveTVPlaybackController {
         }
     }
 
-    func stop() {
+    private func resumeCommand(source: LiveTVCommandSource, to next: LiveTVPlaybackState) {
+        systemPauseAwaitingResume = false
+        interruptionMayResumeAutomatically = false
+        cancelUnrequestedPauseCheck()
+        pauseSource = nil
+        announcePlaybackStart()
+        state = next
+        log("cmd_resume", "src=\(source.rawValue)")
+        output?.resume()
+    }
+
+    func stop(source: LiveTVCommandSource = .app) {
+        if activeChannelID != nil { log("cmd_stop", "src=\(source.rawValue) state=\(state)") }
         invalidateCurrentStream()
         output?.clear(final: true)
         activeChannelID = nil
@@ -1099,6 +1401,7 @@ final class LiveTVPlaybackController {
         hasStartedPlayback = false
         systemPauseAwaitingResume = false
         interruptionMayResumeAutomatically = false
+        pauseSource = nil
         state = .stopped
         errorMessage = nil
         failureDetail = nil
@@ -1106,12 +1409,25 @@ final class LiveTVPlaybackController {
 
     /// An audio interruption began or the output route disappeared. Live TV stays paused until
     /// the viewer resumes it, the same explicit-resume rule Silo applies to its transports.
+    ///
+    /// Build 14: the engine observes the same interruption and can publish its own pause first.
+    /// That pause is then still unrequested and undecided; the interruption claims it here, so
+    /// the recovery never resumes over an interruption and its end can still resume.
     func pauseForSystemInterruption(canResumeAutomatically: Bool = true) {
+        let source: LiveTVCommandSource = canResumeAutomatically ? .interruption : .routeLost
         switch state {
         case .connecting, .playing, .buffering:
             systemPauseAwaitingResume = state != .connecting
             interruptionMayResumeAutomatically = systemPauseAwaitingResume && canResumeAutomatically
+            pauseSource = source
+            log("cmd_pause", "src=\(source.rawValue)")
             pauseForSystem()
+        case .paused where pauseSource == .engineUnrequested:
+            cancelUnrequestedPauseCheck()
+            systemPauseAwaitingResume = true
+            interruptionMayResumeAutomatically = canResumeAutomatically
+            pauseSource = source
+            log("pause_claimed", "src=\(source.rawValue)")
         case .stopped, .paused, .failed: break
         }
     }
@@ -1120,39 +1436,59 @@ final class LiveTVPlaybackController {
     /// and only when AVAudioSession explicitly permits resumption.
     func resumeAfterSystemInterruption() {
         guard interruptionMayResumeAutomatically, systemPauseAwaitingResume, state == .paused else { return }
-        systemPauseAwaitingResume = false
-        interruptionMayResumeAutomatically = false
-        announcePlaybackStart()
-        state = .playing
-        output?.resume()
+        resumeCommand(source: .interruption, to: .playing)
     }
 
     // MARK: Engine events, tagged with the generation current when the engine published them
 
     func phaseChanged(_ phase: LiveTVEnginePhase, generation: Int) {
-        guard generation == self.generation, state != .stopped, state != .failed else { return }
+        guard generation == self.generation, state != .stopped, state != .failed else {
+            if generation != self.generation { eventLog.record(session: sessionSerial, request: generation, "stale_event", "phase=\(phase.journalLabel)") }
+            return
+        }
+        if lastLoggedEnginePhase != phase.journalLabel {
+            lastLoggedEnginePhase = phase.journalLabel
+            log("engine_phase", "\(phase.journalLabel) state=\(state)")
+        }
         switch phase {
         case .playing:
+            isEngineSeeking = false
             if state == .paused {
+                let fromWindow = isTransportInPictureInPicture()
                 // The viewer's pause stands, including over an engine's automatic resume.
-                guard systemPauseAwaitingResume || isTransportInPictureInPicture() else {
+                // Build 14: an unrequested engine pause is not the viewer's; the engine's own
+                // recovery (its stall re-assert) resuming it is accepted.
+                guard systemPauseAwaitingResume || fromWindow || pauseSource == .engineUnrequested else {
+                    log("engine_resume_refused", "pause_src=\(pauseSource?.rawValue ?? "none")")
+                    markStarted()
+                    continuationAwaitingMotion = false
                     output?.pause()
                     return
                 }
                 // AVKit's PiP Play reached the engine directly: after an interruption with no
                 // ended event, or after a pause made in the window or in the app. The motion
                 // shows the source is still alive.
+                log("engine_resume_accepted", "src=\(fromWindow ? "pip" : (pauseSource?.rawValue ?? "none"))")
+                cancelUnrequestedPauseCheck()
                 systemPauseAwaitingResume = false
                 interruptionMayResumeAutomatically = false
                 sourceLostWhilePaused = false
+                pauseSource = nil
                 announcePlaybackStart()
             }
-            if !hasStartedPlayback, let activeArchive { onArchiveEvent?(.started(activeArchive)) }
-            hasStartedPlayback = true
+            markStarted()
+            continuationAwaitingMotion = false
             isRetuneInFlight = false
             cancelStartupTimer()
             cancelStallTimer()
+            if state != .playing { log("motion", "from=\(state)") }
             state = .playing
+        case .seeking:
+            // Build 14: a seek is not a rebuffer. Nothing visible changes; the stall timer bounds it.
+            if state == .playing || state == .buffering {
+                isEngineSeeking = true
+                armStallTimer()
+            }
         case .loading, .rebuffering, .stalled:
             // Connecting: the startup timer decides. Paused: the viewer's choice stands.
             if state == .playing {
@@ -1160,8 +1496,18 @@ final class LiveTVPlaybackController {
                 armStallTimer()
             }
         case .paused:
-            // Nothing in Live TV paused it: an interruption, a lost route, or the system.
-            if state == .playing || state == .buffering { pauseForSystem() }
+            // Build 14: nothing in Live TV asked for this. Before, the controller paused the
+            // engine again on top of it (counting it as a user pause inside the engine and
+            // ending the engine's own recovery) and then paused every later motion as well, so
+            // the stream stayed paused until the viewer pressed Play.
+            guard state == .playing || state == .buffering else { break }
+            if isTransportInPictureInPicture() {
+                // AVKit's Pause in the window is the viewer's.
+                acceptExternalPause(source: .pictureInPicture)
+            } else {
+                acceptExternalPause(source: .engineUnrequested)
+                scheduleUnrequestedPauseCheck()
+            }
         case .ended:
             // Build 165: an archive that played to its end finished, it did not fail.
             if let activeArchive, hasStartedPlayback {
@@ -1214,6 +1560,13 @@ final class LiveTVPlaybackController {
     func loadReturned(generation: Int) {
         guard generation == self.generation else { return }
         isRetuneInFlight = false
+        hasLoadReturned = true
+        // Build 14: a seek re-request made while the viewer had paused stays paused; the engine
+        // autostarts every load, so hold it before any sound plays.
+        if continuationAwaitingMotion, state == .paused {
+            log("continuation_held_paused")
+            output?.pause()
+        }
     }
 
     /// The engine also publishes the same failure as a phase; the generation bump in `fail`
@@ -1225,9 +1578,17 @@ final class LiveTVPlaybackController {
 
     // MARK: Private
 
-    private func start(channelID: String, url: URL, archive: LiveTVArchiveRequest? = nil) {
-        announcePlaybackStart()
+    private func start(channelID: String, url: URL, archive: LiveTVArchiveRequest? = nil,
+                       continuation: Bool = false, source: LiveTVCommandSource = .app) {
+        // Build 14: a continuation keeps the viewer's choice. An unrequested or system pause is
+        // not the viewer's, so it does not carry into a new load.
+        let keepsPause = continuation && state == .paused
+            && (pauseSource == .viewer || pauseSource == .pictureInPicture || pauseSource == .exclusivity)
+        if !keepsPause { announcePlaybackStart() }
         invalidateCurrentStream()
+        isContinuationLoad = continuation
+        continuationAwaitingMotion = continuation
+        hasLoadReturned = false
         activeChannelID = channelID
         activeArchive = archive
         activeURL = url
@@ -1246,19 +1607,103 @@ final class LiveTVPlaybackController {
             state = .failed
             return
         }
-        state = .connecting
+        if continuation {
+            // The picture stays as it was while the new request connects: no connecting status,
+            // and the transport control stays available.
+            if keepsPause {
+                state = .paused
+            } else {
+                pauseSource = nil
+                systemPauseAwaitingResume = false
+                interruptionMayResumeAutomatically = false
+                state = .buffering
+                armContinuationTimer()
+            }
+        } else {
+            pauseSource = nil
+            systemPauseAwaitingResume = false
+            interruptionMayResumeAutomatically = false
+            state = .connecting
+            armContinuationTimer()
+        }
+        log("load", "src=\(source.rawValue) archive=\(archive == nil ? 0 : 1) continuation=\(continuation ? 1 : 0) paused=\(keepsPause ? 1 : 0)")
+        output?.load(url, generation: generation)
+    }
+
+    /// The startup bound for a fresh connection, and for a continuation the viewer wants playing.
+    private func armContinuationTimer() {
+        cancelStartupTimer()
         let current = generation
         startupTimer = scheduler.schedule(after: Self.startupTimeoutSeconds) { [weak self] in
             self?.startupTimerFired(generation: current)
         }
-        output?.load(url, generation: current)
     }
 
     private func pauseForSystem() {
         cancelStartupTimer()
         cancelStallTimer()
+        cancelUnrequestedPauseCheck()
+        isEngineSeeking = false
         state = .paused
         output?.pause()
+    }
+
+    private func markStarted() {
+        if !hasStartedPlayback, let activeArchive { onArchiveEvent?(.started(activeArchive)) }
+        hasStartedPlayback = true
+    }
+
+    /// Build 14: the engine is already paused; record why without pausing it again.
+    private func acceptExternalPause(source: LiveTVCommandSource) {
+        cancelStartupTimer()
+        cancelStallTimer()
+        isEngineSeeking = false
+        systemPauseAwaitingResume = false
+        interruptionMayResumeAutomatically = false
+        pauseSource = source
+        state = .paused
+        log("engine_paused", "src=\(source.rawValue) active=\(isApplicationActive() ? 1 : 0)")
+    }
+
+    private func scheduleUnrequestedPauseCheck() {
+        cancelUnrequestedPauseCheck()
+        let current = generation
+        unrequestedPauseCheck = scheduler.schedule(after: Self.unrequestedPauseGraceSeconds) { [weak self] in
+            self?.unrequestedPauseCheckFired(generation: current)
+        }
+    }
+
+    private func cancelUnrequestedPauseCheck() {
+        unrequestedPauseCheck?.cancel()
+        unrequestedPauseCheck = nil
+    }
+
+    /// One bounded resume of a pause nobody asked for: not in the background, not in Picture in
+    /// Picture, not after an interruption claimed it, at most `unrequestedPauseRecoveryBudget` per
+    /// tune and `unrequestedPauseRecoverySpacingSeconds` apart. Anything else stays paused for the
+    /// viewer, with the reason in the log. Never a repeating timer: each resume needs a new pause.
+    private func unrequestedPauseCheckFired(generation: Int) {
+        guard generation == self.generation else { return }
+        unrequestedPauseCheck = nil
+        guard state == .paused, pauseSource == .engineUnrequested else { return }
+        recentUnrequestedRecoveries.removeAll { scheduler.now - $0 >= Self.unrequestedPauseRecoveryWindowSeconds }
+        let spacingOK = recentUnrequestedRecoveries.last.map { scheduler.now - $0 >= Self.unrequestedPauseRecoverySpacingSeconds } ?? true
+        let reason: String? = if !isApplicationActive() { "background" }
+            else if isTransportInPictureInPicture() { "pip" }
+            else if sourceLostWhilePaused { "source_lost" }
+            else if recentUnrequestedRecoveries.count >= Self.unrequestedPauseRecoveryBudget { "budget" }
+            else if !spacingOK { "spacing" }
+            else { nil }
+        if let reason {
+            log("recovery_skipped", "reason=\(reason) used=\(unrequestedPauseRecoveries)")
+            return
+        }
+        unrequestedPauseRecoveries += 1
+        recentUnrequestedRecoveries.append(scheduler.now)
+        let next: LiveTVPlaybackState = hasStartedPlayback ? .buffering : .connecting
+        resumeCommand(source: .recovery, to: next)
+        // The resume is bounded the same way as any other wait for motion.
+        if next == .buffering { armStallTimer() } else { armContinuationTimer() }
     }
 
     private func deferredRetuneFired(generation: Int) {
@@ -1283,12 +1728,14 @@ final class LiveTVPlaybackController {
     private func startupTimerFired(generation: Int) {
         guard generation == self.generation else { return }
         startupTimer = nil
-        guard state == .connecting else { return }
+        // Build 14: a continuation that the viewer wants playing is bounded the same way.
+        guard state == .connecting || (continuationAwaitingMotion && state == .buffering) else { return }
+        log("timeout", "kind=startup continuation=\(continuationAwaitingMotion ? 1 : 0)")
         fail(.startupTimeout, detail: nil)
     }
 
     private func armStallTimer() {
-        guard state == .buffering, stallTimer == nil else { return }
+        guard state == .buffering || (isEngineSeeking && state == .playing), stallTimer == nil else { return }
         let current = generation
         stallTimer = scheduler.schedule(after: Self.stallTimeoutSeconds) { [weak self] in
             self?.stallTimerFired(generation: current)
@@ -1298,11 +1745,13 @@ final class LiveTVPlaybackController {
     private func stallTimerFired(generation: Int) {
         guard generation == self.generation else { return }
         stallTimer = nil
-        guard state == .buffering else { return }
-        fail(.stalled, detail: nil)
+        guard state == .buffering || (isEngineSeeking && state == .playing) else { return }
+        log("timeout", "kind=\(isEngineSeeking ? "seek" : "stall")")
+        fail(.stalled, detail: isEngineSeeking ? "seek" : nil)
     }
 
     private func fail(_ failure: LiveTVPlaybackFailure, detail: String?) {
+        log("failed", "failure=\(failure) started=\(hasStartedPlayback ? 1 : 0)")
         #if os(iOS) || KYRO_STANDALONE_TESTS
         KyroLifecycleJournal.record("livetv", "session_failed", "\(failure) detail=\(detail ?? "none")")
         if !playsAudioOnly, requestedMusicPlayback.canFallBack(after: failure, detail: detail),
@@ -1332,6 +1781,11 @@ final class LiveTVPlaybackController {
         generation &+= 1
         cancelStartupTimer()
         cancelStallTimer()
+        cancelUnrequestedPauseCheck()
+        isEngineSeeking = false
+        isContinuationLoad = false
+        continuationAwaitingMotion = false
+        lastLoggedEnginePhase = nil
         deferredRetune?.cancel()
         deferredRetune = nil
         isRetuneInFlight = false
@@ -1345,6 +1799,20 @@ final class LiveTVPlaybackController {
     private func cancelStallTimer() {
         stallTimer?.cancel()
         stallTimer = nil
+    }
+}
+
+/// Build 14: the session is what the archive seek coordinator drives.
+extension LiveTVPlayerSession: LiveTVArchiveSeekSession {}
+
+extension LiveTVPlaybackDiagnosticsReport {
+    /// Build 14: the controller's state for the report header.
+    @MainActor
+    static func snapshot(of controller: LiveTVPlaybackController) -> Snapshot {
+        Snapshot(state: "\(controller.state)", pauseSource: controller.pauseSource?.rawValue ?? "none",
+                 session: controller.sessionSerial, request: controller.generation,
+                 archive: controller.activeArchive != nil, continuation: controller.isContinuationLoad,
+                 engineSeeking: controller.isEngineSeeking, recoveriesUsed: controller.unrequestedPauseRecoveries)
     }
 }
 
@@ -1459,7 +1927,10 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 
     /// Build 165: plays `request` from the channel's archive through the same engine and session.
     /// The live stream stops first (one connection to the provider at a time).
-    func playArchive(_ channel: LiveTVChannel, url: URL, request: LiveTVArchiveRequest) {
+    /// Build 14: `continuation` is an archive seek's provider re-request: the same viewing, so the
+    /// viewer's pause carries over and no connecting status shows. The seek coordinator sets the
+    /// landing target for the new request once it starts.
+    func playArchive(_ channel: LiveTVChannel, url: URL, request: LiveTVArchiveRequest, continuation: Bool = false) {
         #if os(iOS)
         playbackChannel = channel
         #endif
@@ -1470,9 +1941,24 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
             return
         }
         nextLoadPurpose = Self.archivePurpose(request)
-        controller.play(channelID: channel.id, url: url, archive: request)
+        controller.play(channelID: channel.id, url: url, archive: request, continuation: continuation)
         nextLoadPurpose = nil
     }
+
+    /// Build 14: what the video surface shows. A continuation never shows connecting.
+    var surfaceStatus: LiveTVSurfaceStatus { LiveTVSurfaceStatus(state: controller.state) }
+
+    /// Build 14: the loaded archive can take a seek now (its load returned and nothing failed).
+    var isArchiveSeekReady: Bool {
+        guard controller.activeArchive != nil, let engine, controller.hasLoadReturned else { return false }
+        return engine.isReadyForSeek
+            && (controller.state == .playing || controller.state == .paused || controller.state == .buffering)
+    }
+
+    func recordPlaybackEvent(_ event: String, _ detail: String) { controller.record(event, detail) }
+
+    /// Build 14: the engine's own position, without the pending seek target.
+    var observedEnginePosition: Double? { engine?.playbackPosition }
 
     /// Build 165: another URL form for the archive request that just failed to start.
     func restartArchive(url: URL) {
@@ -1492,7 +1978,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         guard let serial = beginArchiveSeek(toEnginePosition: max(0, seconds)) else { return false }
         let outcome = await performArchiveSeek(serial: serial)
         // This entry point has no re-request of its own to hand the pending position to.
-        if outcome == .refused, isLatestArchiveSeek(serial) { pendingArchivePosition = nil }
+        if outcome == .refused || outcome == .unconfirmed, isLatestArchiveSeek(serial) { pendingArchivePosition = nil }
         return outcome == .landed
     }
 
@@ -1519,7 +2005,9 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         let outcome = await engine.seekArchivePosition(to: target)
         guard serial == archiveSeekSerial, controller.generation == generation,
               controller.activeArchive == request else { return .superseded }
-        if outcome != .refused { pendingArchivePosition = nil }
+        // Build 14: a refused or unconfirmed seek keeps its target for the recovery that follows
+        // (a re-request); the coordinator abandons it when no recovery happens.
+        if outcome == .landed || outcome == .superseded { pendingArchivePosition = nil }
         return outcome
     }
 
@@ -1556,7 +2044,11 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
         if controller.state == .failed { retry() } else { controller.togglePlayback() }
     }
 
-    func stop() { startupTrace?.finish(.incomplete); startupTrace = nil; controller.stop() }
+    func stop(source: LiveTVCommandSource = .app) {
+        startupTrace?.finish(.incomplete)
+        startupTrace = nil
+        controller.stop(source: source)
+    }
 
     // MARK: LiveTVPlaybackOutput
 
@@ -1742,7 +2234,7 @@ final class LiveTVPlayerSession: LiveTVPlaybackOutput {
 }
 
 /// Auto-hiding player controls. Controls hide after a short idle period, and only while video is
-/// playing with no overlay open. Connecting, buffering, paused and failed always show them.
+/// playing or buffering with no overlay open. Connecting, paused and failed always show them.
 /// The model owns one cancellable, generation-tagged timer and never touches playback.
 @MainActor
 @Observable
@@ -1765,7 +2257,11 @@ final class LiveTVControlsVisibility {
         self.scheduler = scheduler
     }
 
-    private var mayAutoHide: Bool { state == .playing && !isOverlayPresented && !isAccessibilityPinned }
+    /// Build 14: buffering hides like playing. Forcing the controls up on every rebuffer brought
+    /// chrome back over the video each time the stream hiccuped, another transient pop-up.
+    private var mayAutoHide: Bool {
+        (state == .playing || state == .buffering) && !isOverlayPresented && !isAccessibilityPinned
+    }
 
     /// Call when the playback state or the presence of a sheet changes, and when a player appears.
     /// A player opened over a stream that is already playing sees no state change; without this

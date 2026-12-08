@@ -327,13 +327,17 @@ enum KyroBuild162HostChecks {
         clock.advance(1.1)
         check(!controls.isVisible, "and it still hides after a full idle period")
 
-        for state in [LiveTVPlaybackState.paused, .buffering, .connecting, .failed] {
+        // Build 14: buffering hides like playing (a rebuffer no longer brings the chrome back).
+        for state in [LiveTVPlaybackState.paused, .connecting, .failed] {
             controls.update(state: state, isOverlayPresented: false)
             clock.advance(10)
             check(controls.isVisible && !controls.isHideTimerArmed, "\(state) keeps the controls visible")
             controls.toggle()
             check(controls.isVisible, "a tap cannot hide them while \(state)")
         }
+        controls.update(state: .buffering, isOverlayPresented: false)
+        clock.advance(10)
+        check(!controls.isVisible, "buffering lets the controls hide")
         controls.update(state: .playing, isOverlayPresented: true)
         clock.advance(10)
         check(controls.isVisible, "an open sheet keeps the controls visible")

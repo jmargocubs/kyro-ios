@@ -467,12 +467,14 @@ enum KyroBuild166LiveTVHostChecks {
         check(watch.contains("guard pictureInPicture.ownsEngagedSession(session)")
               && watch.contains("presentation.pictureInPictureStartedFromControl()"),
               "the existing PiP handoff closes the cover into browsing without stopping playback")
-        check(player.contains("liveTVPlayerStop") && player.contains("session.stop()"),
+        check(player.contains("liveTVPlayerStop") && player.contains("session.stop(source: .viewer)"),
               "explicit Stop remains distinct from minimize")
         check(inlineChrome.contains(".padding(.top, 44)"),
               "inline status is placed above, not beneath, the centered transport")
-        check(player.contains("case .stalled: break // The same ticket may land late")
-              && player.contains("ContinuousClock.now + .seconds(8)"),
+        // Build 14: the late-landing and bound rules moved into `LiveTVSeekConfirmation`, which the
+        // Build 14 host checks exercise directly; the adapter only feeds it.
+        check(player.contains("LiveTVSeekConfirmation(requested: seconds, clamped: clamped)")
+              && player.contains("confirmation.hasExpired(startedAt: startedAt, now: now)"),
               "seek confirmation accepts a late landing after a stall, then resolves unconfirmed within a bound")
     }
 }

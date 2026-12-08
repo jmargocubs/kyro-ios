@@ -147,6 +147,10 @@ final class LiveTVService {
         return session
     }()
     #if os(iOS)
+    /// Build 14: archive seeks over the one session; the re-request continues the same viewing.
+    @ObservationIgnored private(set) lazy var archiveSeeks = LiveTVArchiveSeekCoordinator(
+        session: playerSession,
+        rerequest: { [weak self] request in self?.continueArchive(request) ?? false })
     /// Ordinary Live TV reliability history (`LiveTVChannelHealth`), from the session's own states.
     @ObservationIgnored private var channelHealthRecorder = LiveTVChannelHealthRecorder()
 

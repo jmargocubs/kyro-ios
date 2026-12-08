@@ -387,8 +387,12 @@ enum LiveTVBuild12PlaybackHostChecks {
 
         let stalled = session.beginArchiveSeek(toEnginePosition: 52)!
         engine.forcedOutcome = .unconfirmed
+        // Build 14: an unconfirmed seek is not a landing, but it is no longer silently dropped:
+        // its target stays pending for the coordinator to reconcile or re-request.
         check(await session.performArchiveSeek(serial: stalled) == .unconfirmed
-              && !session.isLatestArchiveSeek(stalled), "timeout is not a landing or a provider re-request")
+              && session.isLatestArchiveSeek(stalled) && session.playbackPosition == 52,
+              "timeout is not a landing, and its target waits for recovery")
+        session.abandonArchiveSeek(stalled)
         engine.forcedOutcome = nil
 
         // The old Bool entry point keeps its contract for existing callers.

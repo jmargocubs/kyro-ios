@@ -86,46 +86,46 @@ final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
         await seekArchivePosition(to: seconds) == .landed
     }
 
+    var isReadyForSeek: Bool { engine.isSessionReady }
+
+    /// Build 14: `LiveTVSeekConfirmation` decides; this only feeds it AetherEngine's seek events
+    /// (main actor, in order) and the settled clock. The wait is bounded and never blocks the
+    /// viewer: the session's pending target already shows, and a newer press supersedes this one.
     func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
         guard engine.isSessionReady else { return .unconfirmed }
-        let clamped = max(0, min(seconds, engine.duration))
-        var ticket: UInt64?
-        var outcome: LiveTVArchiveSeekOutcome?
+        let clamped = engine.duration > 0 ? max(0, min(seconds, engine.duration)) : max(0, seconds)
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        var confirmation = LiveTVSeekConfirmation(requested: seconds, clamped: clamped)
         let watcher = engine.seekEvents.sink { event in
-            if let ticket {
-                guard event.id == ticket else { return }
-                switch event.outcome {
-                case .began: break
-                case .landed: outcome = .landed
-                case .superseded: outcome = .superseded
-                case .stalled: break // The same ticket may land late; keep listening.
-                case .rejected(let reason):
-                    outcome = reason == .sourceNotSeekable ? .refused : .superseded
-                }
-            } else {
-                guard event.origin == .programmatic,
-                      abs(event.target - seconds) < 0.001 || abs(event.target - clamped) < 0.001 else { return }
-                switch event.outcome {
-                case .began: ticket = event.id
-                case .rejected(let reason):
-                    ticket = event.id
-                    outcome = reason == .sourceNotSeekable ? .refused : .superseded
-                default: break
-                }
+            let origin: LiveTVSeekConfirmation.Origin = switch event.origin {
+            case .programmatic: .programmatic
+            case .deferred: .deferred
+            case .nativeScrub: .other
             }
+            let signal: LiveTVSeekConfirmation.Signal = switch event.outcome {
+            case .began: .began
+            case .landed: .landed
+            case .stalled: .stalled
+            case .superseded: .superseded
+            case .rejected(let reason): .rejected(notSeekable: reason == .sourceNotSeekable)
+            }
+            confirmation.observe(id: event.id, origin: origin, signal: signal, target: event.target,
+                                 now: ProcessInfo.processInfo.systemUptime)
         }
         defer { watcher.cancel() }
         await engine.seek(to: seconds, exact: true)
-        // Aether's async call starts positioning; it is not its completion signal. Keep the
-        // ticket subscription alive through a late landing after `.stalled`, but never reload on
-        // timeout: native recovery may still finish on this connection. The service's seek serial
-        // bounds the pending UI target and drops it when this bounded wait returns unconfirmed.
-        let deadline = ContinuousClock.now + .seconds(8)
-        while outcome == nil, ContinuousClock.now < deadline {
+        while confirmation.outcome == nil {
             if Task.isCancelled { return .superseded }
-            try? await Task.sleep(for: .milliseconds(50))
+            let now = ProcessInfo.processInfo.systemUptime
+            let settled: Bool = switch engine.playbackPhase {
+            case .playing, .paused: true
+            default: false
+            }
+            confirmation.observePosition(engine.clock.currentTime, settled: settled, startedAt: startedAt, now: now)
+            if confirmation.outcome != nil || confirmation.hasExpired(startedAt: startedAt, now: now) { break }
+            try? await Task.sleep(for: .milliseconds(100))
         }
-        return outcome ?? .unconfirmed
+        return confirmation.outcome ?? .unconfirmed
     }
 
     func play() { engine.play() }
@@ -146,7 +146,8 @@ final class AetherLiveTVEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
         case .loading: .loading
         case .playing: .playing
         case .paused: .paused
-        case .seeking, .rebuffering: .rebuffering
+        case .seeking: .seeking
+        case .rebuffering: .rebuffering
         case .stalled(let reconnecting): .stalled(reconnecting: reconnecting)
         case .ended: .ended
         // `errorInfo` is assigned before the state it describes.
@@ -324,6 +325,8 @@ extension LiveTVPlayerSession {
         )
         #if os(iOS)
         reference.session = session
+        // Build 14: an unrequested pause is recovered only while Kyro is in the foreground.
+        session.controller.isApplicationActive = { UIApplication.shared.applicationState == .active }
         #endif
         return session
     }
@@ -510,7 +513,7 @@ struct LiveTVPlayerView: View {
                     } else {
                         Button {
                             controls.cancel()
-                            session.stop()
+                            session.stop(source: .viewer)
                             #if os(iOS)
                             orientationCoordinator.deactivatePlayer()
                             #endif
@@ -736,7 +739,7 @@ struct LiveTVPlayerView: View {
             // cover that is no longer the current presentation owns nothing: its dismissal can
             // finish after a restore or a new selection has started the next one.
             if onCollapse == nil, shouldStopOnDisappear {
-                session.stop()
+                session.stop(source: .viewLifecycle)
             }
             #if os(iOS)
             orientationCoordinator.deactivatePlayer()
@@ -1001,7 +1004,7 @@ struct LiveTVPlayerView: View {
         } else {
             Button {
                 controls.cancel()
-                session.stop()
+                session.stop(source: .viewer)
                 orientationCoordinator.deactivatePlayer()
                 dismiss()
             } label: {
@@ -1093,14 +1096,14 @@ struct LiveTVPlayerView: View {
     }
     #endif
 
+    /// Build 14 (owner decision): only a first connection and a genuine failure are drawn over the
+    /// video. Buffering, seeking and reconnecting show nothing; diagnostics keep the detail.
     @ViewBuilder
     private var statusOverlay: some View {
-        switch session.state {
-        case .connecting:
+        switch session.surfaceStatus {
+        case .initialConnection:
             statusCapsule("Connecting…")
-        case .buffering:
-            statusCapsule(isArchiveSeekInFlight ? "Seeking…" : "Buffering…")
-        case .failed:
+        case .failure:
             VStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.title2)
                 Text(session.errorMessage ?? LiveTVPlaybackFailure.unknown.message)
@@ -1137,7 +1140,7 @@ struct LiveTVPlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.top, 82)
             .padding(.horizontal, 28)
-        case .playing, .paused, .stopped:
+        case .none:
             EmptyView()
         }
     }
@@ -1152,12 +1155,6 @@ struct LiveTVPlayerView: View {
             .padding(.top, 82)
     }
 
-    private var isArchiveSeekInFlight: Bool {
-        guard session.activeArchive != nil,
-              let engine = (session.engine as? AetherLiveTVEngine)?.engine else { return false }
-        if case .seeking = engine.playbackPhase { return true }
-        return false
-    }
 }
 
 /// Hosts Aether's decoded subtitle cue stream over the Live TV surface. Aether deliberately keeps

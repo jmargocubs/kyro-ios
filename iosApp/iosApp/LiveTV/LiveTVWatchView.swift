@@ -158,7 +158,7 @@ struct LiveTVWatchView: View {
             KyroLifecycleJournal.record("livetv", "watch_disappear",
                                         "\(LiveTVPresentation.journalName(presentation.phase)) epoch=\(presentedEpoch ?? -1) pip_engaged=\(isPictureInPictureEngaged) app=\(KyroLifecycleJournal.applicationStateName()) stop=\(stops)")
             if stops {
-                session.stop()
+                session.stop(source: .viewLifecycle)
             }
         }
         .fullScreenCover(isPresented: Binding(
@@ -424,7 +424,7 @@ struct LiveTVWatchView: View {
     /// Explicit close is separate from the expanded player's minimize chevron.
     private func close() {
         controls.cancel()
-        session.stop()
+        session.stop(source: .viewer)
         dismiss()
     }
 
