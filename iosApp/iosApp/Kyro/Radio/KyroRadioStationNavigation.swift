@@ -111,7 +111,9 @@ enum KyroRadioStationPresentation {
         guard distinct(track.title, from: names) != nil else { return nil }
         let artist = track.artist.flatMap { distinct($0, from: names + [track.title]) }
         let album = track.album.flatMap { distinct($0, from: names + [track.title]) }
-        return KyroRadioTrack(title: track.title, artist: artist, album: album, source: track.source)
+        var shown = KyroRadioTrack(title: track.title, artist: artist, album: album, source: track.source)
+        shown.releaseYear = album == nil ? nil : track.releaseYear
+        return shown
     }
 }
 

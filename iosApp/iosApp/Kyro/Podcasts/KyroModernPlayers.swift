@@ -596,6 +596,7 @@ struct KyroRadioModernPlayer: View {
                         .background(KyroModernStyle.card(cornerRadius: 16))
                     volume
                     if let station = player.station {
+                        KyroIPTVNowPlayingExtras(station: station, failed: transportSymbol == "arrow.clockwise", tint: .white)
                         KyroRadioProgrammeSection(station: station, card: true).id(station.id)
                     }
                 }
@@ -727,41 +728,39 @@ private struct KyroRadioModernInfo: View {
     let player: KyroRadioPlayer
 
     var body: some View {
+        let station = player.station
+        let track = player.state == .playing ? KyroRadioStationPresentation.track(player.track, station: station) : nil
         VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(track?.title ?? KyroRadioStationPresentation.title(station))
+                    .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let artist = track?.artist {
+                    Text(artist).font(.body).foregroundStyle(KyroModernStyle.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
             HStack(spacing: 8) {
                 status
+                if track != nil {
+                    Text(KyroRadioStationPresentation.title(station))
+                        .font(.subheadline).foregroundStyle(KyroModernStyle.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
             }
-            Text(KyroRadioStationPresentation.title(player.station))
-                .font(.title2.weight(.bold))
-                .lineLimit(3)
-                .accessibilityAddTraits(.isHeader)
+            if let track { KyroRadioTrackContext(track: track, tint: KyroModernStyle.secondary) }
             if let position = KyroRadioStationNavigator.shared.positionText {
                 Text(position).font(.caption).foregroundStyle(KyroModernStyle.tertiary).lineLimit(1)
             }
-            if let track = KyroRadioStationPresentation.track(player.track, station: player.station), player.state == .playing {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("NOW PLAYING").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(KyroModernStyle.tertiary)
-                    Text(track.title).font(.headline).lineLimit(2)
-                    if let artist = track.artist {
-                        Text(artist).font(.body).foregroundStyle(KyroModernStyle.secondary).lineLimit(2)
-                    }
-                    if let album = track.album {
-                        Text(album).font(.footnote).foregroundStyle(KyroModernStyle.tertiary).lineLimit(1)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            } else if case .failed(let error) = player.state {
+            if case .failed(let error) = player.state {
                 Label(error.message, systemImage: "exclamationmark.circle")
                     .font(.footnote).foregroundStyle(KyroModernStyle.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let detail = KyroRadioStationPresentation.detail(player.station) {
+            } else if track == nil, let detail = KyroRadioStationPresentation.detail(station) {
                 Text(detail).font(.body).foregroundStyle(KyroModernStyle.secondary).lineLimit(2)
-            }
-            if player.station?.iptv != nil {
-                KyroIPTVNowPlayingExtras(station: player.station, failed: { if case .failed = player.state { true } else { false } }(),
-                                         tint: .white)
-                    .foregroundStyle(KyroModernStyle.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

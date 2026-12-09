@@ -876,12 +876,12 @@ private struct LiveTVWatchArchiveChrome: View {
     let onInteract: () -> Void
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1, paused: !isVisible)) { context in
-            let position = LiveTVPlaybackPosition.archive(request, enginePosition: service.playerSession.playbackPosition,
-                                                          now: context.date)
-            ZStack {
-                LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom)
-                    .allowsHitTesting(false)
+        ZStack {
+            LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .center, endPoint: .bottom)
+                .allowsHitTesting(false)
+            TimelineView(.animation(minimumInterval: 1, paused: !isVisible)) { context in
+                let position = LiveTVPlaybackPosition.archive(request, enginePosition: service.playerSession.playbackPosition,
+                                                              now: context.date)
                 VStack(spacing: 0) {
                     HStack {
                         Text(position.behindLiveText
@@ -907,10 +907,10 @@ private struct LiveTVWatchArchiveChrome: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 2)
                 }
-                HStack(spacing: 96) {
-                    skip(-10, symbol: "gobackward.10", label: "Back 10 seconds")
-                    skip(10, symbol: "goforward.10", label: "Forward 10 seconds")
-                }
+            }
+            HStack(spacing: 96) {
+                skip(-10, symbol: "gobackward.10", label: "Back 10 seconds")
+                skip(10, symbol: "goforward.10", label: "Forward 10 seconds")
             }
         }
         .accessibilityIdentifier("liveTVWatchArchiveChrome")
@@ -919,6 +919,7 @@ private struct LiveTVWatchArchiveChrome: View {
     private func skip(_ delta: TimeInterval, symbol: String, label: String) -> some View {
         LiveTVArchiveSkipButton(label: label, identifier: delta < 0 ? "liveTVWatchSkipBack" : "liveTVWatchSkipForward",
                                 origin: delta < 0 ? .portraitBack : .portraitForward, hitSize: 44,
+                                onPress: onInteract,
                                 action: {
                                     onInteract()
                                     service.requestArchiveSkip(by: delta)

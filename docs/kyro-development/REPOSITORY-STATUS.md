@@ -1,7 +1,9 @@
 # Kyro X iOS Repository Status
 
-Last verified: 2026-12-08. This is an organizational and provenance record, not
-an authorization to build, package, publish, or begin feature work.
+The migration snapshot below was verified 2026-12-08. For the current
+development checkpoint, local artifact evidence and physical acceptance
+status, see the [Build 19 development report](BUILD19-DEVELOPMENT.md).
+This is a provenance record, not an authorization to package or publish.
 
 ## Canonical development environment
 

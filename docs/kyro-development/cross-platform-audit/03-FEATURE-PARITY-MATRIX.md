@@ -5,6 +5,10 @@ The authoritative, complete matrix is machine-readable:
 - [feature-parity.csv](feature-parity.csv) — 97 rows, one per feature.
 - [feature-parity.json](feature-parity.json) — same data as objects.
 
+The [Build 19 Radio capability matrix](../BUILD19-DEVELOPMENT.md#radio-capability-and-fallback)
+records the iOS shared-feed change and the read-only tvOS follow-up. The
+original audit snapshot below remains unchanged.
+
 Columns: `Feature, FunctionalArea, iOSStatus, tvOSStatus, SourceEvidence,
 RelevantCommitOrFile, PhysicalAcceptance, PreferredImplementation,
 RecommendedDirection, PortingComplexity, RegressionRisk, Priority,

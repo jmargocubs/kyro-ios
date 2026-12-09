@@ -20,13 +20,22 @@ enum KyroXMPlaylist {
         let track: Track
     }
     struct StationPage: Decodable { let channel: Channel; let results: [Play] }
+    struct Feed: Decodable {
+        let results: [Play]
+
+        func evaluate(channel: Channel, now: Date) -> Evaluation {
+            let slug = channel.deeplink.lowercased()
+            return KyroXMPlaylist.evaluate(plays: results.filter { $0.channelId?.lowercased() == slug },
+                                            channel: channel, now: now)
+        }
+    }
     struct Listing: Sendable {
         let track: KyroRadioTrack
         let start: Date
         let expires: Date
     }
 
-    static let stationFloor: TimeInterval = 60
+    static let feedFloor: TimeInterval = 120
     private static let brands: Set<String> = ["siriusxm", "sirius", "xm", "sxm", "radio"]
     private static let regions: Set<String> = ["us", "usa", "ca", "uk", "en"]
     private static let quality: Set<String> = ["hd", "fhd", "sd", "uhd", "4k", "hevc", "raw", "backup"]
@@ -85,11 +94,16 @@ enum KyroXMPlaylist {
         }
         guard page.channel.id == channel.id, page.channel.deeplink.lowercased() == channel.deeplink.lowercased(),
               page.channel.number == channel.number else { return .init(listing: nil, reason: "channel_mismatch") }
-        let plays = page.results.filter { $0.channelId == nil || $0.channelId?.lowercased() == channel.deeplink.lowercased() }.compactMap { play -> (Play, Date)? in
+        return evaluate(plays: page.results.filter { $0.channelId == nil || $0.channelId?.lowercased() == channel.deeplink.lowercased() },
+                        channel: channel, now: now)
+    }
+
+    private static func evaluate(plays: [Play], channel: Channel, now: Date) -> Evaluation {
+        let dated = plays.compactMap { play -> (Play, Date)? in
             guard let start = date(play.timestamp) else { return nil }
             return (play, start)
-        }.sorted { $0.1 > $1.1 }
-        guard let newest = plays.first else { return .init(listing: nil, reason: "no_channel_play") }
+        }
+        guard let newest = dated.max(by: { $0.1 < $1.1 }) else { return .init(listing: nil, reason: "no_channel_play") }
         let age = now.timeIntervalSince(newest.1)
         guard (0..<360).contains(age) else {
             return .init(listing: nil, reason: age < 0 ? "future" : "expired", age: Int(age.rounded(.down)))
@@ -149,7 +163,7 @@ enum KyroXMPlaylist {
     }
 }
 
-/// One current-station request, only while a SiriusXM station is playing. No background catalog scan,
+/// One shared recent-play feed, only while a SiriusXM station is playing. No background catalog scan,
 /// older-page crawl, second IPTV reader, credentials, or persistent storage.
 actor KyroXMPlaylistClient {
     #if os(iOS)
@@ -167,9 +181,9 @@ actor KyroXMPlaylistClient {
     private var directoryRetry = Date.distantPast
     private var directoryFallbackUntil = Date.distantPast
     private var directoryLoading = false
-    private var stationCache: (path: String, data: Data, usableUntil: Date)?
-    private var nextStationRequest = Date.distantPast
-    private var stationLoading = false
+    private var feedCache: (feed: KyroXMPlaylist.Feed, usableUntil: Date)?
+    private var nextFeedRequest = Date.distantPast
+    private var feedLoading = false
     private let session: URLSession
     private let now: @Sendable () -> Date
     private let log: @Sendable (String, String) -> Void
@@ -184,7 +198,7 @@ actor KyroXMPlaylistClient {
     func current(name: String, guideID: String?) async -> Result {
         guard !Task.isCancelled else { return .init(listing: nil, delay: 120, reason: "cancelled") }
         guard let channels = await readDirectory() else {
-            return .init(listing: nil, delay: delay(until: directoryRetry), reason: "directory_unavailable")
+            return .init(listing: nil, delay: max(10, delay(until: directoryRetry)), reason: "directory_unavailable")
         }
         guard !Task.isCancelled else { return .init(listing: nil, delay: 120, reason: "cancelled") }
         guard let channel = KyroXMPlaylist.resolve(name: name, guideID: guideID, directory: channels) else {
@@ -194,14 +208,16 @@ actor KyroXMPlaylistClient {
         guard channel.deeplink.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
             return .init(listing: nil, delay: 600, reason: "invalid_slug")
         }
-        log("identity", "slug=\(channel.deeplink) number=\(Int(channel.number) ?? 0)")
-        let result = await readStation(channel)
-        guard !Task.isCancelled else { return .init(listing: nil, delay: delay(until: nextStationRequest), reason: "cancelled") }
+        log("identity", "resolved")
+        let result = await readFeed(channel)
+        guard !Task.isCancelled else { return .init(listing: nil, delay: delay(until: nextFeedRequest), reason: "cancelled") }
         log("track", "reason=\(result.reason) age_s=\(result.age.map(String.init) ?? "unknown")")
-        return .init(listing: result.listing, delay: delay(until: nextStationRequest), reason: result.reason)
+        return .init(listing: result.listing, delay: delay(until: nextFeedRequest), reason: result.reason)
     }
 
-    private func delay(until deadline: Date) -> TimeInterval { max(KyroXMPlaylist.stationFloor, deadline.timeIntervalSince(now())) }
+    // A cached response may be reused midway through the global request interval.
+    // Wake at the remaining deadline, not another full interval after that cache hit.
+    private func delay(until deadline: Date) -> TimeInterval { max(1, deadline.timeIntervalSince(now())) }
 
     func directoryForSearch() async -> [KyroXMPlaylist.Channel]? { await readDirectory() }
 
@@ -236,38 +252,36 @@ actor KyroXMPlaylistClient {
         return accepted
     }
 
-    private func readStation(_ channel: KyroXMPlaylist.Channel) async -> KyroXMPlaylist.Evaluation {
-        let path = "/api/station/" + channel.deeplink
+    private func readFeed(_ channel: KyroXMPlaylist.Channel) async -> KyroXMPlaylist.Evaluation {
         let time = now()
-        if let stationCache, stationCache.path == path, time < stationCache.usableUntil {
-            log("cache", "station=hit")
-            return KyroXMPlaylist.evaluate(stationCache.data, channel: channel, now: time)
+        if let feedCache, time < feedCache.usableUntil {
+            log("cache", "feed=hit")
+            return feedCache.feed.evaluate(channel: channel, now: time)
         }
-        guard !stationLoading, time >= nextStationRequest else {
-            let reason = stationLoading ? "in_flight" : "backoff"
-            log("cache", "station=\(reason) delay_s=\(Int(min(delay(until: nextStationRequest), 86_400)))")
+        guard !feedLoading, time >= nextFeedRequest else {
+            let reason = feedLoading ? "in_flight" : "backoff"
+            log("cache", "feed=\(reason) delay_s=\(Int(min(delay(until: nextFeedRequest), 86_400)))")
             return .init(listing: nil, reason: reason)
         }
-        stationLoading = true
-        defer { stationLoading = false }
-        nextStationRequest = time.addingTimeInterval(KyroXMPlaylist.stationFloor)
-        let response = await fetch(path, kind: "station")
-        // Preserve a server deadline even if the station switched during delivery.
+        feedLoading = true
+        defer { feedLoading = false }
+        nextFeedRequest = time.addingTimeInterval(KyroXMPlaylist.feedFloor)
+        let response = await fetch("/api/feed", kind: "feed")
+        // Preserve a server deadline even if listening moved to another station.
         guard !Task.isCancelled || response.http != nil else { return .init(listing: nil, reason: "cancelled") }
         let received = now()
-        let result = response.reason == "ok" ? response.data.map { KyroXMPlaylist.evaluate($0, channel: channel, now: received) }
-            ?? .init(listing: nil, reason: "station_decode") : .init(listing: nil, reason: response.reason)
-        let accepted = response.reason == "ok" && !["station_decode", "channel_mismatch"].contains(result.reason)
-        let wait = KyroXMPlaylist.wait(response: response.http, now: received, floor: KyroXMPlaylist.stationFloor, accepted: accepted)
-        nextStationRequest = max(nextStationRequest, received.addingTimeInterval(wait))
+        let feed = response.data.flatMap { try? JSONDecoder().decode(KyroXMPlaylist.Feed.self, from: $0) }
+        let wait = KyroXMPlaylist.wait(response: response.http, now: received, floor: KyroXMPlaylist.feedFloor, accepted: feed != nil)
+        nextFeedRequest = max(nextFeedRequest, received.addingTimeInterval(wait))
         let freshness = response.http.map(KyroXMPlaylist.freshness) ?? 0
-        if accepted, !response.noStore, freshness > 0, let data = response.data {
-            stationCache = (path, data, received.addingTimeInterval(freshness))
+        if !response.noStore, freshness > 0, let feed {
+            feedCache = (feed, received.addingTimeInterval(freshness))
         } else {
-            stationCache = nil
+            feedCache = nil
         }
-        log("cache", "station=\(stationCache == nil ? "not_stored" : "stored") delay_s=\(Int(min(wait, 86_400)))")
-        return result
+        log("cache", "feed=\(feedCache == nil ? "not_stored" : "stored") delay_s=\(Int(min(wait, 86_400)))")
+        return feed?.evaluate(channel: channel, now: received)
+            ?? .init(listing: nil, reason: response.reason == "ok" ? "feed_decode" : response.reason)
     }
 
     private struct Response {

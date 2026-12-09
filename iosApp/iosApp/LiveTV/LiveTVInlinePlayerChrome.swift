@@ -10,6 +10,7 @@ enum LiveTVArchiveSkipInput {
 
     static func pressed(_ origin: Origin) {
         if trace.isEnabled { trace.emitEvent("Native button pressed", "\(origin.rawValue, privacy: .public)") }
+        KyroLifecycleJournal.record("livetv", "archive_skip_pressed", origin.rawValue)
     }
 
     static func activate(_ origin: Origin, acknowledge: () -> Void, dispatch: () -> Void) {
@@ -24,6 +25,9 @@ enum LiveTVArchiveSkipInput {
             acknowledge()
             dispatch()
         }
+        // One export line per activation. These are UI requests, not rendered frames
+        // or accepted seeks; use the adjacent seek_request/landing events for those.
+        KyroLifecycleJournal.record("livetv", "archive_skip_activated", "\(origin.rawValue) ack_requested=1 dispatch_called=1")
     }
 }
 #endif
@@ -57,30 +61,30 @@ struct LiveTVArchiveSkipButton<Glyph: View>: View {
     let identifier: String
     let origin: LiveTVArchiveSkipInput.Origin
     let hitSize: CGFloat
+    let onPress: () -> Void
     let action: () -> Void
     @ViewBuilder let glyph: () -> Glyph
-    @State private var pulse: UInt = 0
+    @State private var acknowledgement: UInt = 0
+    @State private var showingAcknowledgement = false
 
     var body: some View {
         Button {
-            LiveTVArchiveSkipInput.activate(origin, acknowledge: { pulse &+= 1 }, dispatch: action)
+            LiveTVArchiveSkipInput.activate(origin, acknowledge: {
+                showingAcknowledgement = true
+                acknowledgement &+= 1
+            }, dispatch: action)
         } label: {
             glyph()
-                .overlay {
-                    Circle()
-                        .fill(.white)
-                        .frame(width: hitSize - 10, height: hitSize - 10)
-                        .keyframeAnimator(initialValue: 0.0, trigger: pulse) { highlight, opacity in
-                            highlight.opacity(opacity)
-                        } keyframes: { _ in
-                            MoveKeyframe(0.22)
-                            LinearKeyframe(0.0, duration: 0.14)
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
         }
-        .buttonStyle(LiveTVArchiveSkipPressStyle(hitSize: hitSize, origin: origin))
+        .buttonStyle(LiveTVArchiveSkipPressStyle(hitSize: hitSize, highlighted: showingAcknowledgement, onPress: {
+            onPress()
+            LiveTVArchiveSkipInput.pressed(origin)
+        }))
+        .task(id: acknowledgement) {
+            guard showingAcknowledgement else { return }
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
+            if !Task.isCancelled { showingAcknowledgement = false }
+        }
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
     }
@@ -88,19 +92,25 @@ struct LiveTVArchiveSkipButton<Glyph: View>: View {
 
 private struct LiveTVArchiveSkipPressStyle: ButtonStyle {
     let hitSize: CGFloat
-    let origin: LiveTVArchiveSkipInput.Origin
+    let highlighted: Bool
+    let onPress: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
-            .brightness(configuration.isPressed ? 0.13 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: configuration.isPressed ? 0.10 : 0.14),
-                       value: configuration.isPressed)
             .frame(width: hitSize, height: hitSize)
+            .background {
+                Circle()
+                    .fill(.black.opacity(0.55))
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                    .opacity(configuration.isPressed || highlighted ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .contentShape(Rectangle())
             .onChange(of: configuration.isPressed) { _, pressed in
-                if pressed { LiveTVArchiveSkipInput.pressed(origin) }
+                if pressed { onPress() }
             }
     }
 }

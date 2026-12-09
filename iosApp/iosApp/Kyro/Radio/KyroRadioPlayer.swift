@@ -553,6 +553,7 @@ final class KyroRadioPlayer {
         }
         guard let next else {
             // An empty or non-song title (an ad break, a jingle): the last song is over.
+            if track != nil { KyroLifecycleJournal.record("radio", "stream_metadata", "outcome=cleared") }
             if track?.source != .guide { clearTrack(publish: true) }
             return
         }
@@ -568,6 +569,7 @@ final class KyroRadioPlayer {
                 let cover = UIImage(cgImage: image)
                 self.trackArtwork = cover
                 self.artwork = MPMediaItemArtwork(boundsSize: cover.size) { _ in cover }
+                KyroLifecycleJournal.record("radio", "track_artwork", "source=embedded")
                 self.publishNowPlayingInfo()
             }
         }
@@ -610,6 +612,8 @@ final class KyroRadioPlayer {
         artwork = stationArtwork
         track = next
         logger.info("radio track source=\(next.source.rawValue, privacy: .public) artist=\(next.artist != nil) album=\(next.album != nil)")
+        KyroLifecycleJournal.record("radio", "track_changed",
+                                    "source=\(next.source.rawValue) artist=\(next.artist != nil) album=\(next.album != nil) verified=\(verified)")
         if verified { recordSong(next, station: station) }
         publishNowPlayingInfo()
         guard next.album == nil, next.artist != nil, next.source != .visual,
@@ -863,6 +867,9 @@ final class KyroRadioPlayer {
     }
 
     private func clearTrack(publish: Bool) {
+        // A provider rule applies only while its track is valid. Its request
+        // loop may still be sleeping or in backoff when the track expires.
+        if track?.source == .provider { providerOwnsTrack = false }
         trackArtworkTask?.cancel()
         trackArtworkTask = nil
         albumLookupTask?.cancel()
@@ -1277,17 +1284,30 @@ private final class MetadataDelegate: NSObject, AVPlayerItemMetadataOutputPushDe
         pending?.cancel()
         pending = Task { [onMetadata] in
             var value = KyroRadioStreamMetadata()
-            if let icy {
-                value.icyTitle = (try? await icy.load(.stringValue)) ?? ""
+            if let title, let artist,
+               let structuredTitle = try? await title.load(.stringValue),
+               let structuredArtist = try? await artist.load(.stringValue),
+               !structuredTitle.isEmpty, !structuredArtist.isEmpty {
+                // A complete pair carries more information than a composite
+                // ICY string. Keep the accompanying picture with that pair.
+                value.title = structuredTitle
+                value.artist = structuredArtist
+                value.album = try? await album?.load(.stringValue)
+            } else if let icy {
+                // Failure to read an item is not evidence that a song ended.
+                guard let raw = try? await icy.load(.stringValue) else { return }
+                value.icyTitle = raw
             } else {
                 value.title = try? await title?.load(.stringValue)
                 value.artist = try? await artist?.load(.stringValue)
                 value.album = try? await album?.load(.stringValue)
+                // A fragment without a title cannot invalidate a prior song.
+                guard value.title != nil else { return }
             }
             let text = value
             await MainActor.run { if !Task.isCancelled { onMetadata?(text) } }
             // Do not wait for a picture before reporting the song change.
-            if !Task.isCancelled, icy == nil, title != nil, artist != nil,
+            if !Task.isCancelled, value.icyTitle == nil, value.title != nil, value.artist != nil,
                let data = try? await artwork?.load(.dataValue), data.count <= 2_000_000 {
                 value.artwork = data
                 let illustrated = value

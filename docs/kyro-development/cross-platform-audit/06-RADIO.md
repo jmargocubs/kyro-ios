@@ -5,6 +5,10 @@ richest area on iOS (`Kyro/Radio`, 39 files). Baseline sources:
 `docs/tvos-marquee/experimental-11-radio.md` (tvOS) and the iOS
 `Kyro/Radio` tree at `a550bf85`.
 
+For current source differences, see the [Build 19 capability matrix](../BUILD19-DEVELOPMENT.md#radio-capability-and-fallback).
+The inventory below describes the historical comparison, not the Build 19
+shared-feed client or device acceptance.
+
 ## 1. Inventory at a glance
 
 | Capability | iOS | tvOS | Note |

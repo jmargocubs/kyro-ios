@@ -946,6 +946,9 @@ struct KyroRadioNowPlayingView: View {
                         .background { palette.panel() }
                     volume(palette)
                     if let station = player.station {
+                        KyroIPTVNowPlayingExtras(station: station,
+                                                 failed: { if case .failed = player.state { true } else { false } }(),
+                                                 tint: palette.controlIcon)
                         KyroRadioProgrammeSection(station: station, card: true)
                             .foregroundStyle(palette.panelPrimary)
                             .id(station.id)
@@ -1092,6 +1095,28 @@ struct KyroRadioNowPlayingView: View {
     }
 }
 
+/// A song is prominent without claiming an unconfirmed source heard the relay.
+struct KyroRadioTrackContext: View {
+    let track: KyroRadioTrack
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if track.source == .providerListing {
+                Text("XMPlaylist broadcast listing · Unconfirmed")
+            } else if track.source == .visual {
+                Text("Music Choice screen text · Experimental")
+            }
+            if let album = track.album {
+                Text([album, track.releaseYear.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(tint)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// Track metadata updates this panel, not the deck or its artwork task.
 private struct KyroRadioStationPanel: View {
     let palette: KyroRadioPlayerPalette
@@ -1100,18 +1125,37 @@ private struct KyroRadioStationPanel: View {
 
     var body: some View {
         let station = player.station
+        let track = player.state == .playing ? KyroRadioStationPresentation.track(player.track, station: station) : nil
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                KyroRadioArtwork(station: station, size: 56, decodeSize: 72)
+            HStack(alignment: .top, spacing: 12) {
+                Group {
+                    if track != nil, let cover = player.trackArtwork {
+                        Image(uiImage: cover).resizable().scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 11))
+                    } else {
+                        KyroRadioArtwork(station: station, size: 56, decodeSize: 72)
+                    }
+                }
                     .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(palette.panelStroke, lineWidth: 1))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
-                    statusLine
-                    Text(KyroRadioStationPresentation.title(station))
-                        .font(.system(.title3, design: palette.titleDesign, weight: .semibold))
+                    Text(track?.title ?? KyroRadioStationPresentation.title(station))
+                        .font(.system(.title2, design: palette.titleDesign, weight: .semibold))
                         .foregroundStyle(palette.panelPrimary)
-                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                    if let artist = track?.artist {
+                        Text(artist).font(.body).foregroundStyle(palette.panelPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let track {
+                        Text(KyroRadioStationPresentation.title(station))
+                            .font(.subheadline).foregroundStyle(palette.panelSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        KyroRadioTrackContext(track: track, tint: palette.panelSecondary)
+                    }
+                    statusLine
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
@@ -1125,40 +1169,11 @@ private struct KyroRadioStationPanel: View {
                     .accessibilityLabel(library.isFavorite(station.id) ? "Remove from Library" : "Save to Library")
                 }
             }
-            if let track = KyroRadioStationPresentation.track(player.track, station: station), player.state == .playing {
-                Rectangle().fill(palette.panelStroke).frame(height: 1).accessibilityHidden(true)
-                HStack(alignment: .top, spacing: 12) {
-                    // If the timed song event has no cover, the station logo above remains.
-                    if let cover = player.trackArtwork {
-                        Image(uiImage: cover).resizable().scaledToFill()
-                        .frame(width: 56, height: 56)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.panelStroke, lineWidth: 1))
-                        .accessibilityHidden(true)
-                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("NOW PLAYING").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(palette.panelSecondary)
-                        Text(track.title).font(.headline).foregroundStyle(palette.panelPrimary).lineLimit(2)
-                        if let artist = track.artist {
-                            Text(artist).font(.subheadline).foregroundStyle(palette.panelSecondary).lineLimit(2)
-                        }
-                        if track.source == .visual {
-                            Text("Music Choice screen text · Experimental").font(.caption2).foregroundStyle(palette.panelSecondary)
-                        }
-                        if let album = track.album {
-                            Text([album, track.releaseYear.map(String.init)].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(palette.panelSecondary).lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .accessibilityElement(children: .combine)
-            } else if case .failed(let error) = player.state {
+            if case .failed(let error) = player.state {
                 Label(error.message, systemImage: "exclamationmark.circle")
                     .font(.footnote.weight(.medium)).foregroundStyle(palette.panelPrimary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if let detail = KyroRadioStationPresentation.detail(station) {
+            } else if track == nil, let detail = KyroRadioStationPresentation.detail(station) {
                 Text(detail).font(.subheadline).foregroundStyle(palette.panelSecondary).lineLimit(2)
             }
             if let position = KyroRadioStationNavigator.shared.positionText {
@@ -1166,11 +1181,6 @@ private struct KyroRadioStationPanel: View {
             }
             if let format = station?.formatLine {
                 Text(format).font(.caption.monospacedDigit()).foregroundStyle(palette.panelSecondary)
-            }
-            if station?.iptv != nil {
-                KyroIPTVNowPlayingExtras(station: station, failed: { if case .failed = player.state { true } else { false } }(),
-                                         tint: palette.panelPrimary)
-                    .foregroundStyle(palette.panelSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

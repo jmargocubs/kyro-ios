@@ -883,6 +883,7 @@ struct LiveTVPlayerView: View {
                 session.togglePlayback()
             },
             onStep: stepChannel,
+            onSkipPress: { controls.interact() },
             onSkip: { delta in
                 controls.interact()
                 guard let service else { return }

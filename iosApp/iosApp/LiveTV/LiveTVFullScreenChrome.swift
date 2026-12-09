@@ -155,6 +155,7 @@ struct LiveTVFullScreenChrome<Leading: View, TopTrailing: View, Info: View, Bott
     let centre: LiveTVPlayerCentreControls
     let onTransport: () -> Void
     let onStep: (Int) -> Void
+    let onSkipPress: () -> Void
     let onSkip: (Double) -> Void
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let topTrailing: () -> TopTrailing
@@ -251,6 +252,7 @@ struct LiveTVFullScreenChrome<Leading: View, TopTrailing: View, Info: View, Bott
                                 identifier: back ? "liveTVPlayerSkipBack" : "liveTVPlayerSkipForward",
                                 origin: back ? .fullscreenBack : .fullscreenForward,
                                 hitSize: LiveTVPlayerChromeMetrics.step,
+                                onPress: onSkipPress,
                                 action: { onSkip(back ? -10 : 10) }) {
             Image(systemName: back ? "gobackward.10" : "goforward.10")
                 .font(.system(size: 30, weight: .semibold))

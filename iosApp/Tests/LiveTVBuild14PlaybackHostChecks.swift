@@ -672,7 +672,7 @@ enum LiveTVBuild14PlaybackHostChecks {
         await settle()
         check(engine.position == 100 && rerequests() == 0 && engine.urls.count == 1,
               "rapid native input lands at the net target without reload")
-        for (index, label) in ["Build 14-style direct", "Build 17 acknowledged"].enumerated() {
+        for (index, label) in ["Build 14-style direct", "Acknowledged native action"].enumerated() {
             let ordered = timings[index].sorted()
             measure("\(label): n=\(ordered.count) activation-to-dispatch host median=\(ordered[ordered.count / 2]) ns p90=\(ordered[ordered.count * 9 / 10]) ns (excludes touch, display and engine)")
         }
@@ -896,7 +896,11 @@ enum LiveTVBuild14PlaybackHostChecks {
         let clock = TestClock()
         let controls = LiveTVControlsVisibility(scheduler: clock)
         controls.update(state: .playing, isOverlayPresented: false)
-        await clock.advance(by: LiveTVControlsVisibility.hideDelaySeconds + 0.1)
+        await clock.advance(by: LiveTVControlsVisibility.hideDelaySeconds - 0.1)
+        controls.interact() // Build 19 uses the existing interaction path at native press-down.
+        await clock.advance(by: 0.2)
+        check(controls.isVisible && clock.pendingTimers == 1, "the old deadline cannot hide an active skip press")
+        await clock.advance(by: LiveTVControlsVisibility.hideDelaySeconds)
         check(!controls.isVisible, "controls hide while playing")
         controls.update(state: .buffering, isOverlayPresented: false)
         check(!controls.isVisible, "a rebuffer does not bring the controls back over the video")

@@ -6,7 +6,6 @@ final class XMPlaylistProtocol: URLProtocol, @unchecked Sendable {
     static var paths: [String] = []
     static var directory = Data()
     static var feed = Data()
-    static var feedsByPath: [String: Data] = [:]
     static var feedStatus = 200
     static var directoryStatus = 200
     static var directoryTransportFailure = false
@@ -20,7 +19,7 @@ final class XMPlaylistProtocol: URLProtocol, @unchecked Sendable {
             precondition(request.url?.host == "xmplaylist.com" && request.url?.query == nil)
             precondition(request.value(forHTTPHeaderField: "User-Agent")?.contains("KyroX") == true)
             let isDirectory = path == "/api/station"
-            return (isDirectory ? Self.directory : Self.feedsByPath[path] ?? Self.feed, isDirectory ? Self.directoryStatus : Self.feedStatus,
+            return (isDirectory ? Self.directory : Self.feed, isDirectory ? Self.directoryStatus : Self.feedStatus,
                     isDirectory && Self.directoryTransportFailure, Self.date)
         }
         if fails {
@@ -85,6 +84,21 @@ enum KyroXMPlaylistHostChecks {
         check(KyroXMPlaylist.resolve(name: "Hits", guideID: nil, directory: directory) == nil, "no fuzzy name matching")
         check(KyroXMPlaylist.resolve(name: "The Pulse", guideID: nil, directory: directory + directory) == nil, "ambiguous directory rejected")
         let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let pulse = try require(directory.first { $0.deeplink == "thepulse" })
+        let vinyl = try require(directory.first { $0.deeplink == "classicvinyl" })
+        let mixed = try makeFeed(now: now)
+        let decoded = try JSONDecoder().decode(KyroXMPlaylist.Feed.self, from: mixed)
+        check(decoded.evaluate(channel: pulse, now: now).listing?.track.title == "Pulse Track",
+              "feed filters other stations and unidentified plays before ranking by timestamp")
+        check(decoded.evaluate(channel: vinyl, now: now).listing?.track.title == "Vinyl Track",
+              "same feed supports another exact directory identity")
+        check(decoded.evaluate(channel: pulse, now: now.addingTimeInterval(360)).listing == nil,
+              "cached feed never makes an old song current")
+        let seasonal = KyroXMPlaylist.Channel(id: "seasonal", name: "Christmas Spirit", number: "79", deeplink: "christmasspirit")
+        check(KyroXMPlaylist.resolve(name: "US: Sirius XM | Christmas Spirit HD (Ch 79)", guideID: nil,
+                                     directory: directory + [seasonal]) == seasonal, "visible seasonal IDs use normal exact matching")
+        check(KyroXMPlaylist.resolve(name: "Christmas", guideID: nil, directory: directory + [seasonal]) == nil,
+              "search aliases must not become station identity aliases")
         func response(_ status: Int, _ headers: [String: String]) -> HTTPURLResponse {
             HTTPURLResponse(url: URL(string: "https://xmplaylist.com/api/feed")!, statusCode: status, httpVersion: nil, headerFields: headers)!
         }
@@ -96,7 +110,7 @@ enum KyroXMPlaylistHostChecks {
         check(KyroRadioRecognitionServicePolicy.suspends("com.apple.ShazamCore-102"), "observed service refusal suspends repeat requests")
         check(!KyroRadioRecognitionServicePolicy.suspends("NSURLErrorDomain--1009"), "offline errors not mislabeled as service refusal")
         XMPlaylistProtocol.directory = directoryData
-        XMPlaylistProtocol.feed = try Data(contentsOf: URL(fileURLWithPath: "iosApp/Tests/Fixtures/XMPlaylist/thepulse.json"))
+        XMPlaylistProtocol.feed = try makeFeed(now: Date())
         for status in [200, 429] {
             XMPlaylistProtocol.lock.withLock { XMPlaylistProtocol.paths = []; XMPlaylistProtocol.feedStatus = status }
             let config = URLSessionConfiguration.ephemeral
@@ -104,9 +118,11 @@ enum KyroXMPlaylistHostChecks {
             let session = URLSession(configuration: config)
             let client = KyroXMPlaylistClient(session: session)
             let first = await client.current(name: "The Pulse", guideID: "thepulse")
-            _ = await client.current(name: "Classic Vinyl", guideID: "classicvinyl")
+            let switched = await client.current(name: "Classic Vinyl", guideID: "classicvinyl")
             let paths = XMPlaylistProtocol.lock.withLock { XMPlaylistProtocol.paths }
-            check(paths == ["/api/station", "/api/station/thepulse"], "station switch cannot bypass the global request deadline")
+            check(paths == ["/api/station", "/api/feed"], "station switch cannot bypass the global request deadline")
+            check(status == 200 ? switched.listing?.track.title == "Vinyl Track" : switched.reason == "backoff",
+                  "station switch reuses shared feed only when it is fresh")
             check(first.delay >= (status == 429 ? 1799 : 119), "client enforces server not-before time")
             session.finishTasksAndInvalidate()
         }
@@ -117,7 +133,6 @@ enum KyroXMPlaylistHostChecks {
 
     static func checkDirectoryLifecycle(directoryData: Data) async throws {
         let start = Date()
-        let vinyl = try Data(contentsOf: URL(fileURLWithPath: "iosApp/Tests/Fixtures/XMPlaylist/classicvinyl.json"))
         func set(_ elapsed: TimeInterval, directory: Data? = nil, transport: Bool = false) {
             XMPlaylistProtocol.lock.withLock {
                 XMPlaylistProtocol.date = start.addingTimeInterval(elapsed)
@@ -128,7 +143,6 @@ enum KyroXMPlaylistHostChecks {
         }
         XMPlaylistProtocol.lock.withLock {
             XMPlaylistProtocol.paths = []
-            XMPlaylistProtocol.feedsByPath = ["/api/station/classicvinyl": vinyl]
         }
         set(0)
         let config = URLSessionConfiguration.ephemeral
@@ -144,7 +158,7 @@ enum KyroXMPlaylistHostChecks {
         set(300)
         _ = await client.current(name: "The Pulse", guideID: nil)
         check(XMPlaylistProtocol.lock.withLock { XMPlaylistProtocol.paths } ==
-            ["/api/station", "/api/station/thepulse", "/api/station/classicvinyl", "/api/station/thepulse"],
+            ["/api/station", "/api/feed", "/api/feed", "/api/feed"],
             "first launch and switches reuse directory beyond old two-minute cutoff")
         set(86_401, directory: Data("{}".utf8))
         let malformed = await client.current(name: "The Pulse", guideID: nil)
@@ -167,11 +181,27 @@ enum KyroXMPlaylistHostChecks {
         let first = await client.current(name: "The Pulse", guideID: "thepulse")
         print("live first reason=\(first.reason) delay=\(Int(min(first.delay, 86_400)))")
         check(["eligible", "expired", "future", "invalid_track", "no_channel_play"].contains(first.reason),
-              "live first launch must resolve the real directory and validate a station page")
+              "live first launch must resolve the real directory and validate the shared feed")
         let again = await client.current(name: "The Pulse", guideID: "thepulse")
         check(again.reason == first.reason || again.reason == "backoff", "live same station reuses data or obeys pacing")
         let switched = await client.current(name: "Classic Vinyl", guideID: "classicvinyl")
-        check(switched.reason == "backoff", "live station switch resolves from directory but obeys request spacing")
+        check(["eligible", "expired", "future", "invalid_track", "no_channel_play", "backoff"].contains(switched.reason),
+              "live station switch uses a fresh cached feed or waits for the shared deadline")
+    }
+    static func makeFeed(now: Date) throws -> Data {
+        let iso = ISO8601DateFormatter()
+        func play(_ channel: String?, _ title: String, age: TimeInterval) -> [String: Any] {
+            var value: [String: Any] = ["timestamp": iso.string(from: now.addingTimeInterval(-age)),
+                                        "track": ["title": title, "artists": ["Fixture Artist"]]]
+            if let channel { value["channelId"] = channel }
+            return value
+        }
+        return try JSONSerialization.data(withJSONObject: ["results": [
+            play("classicvinyl", "Vinyl Track", age: 5),
+            play(nil, "Unidentified Track", age: 2),
+            play("thepulse", "Pulse Track", age: 15),
+            play("thepulse", "Older Track", age: 50)
+        ]])
     }
     enum Failure: Error { case missingFixtureValue }
     static func require<T>(_ value: T?) throws -> T {
