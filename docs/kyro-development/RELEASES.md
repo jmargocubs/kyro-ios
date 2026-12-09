@@ -18,6 +18,7 @@
 | 15 | `kyro-ios-v1.0.166-build15-dev` | Rejected after private testing (11 pass, 6 fail, 3 not tested). |
 | 16 | `kyro-ios-v1.0.166-build16-dev` | Delivered privately and rejected; restoring the core seek functions did not establish Build 14 equivalence. |
 | 17 | `kyro-ios-v1.0.166-build17-dev` | Privately packaged from `a550bf859767d7fd3fa7ad9d09388c97926ec483` as `Kyro-X-iOS-v1.0.166-Build17-Unsigned.ipa`; physical acceptance pending. Build 14 remains the latest owner-confirmed playback baseline. See [implementation report](BUILD17-RESTORATION-AND-RESPONSIVENESS.md) and T3 delivery record. |
+| 18 | `kyro-ios-v1.0.166-build18-dev` | Local annotated development checkpoint; see [Build 18 report](BUILD18-DEVELOPMENT.md). No IPA or physical acceptance. |
 
 ## 1. Release Verification Record Schema
 

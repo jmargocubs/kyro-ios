@@ -272,6 +272,14 @@ final class KyroPlaybackExclusivity {
         entries.removeAll { $0.owner == nil || $0.owner === owner }
     }
 
+    /// Video autoplay can bypass its explicit play action. Only Radio yields
+    /// at that earlier boundary; other owners retain their existing policy.
+    func yieldRadio(to owner: AnyObject) {
+        entries.removeAll { $0.owner == nil }
+        let radios = entries.filter { $0.owner !== owner && $0.source == .radio }
+        radios.forEach { $0.yield() }
+    }
+
     /// `owner` is starting playback. Returns the sources asked to yield.
     @discardableResult
     func begin(_ owner: AnyObject, source: Source) -> [Source] {

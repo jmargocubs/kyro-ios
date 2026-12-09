@@ -265,9 +265,12 @@ final class KyroRadioCustomSources {
     /// until the source's stations change.
     func index(for id: UUID) async -> KyroRadioCustomSourceIndex {
         if let cached = indexes[id], cached.revision == revision { return cached.index }
+        let generation = revision
         let stations = stationsBySource[id] ?? []
-        let built = await Task.detached(priority: .userInitiated) { KyroRadioCustomSourceIndex(stations) }.value
-        indexes[id] = (revision, built)
+        let worker = Task.detached(priority: .userInitiated) { KyroRadioCustomSourceIndex(stations) }
+        let built = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled, generation == revision else { return .init([]) }
+        indexes[id] = (generation, built)
         return built
     }
     init(defaults: UserDefaults = .standard) {

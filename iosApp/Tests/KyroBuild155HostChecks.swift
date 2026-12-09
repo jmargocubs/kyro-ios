@@ -485,7 +485,9 @@ enum KyroBuild155HostChecks {
               "no next-song, seek or scrub commands on a live stream")
         check(!player.contains("shuffleCommand") && !player.contains("repeatCommand"), "no shuffle or repeat")
         check(player.contains("clearTrack(publish: false)\n        tapContext = nil"), "tearing down a connection clears the song")
-        check(player.contains("KyroRadioArtworkLookup.shared.match(for: next)"), "artwork is looked up only when the song changes")
+        check(!player.contains("KyroRadioArtworkLookup.shared.match(for:")
+              && player.contains("self.metadataIdentity == expected"),
+              "no external catalog cover lookup; delayed embedded artwork is scoped to the current recording")
         check(player.contains("guard icy != nil || title != nil || artist != nil else { return }"), "timestamp-only ID3 frames are ignored")
         check(player.contains("SharedNowPlayingArbiter.shared.claim"), "Now Playing ownership kept")
         let engine = try source("Radio/KyroIPTVAudioEngine.swift")
@@ -500,7 +502,8 @@ enum KyroBuild155HostChecks {
         let modern = try source("Podcasts/KyroModernPlayers.swift")
         let turntable = try source("Radio/KyroRadioTurntable.swift")
         check(modern.contains("KyroRadioPlayerActionBar(") && turntable.contains("KyroRadioPlayerActionBar("), "all three themes show the action bar")
-        check(modern.contains("player.trackArtwork ?? player.station?.favicon") && turntable.contains("player.trackArtwork"),
+        check(modern.contains("url: player.station?.favicon") && modern.contains("streamCover: player.trackArtwork")
+              && turntable.contains("player.trackArtwork"),
               "matched artwork shows in Modern Stream and the turntable panel; station logo otherwise")
         let backup = try source("Radio/KyroRadioBackupSettings.swift")
         for id in ["radio.audioEffects", "radio.stationEffects", "radio.libraryLayout", "radio.songDetails"] {

@@ -19,12 +19,11 @@ Already equivalent · Defer · Investigate further.
 | Direction | Count | Meaning |
 |---|---|---|
 | Share underlying implementation | 33 | Same concept, different or drifted code; unify the proven parts. |
-| Keep separate | 27 | Platform-specific by design or protected. |
+| Keep separate | 28 | Platform-specific by design or protected. |
 | Investigate further | 9 | Real gap or asymmetry; needs a device check or a decision. |
 | Defer | 8 | Not now; unproven, platform-inappropriate, or owner-deferred. |
-| Improve both independently | 7 | Same goal, separate implementations; fix each on its own merits. |
-| Already equivalent | 6 | Effectively done on both. |
-| Port tvOS to iOS | 6 | Isolated tvOS improvements worth carrying across. |
+| Improve both independently | 8 | Same goal, separate implementations; fix each on its own merits. |
+| Already equivalent | 10 | Equivalent at the feature level; check device acceptance separately. |
 | Port iOS to tvOS | 1 | Concrete iOS-only capability. |
 
 | Priority | Count |
@@ -38,16 +37,16 @@ Already equivalent · Defer · Investigate further.
 
 | Feature | iOS | tvOS | Direction | Why now |
 |---|---|---|---|---|
-| Album-art licensing policy | Partial | Fully | Port tvOS to iOS | Legal/terms; tvOS Exp 11 resolved it. |
+| Album-art licensing policy | Fully | Fully | Already equivalent | Neither client displays unlicensed promotional covers in Radio. |
 | Protected Build 14 catch-up/seek | Fully | N/A | Keep separate | Regression risk; owner-accepted. |
 | AetherEngine pin | f470d8dc+patches | c74ec2f2 | Keep separate | Protected; different patches. |
 | Session ownership state machine | Fully | Fully | Keep separate | Protected on iOS. |
 | Playback error recovery | Fully | Fully | Improve both independently | Reliability first. |
 | Sports broadcast ranking | Fully | Missing | Port iOS to tvOS | File is already written to be shared. |
 | Sports automatic fallback | Partial | Fully | Investigate further | Different maturity; device check. |
-| Radio XMPlaylist identity | Fully | Fully (Exp 11) | Port tvOS to iOS | Fixes real SiriusXM resolution. |
-| Radio search ranking | Partial | Fully | Port tvOS to iOS | Isolated, tested, additive. |
-| Radio playback ownership | Partial | Fully | Port tvOS to iOS | Prevents two audio sources. |
+| Radio XMPlaylist identity | Fully (Build 18 source) | Fully (Exp 11) | Already equivalent | Exact identity with provider decorations removed. |
+| Radio search ranking | Fully (Build 18 source) | Fully | Already equivalent | Full local catalog, bounded results, independent UI. |
+| Radio playback ownership | Fully (Build 18 source) | Fully | Keep separate | iOS claims at autoplay; tvOS uses its own ownership boundary. |
 | Shared networking core | Partial | Partial | Share underlying implementation | Drift is the largest maintenance cost. |
 | API v2 surface | Fully | Fully | Share underlying implementation | Contract parity. |
 | Performance instrumentation | Partial | Partial | Improve both independently | No device baseline exists. |
@@ -69,9 +68,8 @@ Already equivalent · Defer · Investigate further.
   stay platform-native. Do not merge the views.
 - **Keep separate** covers playback, engines, the two shells, PiP, widgets/Top
   Shelf, background audio and the two radio presentation languages.
-- **Port tvOS to iOS** is used only where Experimental 11 made an isolated,
-  tested improvement that iOS does not already match: radio search, XM
-  identity, album-art policy, playback ownership, outage messaging.
+- Experimental 11 supplied the radio porting candidates. The Build 18 rows
+  record iOS source parity, not device acceptance.
 - **Port iOS to tvOS** is used only for the sports broadcast ranking file,
   which its own header says should be identical on both.
 

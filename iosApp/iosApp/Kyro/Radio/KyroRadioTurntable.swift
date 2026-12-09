@@ -1128,15 +1128,14 @@ private struct KyroRadioStationPanel: View {
             if let track = KyroRadioStationPresentation.track(player.track, station: station), player.state == .playing {
                 Rectangle().fill(palette.panelStroke).frame(height: 1).accessibilityHidden(true)
                 HStack(alignment: .top, spacing: 12) {
-                    // Build 155: matched album artwork only; otherwise the station logo above stands.
-                    if let url = player.trackArtwork {
-                        LazyImage(request: PosterImageCache.displayRequest(url: url, pointSize: CGSize(width: 56, height: 56), scale: 3)) { state in
-                            if let image = state.image { image.resizable().scaledToFill() } else { palette.panelStroke }
-                        }
+                    // If the timed song event has no cover, the station logo above remains.
+                    if let cover = player.trackArtwork {
+                        Image(uiImage: cover).resizable().scaledToFill()
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.panelStroke, lineWidth: 1))
                         .accessibilityHidden(true)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text("NOW PLAYING").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(palette.panelSecondary)

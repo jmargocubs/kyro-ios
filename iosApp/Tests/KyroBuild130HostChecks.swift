@@ -167,9 +167,8 @@ enum KyroBuild130HostChecks {
         check(player.contains("status.publish(machine)"), "every transition publishes through the status")
         check(player.contains("if machine != beforeMachine { updateSystemMedia() }"),
               "no-op transitions skip the Lock Screen update")
-        // Build 155 (a7927a54) compares song identity and rewrites only when a later
-        // observation adds album details; the same song otherwise returns early.
-        check(player.contains("if let track, track.identity == next.identity {")
+        // Build 18 keeps edition qualifiers in display identity.
+        check(player.contains("if let track, track.displayIdentity == next.displayIdentity,")
               && player.contains("/// Makes `next` the current song unless it is the same song."),
               "stream metadata only writes a changed track")
 

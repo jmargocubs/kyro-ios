@@ -355,6 +355,13 @@ final class AetherPlaybackController {
         _ spec: AetherLoadSpec,
         shouldPlayWhenReady: Bool = true
     ) -> LoadEpoch {
+        #if os(iOS)
+        // An autoplaying load can start audio without passing through play().
+        // A paused preload and ordinary browsing must not interrupt Radio.
+        if shouldPlayWhenReady {
+            KyroPlaybackExclusivity.shared.yieldRadio(to: self)
+        }
+        #endif
         generation &+= 1
         transportIntentGeneration &+= 1
         transportRestoreTask?.cancel()

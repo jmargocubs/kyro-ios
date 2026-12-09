@@ -19,6 +19,138 @@ extension KyroRadioTrack {
     var identity: String {
         KyroRadioArtworkMatcher.normalize(artist ?? "") + "|" + KyroRadioArtworkMatcher.normalize(title)
     }
+
+    /// Unlike listening-history deduplication, display updates retain edition
+    /// qualifiers: the live version must not inherit a studio album or cover.
+    var displayIdentity: String {
+        [artist ?? "", title].map(KyroMusicBrainz.identity).joined(separator: "|")
+    }
+}
+
+struct KyroRadioMetadataIdentity: Equatable, Sendable {
+    let stationID: String
+    let generation: Int
+    let recording: String
+
+    init(stationID: String, generation: Int, track: KyroRadioTrack) {
+        self.stationID = stationID
+        self.generation = generation
+        recording = track.displayIdentity
+    }
+}
+
+/// Non-commercial text enrichment only. Never replace the observed artist
+/// or song and never infer a release from search rank or popularity alone.
+enum KyroMusicBrainz {
+    struct Release: Decodable {
+        let title: String
+        let status: String?
+    }
+    struct Credit: Decodable { let name: String; let joinphrase: String? }
+    struct Recording: Decodable {
+        let title: String
+        let credit: [Credit]?
+        let releases: [Release]?
+        enum CodingKeys: String, CodingKey {
+            case title, releases
+            case credit = "artist-credit"
+        }
+    }
+    struct Response: Decodable {
+        let count: Int
+        let recordings: [Recording]
+    }
+
+    static func identity(_ text: String) -> String {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                                  locale: Locale(identifier: "en_US_POSIX"))
+        return folded.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    static func album(from response: Response, matching track: KyroRadioTrack) -> String? {
+        guard let artist = track.artist, !artist.isEmpty, response.count <= response.recordings.count else { return nil }
+        let exact = response.recordings.filter {
+            identity($0.title) == identity(track.title)
+                && identity($0.credit?.map { $0.name + ($0.joinphrase ?? "") }.joined() ?? "") == identity(artist)
+        }
+        guard !exact.isEmpty else { return nil }
+        var names: [String: String] = [:]
+        for recording in exact {
+            let releases = (recording.releases ?? []).filter { $0.status == "Official" }
+            guard !releases.isEmpty else { return nil }
+            for release in releases {
+                let key = identity(release.title)
+                guard !key.isEmpty, key != identity(track.title) else { return nil }
+                names[key] = release.title
+            }
+        }
+        return names.count == 1 ? names.values.first : nil
+    }
+
+    static func request(for track: KyroRadioTrack) -> URLRequest? {
+        guard let artist = track.artist, !artist.isEmpty, artist.count <= 160, track.title.count <= 160,
+              !track.title.isEmpty else { return nil }
+        func escaped(_ field: String) -> String {
+            field.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        }
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = "musicbrainz.org"
+        parts.path = "/ws/2/recording"
+        parts.queryItems = [
+            .init(name: "query", value: "recording:\"\(escaped(track.title))\" AND artist:\"\(escaped(artist))\""),
+            .init(name: "fmt", value: "json"), .init(name: "limit", value: "20")
+        ]
+        guard let url = parts.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        request.setValue("KyroX/1.0.166 (https://github.com/jmargocubs/Kyro)", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+}
+
+actor KyroMusicBrainzClient {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    static let shared = KyroMusicBrainzClient()
+    private let transport: Transport
+    private let now: @Sendable () -> Date
+    private var notBefore = Date.distantPast
+    private var loading = false
+    private var cache: [String: (expiry: Date, album: String?)] = [:]
+
+    init(transport: Transport? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.transport = transport ?? { try await URLSession.shared.data(for: $0) }
+        self.now = now
+    }
+
+    func album(for track: KyroRadioTrack) async -> String? {
+        guard !Task.isCancelled, track.album == nil, let request = KyroMusicBrainz.request(for: track) else { return nil }
+        let key = track.displayIdentity
+        let time = now()
+        if let cached = cache[key], time < cached.expiry { return cached.album }
+        guard !loading, time >= notBefore else { return nil }
+        loading = true
+        notBefore = time.addingTimeInterval(2)
+        defer { loading = false }
+        do {
+            let (data, response) = try await transport(request)
+            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                let raw = http.value(forHTTPHeaderField: "Retry-After")
+                let seconds = raw.flatMap(TimeInterval.init) ?? 0
+                notBefore = now().addingTimeInterval(seconds.isFinite ? max(60, seconds) : 60)
+                return nil
+            }
+            guard !Task.isCancelled, (response as? HTTPURLResponse)?.statusCode == 200,
+                  data.count <= 512_000, let result = try? JSONDecoder().decode(KyroMusicBrainz.Response.self, from: data) else { return nil }
+            let album = KyroMusicBrainz.album(from: result, matching: track)
+            if cache.count >= 200, let oldest = cache.min(by: { $0.value.expiry < $1.value.expiry })?.key { cache[oldest] = nil }
+            cache[key] = (now().addingTimeInterval(album == nil ? 3_600 : 86_400), album)
+            return album
+        } catch {
+            if !Task.isCancelled { notBefore = now().addingTimeInterval(60) }
+            return nil
+        }
+    }
 }
 
 // MARK: - Recently Played Songs
@@ -399,14 +531,17 @@ actor KyroRadioArtworkLookup {
 /// Song details preferences, in Radio Settings and backups.
 struct KyroRadioTrackPreferences: Codable, Equatable, Sendable {
     static let key = "kyrox.radio.trackPreferences.v1"
-    /// Look up album artwork for songs a stream names (artist and title only).
+    /// Show artwork embedded by a station in its current timed song metadata.
     var artworkLookup = true
+    var xmPlaylist = true
+    var musicBrainz = true
+    var stationService = true
     /// Keep Recently Played Songs.
     var recordSongs = true
     /// Build 159: identify songs on IPTV music channels with ShazamKit. Off by default.
     var recognizeSongs = false
 
-    private enum CodingKeys: String, CodingKey { case artworkLookup, recordSongs, recognizeSongs }
+    private enum CodingKeys: String, CodingKey { case artworkLookup, recordSongs, recognizeSongs, xmPlaylist, musicBrainz, stationService }
 
     /// Settings saved before Build 159 have no recognition field; they keep their values.
     init(from decoder: Decoder) throws {
@@ -414,6 +549,9 @@ struct KyroRadioTrackPreferences: Codable, Equatable, Sendable {
         artworkLookup = try c.decodeIfPresent(Bool.self, forKey: .artworkLookup) ?? true
         recordSongs = try c.decodeIfPresent(Bool.self, forKey: .recordSongs) ?? true
         recognizeSongs = try c.decodeIfPresent(Bool.self, forKey: .recognizeSongs) ?? false
+        xmPlaylist = try c.decodeIfPresent(Bool.self, forKey: .xmPlaylist) ?? true
+        musicBrainz = try c.decodeIfPresent(Bool.self, forKey: .musicBrainz) ?? true
+        stationService = try c.decodeIfPresent(Bool.self, forKey: .stationService) ?? true
     }
 
     static func load(from defaults: UserDefaults) -> Self {
@@ -425,14 +563,16 @@ struct KyroRadioTrackPreferences: Codable, Equatable, Sendable {
     }
 
     var backupValue: BackupValue {
-        .record(["artwork": .bool(artworkLookup), "songs": .bool(recordSongs), "recognize": .bool(recognizeSongs)])
+        .record(["artwork": .bool(artworkLookup), "songs": .bool(recordSongs), "recognize": .bool(recognizeSongs),
+                 "xmPlaylist": .bool(xmPlaylist), "musicBrainz": .bool(musicBrainz), "stationService": .bool(stationService)])
     }
 
     init() {}
 
     /// Accepts Build 155–158 backups (no "recognize" field) and Build 159 ones.
     init?(backup value: BackupValue) {
-        guard case .record(let fields) = value, Set(fields.keys).isSubset(of: ["artwork", "songs", "recognize"]),
+        guard case .record(let fields) = value,
+              Set(fields.keys).isSubset(of: ["artwork", "songs", "recognize", "xmPlaylist", "musicBrainz", "stationService"]),
               Set(["artwork", "songs"]).isSubset(of: fields.keys),
               case .bool(let artwork) = fields["artwork"], case .bool(let songs) = fields["songs"] else { return nil }
         artworkLookup = artwork
@@ -440,6 +580,18 @@ struct KyroRadioTrackPreferences: Codable, Equatable, Sendable {
         if let field = fields["recognize"] {
             guard case .bool(let recognize) = field else { return nil }
             recognizeSongs = recognize
+        }
+        if let field = fields["xmPlaylist"] {
+            guard case .bool(let enabled) = field else { return nil }
+            xmPlaylist = enabled
+        }
+        if let field = fields["musicBrainz"] {
+            guard case .bool(let enabled) = field else { return nil }
+            musicBrainz = enabled
+        }
+        if let field = fields["stationService"] {
+            guard case .bool(let enabled) = field else { return nil }
+            stationService = enabled
         }
     }
 }
@@ -451,6 +603,7 @@ final class KyroRadioTrackSettings {
     @ObservationIgnored private let defaults: UserDefaults
     #if os(iOS)
     @ObservationIgnored var onRecognitionChanged: (() -> Void)?
+    @ObservationIgnored var onPreferencesChanged: ((KyroRadioTrackPreferences) -> Void)?
     #endif
 
     init(defaults: UserDefaults = .standard) {
@@ -462,19 +615,21 @@ final class KyroRadioTrackSettings {
         var next = preferences
         change(&next)
         guard next != preferences else { return }
-        let previous = preferences.recognizeSongs
+        let previous = preferences
         preferences = next
         next.save(to: defaults)
         #if os(iOS)
-        if previous != next.recognizeSongs { onRecognitionChanged?() }
+        if previous.recognizeSongs != next.recognizeSongs { onRecognitionChanged?() }
+        onPreferencesChanged?(previous)
         #endif
     }
 
     func reload() {
-        let previous = preferences.recognizeSongs
+        let previous = preferences
         preferences = .load(from: defaults)
         #if os(iOS)
-        if previous != preferences.recognizeSongs { onRecognitionChanged?() }
+        if previous.recognizeSongs != preferences.recognizeSongs { onRecognitionChanged?() }
+        if previous != preferences { onPreferencesChanged?(previous) }
         #endif
     }
 }

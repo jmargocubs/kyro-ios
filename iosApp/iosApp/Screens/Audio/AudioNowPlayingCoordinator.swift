@@ -1,5 +1,6 @@
 import Foundation
 import MediaPlayer
+import Nuke
 import OSLog
 #if canImport(UIKit)
 import UIKit
@@ -158,26 +159,14 @@ final class AudioNowPlayingCoordinator {
     }
 
     private func fetchArtwork(from url: URL) async {
+        #if canImport(UIKit)
         do {
-            let (data, response) = try await URLSession.shared.data(from: url)
+            let image = try await ImagePipeline.shared.image(for: PosterImageCache.nowPlayingArtworkRequest(for: url))
             try Task.checkCancellation()
-            if let response = response as? HTTPURLResponse,
-               !(200..<300).contains(response.statusCode) {
-                Self.logger.warning("Artwork fetch HTTP \(response.statusCode)")
-                return
-            }
-            #if canImport(UIKit)
-            guard let image = UIImage(data: data) else {
-                Self.logger.warning("Artwork decode failed")
-                return
-            }
             guard artworkURL == url else { return }
             let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
             publishNowPlayingInfo()
-            #else
-            _ = data
-            #endif
         } catch is CancellationError {
             return
         } catch {
@@ -185,6 +174,7 @@ final class AudioNowPlayingCoordinator {
                 "Artwork fetch failed: \(String(describing: error), privacy: .private)"
             )
         }
+        #endif
     }
 
     private func registerRemoteCommands() {

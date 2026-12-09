@@ -481,6 +481,33 @@ actor LiveTVChannelCatalogStore {
         return rows
     }
 
+    #if os(iOS)
+    /// Radio's text-only projection of one active generation. No stream, logo,
+    /// archive data or schema changes. Count and generation are kept by Live TV.
+    func radioSearchRows(providerID: UUID) -> [SearchCandidate]? {
+        guard let statement = try? prepare("""
+            SELECT i.id,i.guide_id,i.name,i.category,i.ordinal
+            FROM channel_items i JOIN channel_active a
+              ON i.provider=a.provider AND i.generation=a.generation
+            WHERE i.provider=? ORDER BY i.ordinal
+            """) else { return nil }
+        defer { sqlite3_finalize(statement) }
+        bind(providerID.uuidString, 1, statement)
+        var rows: [SearchCandidate] = []
+        while true {
+            if rows.count.isMultiple(of: 128), Task.isCancelled { return nil }
+            let step = sqlite3_step(statement)
+            if step == SQLITE_DONE { return rows }
+            guard step == SQLITE_ROW, let id = sqlite3_column_text(statement, 0),
+                  let name = sqlite3_column_text(statement, 2),
+                  let category = sqlite3_column_text(statement, 3) else { return nil }
+            rows.append(.init(id: String(cString: id), guideID: sqlite3_column_text(statement, 1).map { String(cString: $0) },
+                              name: String(cString: name), category: String(cString: category),
+                              ordinal: Int(sqlite3_column_int64(statement, 4))))
+        }
+    }
+    #endif
+
     func channel(providerID: UUID, id: String) -> LiveTVChannel? {
         guard id.hasPrefix(providerID.uuidString + ":") else { return nil }
         guard let statement = try? prepare("""

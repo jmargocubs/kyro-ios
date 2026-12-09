@@ -20,6 +20,9 @@ for suite in scripts/run-*-host-checks.sh; do
         *build12-livetv*|*build165-livetv*|*build166-livetv*|*livetv-failure*|*build165-host*) continue ;;
         # This release snapshot asserts the obsolete Build 138 version stamp.
         *build138-host*) continue ;;
+        # Build 17's immutable source snapshot predates Radio changes.
+        # Build 18 checks the protected subtrees and the additive boundaries.
+        *build17-runtime-parity*) continue ;;
         # Require external, untracked feed captures.
         *build158-host*|*build159-host*) continue ;;
     esac

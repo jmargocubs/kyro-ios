@@ -79,6 +79,11 @@ path**.
 
 ## Sequencing recommendation
 
+Build 18 implements A-1 through A-8 at the iOS source level and starts C-1
+with three isolated, byte-identical files. The [Build 18 report](../BUILD18-DEVELOPMENT.md)
+records provider limits and outstanding device acceptance. tvOS status in
+this audit still refers to the pinned comparison baseline.
+
 1. **Now:** C-1 (manifest), A-1 (licensing), B-1 (ranking file). Small,
    independent, high value.
 2. **Build 18 (iOS):** A-2, A-3, A-4, A-5, A-6 as the "appropriate radio

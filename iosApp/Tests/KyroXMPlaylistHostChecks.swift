@@ -59,11 +59,14 @@ enum KyroXMPlaylistHostChecks {
             check(channel.deeplink == slug && channel.number == number, "exact directory identity and official channel number")
             check(KyroXMPlaylist.resolve(name: name + " Ch 999", guideID: slug, directory: directory) == nil, "conflicting number rejected")
             check(KyroXMPlaylist.resolve(name: name, guideID: "not-a-guide", directory: directory)?.deeplink == slug, "exact name may resolve an unrecognized provider guide ID")
+            check(KyroXMPlaylist.resolve(name: "US: Radio | " + name + " FHD", guideID: nil, directory: directory)?.deeplink == slug,
+                  "decorated provider names resolve without a guide ID")
             let latest = try require(plays.compactMap { KyroXMPlaylist.date($0.timestamp) }.max())
             let now = latest.addingTimeInterval(240)
             let listing = try require(KyroXMPlaylist.listing(feed, channel: channel, now: now))
             check(listing.track.artist != nil && !listing.track.title.isEmpty && listing.start == latest, "real listing title, artist, timestamp")
             check(listing.track.source == .providerListing && listing.expires <= now.addingTimeInterval(120), "unconfirmed and short-lived")
+            check(listing.track.artworkURL == nil, "listing cannot supply third-party artwork")
             check(KyroXMPlaylist.listing(feed, channel: channel, now: latest)?.start == latest, "new song adopted immediately")
             check(KyroXMPlaylist.listing(feed, channel: channel, now: latest.addingTimeInterval(179))?.start == latest, "song shorter than three minutes can display")
             check(KyroXMPlaylist.listing(feed, channel: channel, now: latest.addingTimeInterval(360)) == nil, "expired listing rejected")
@@ -78,6 +81,7 @@ enum KyroXMPlaylistHostChecks {
             check(history.record(confirmed, stationID: "test", stationName: name, sourceTitle: "SiriusXM") != nil, "independent audio confirmation can enter history")
         }
         check(KyroXMPlaylist.resolve(name: "The Pulse", guideID: "classicvinyl", directory: directory) == nil, "conflicting identities rejected")
+        check(KyroXMPlaylist.resolve(name: "Unnamed", guideID: "SXM: Classic Vinyl.CA", directory: directory)?.deeplink == "classicvinyl", "normalized guide deeplink")
         check(KyroXMPlaylist.resolve(name: "Hits", guideID: nil, directory: directory) == nil, "no fuzzy name matching")
         check(KyroXMPlaylist.resolve(name: "The Pulse", guideID: nil, directory: directory + directory) == nil, "ambiguous directory rejected")
         let now = Date(timeIntervalSince1970: 1_800_000_000)

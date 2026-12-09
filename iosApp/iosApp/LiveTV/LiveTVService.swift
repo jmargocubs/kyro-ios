@@ -2535,6 +2535,17 @@ extension LiveTVService {
                                        categories: categories, matches: matches)
     }
 
+    func radioSearchRows(providerID: UUID) async -> [LiveTVChannelCatalogStore.SearchCandidate]? {
+        await restoreCachedState(for: providerID)
+        guard providers.contains(where: { $0.id == providerID }) else { return nil }
+        if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
+            return await store.radioSearchRows(providerID: providerID)
+        }
+        return channelCatalogs[providerID]?.enumerated().map { offset, channel in
+            .init(id: channel.id, guideID: channel.guideID, name: channel.name, category: channel.category, ordinal: offset)
+        }
+    }
+
     /// Channels by ID from the active generation (at most 200). Missing IDs are skipped.
     func musicChannels(providerID: UUID, ids: [String]) async -> [LiveTVChannel] {
         await restoreCachedState(for: providerID)

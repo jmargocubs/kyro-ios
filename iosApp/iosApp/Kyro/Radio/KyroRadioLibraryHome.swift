@@ -230,13 +230,7 @@ struct KyroRadioSongRow: View {
     private var iptvEntry: KyroIPTVHistoryEntry? { music.history.first { $0.channelID == entry.stationID } }
 
     @ViewBuilder private var artwork: some View {
-        if let url = entry.artwork {
-            LazyImage(request: PosterImageCache.displayRequest(url: url, pointSize: CGSize(width: 48, height: 48), scale: 3)) { state in
-                if let image = state.image { image.resizable().scaledToFill() } else { KyroModernStyle.surface }
-            }
-            .frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 6))
-            .accessibilityHidden(true)
-        } else if let station = radioStation {
+        if let station = radioStation {
             KyroRadioArtwork(station: station, size: 48).accessibilityHidden(true)
         } else if let iptv = iptvEntry {
             KyroRadioSourceArtwork(url: iptv.logo, collection: iptv.collection, size: 48, decodeSize: 96).accessibilityHidden(true)

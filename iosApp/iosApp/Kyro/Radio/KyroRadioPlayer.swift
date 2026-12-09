@@ -1,5 +1,6 @@
 #if os(iOS)
 import AVFoundation
+import ImageIO
 import MediaPlayer
 import Nuke
 import Observation
@@ -17,7 +18,7 @@ import UIKit
 /// - Song and artist come from the stream's own ICY metadata when it sends any.
 /// - Build 155: also HLS timed metadata (ID3 title, artist, album) and, for
 ///   IPTV music channels, a guide entry that names one song. Album artwork
-///   from `KyroRadioArtworkLookup` when a song matches confidently. Every
+///   embedded in the stream's song event, when available. Every
 ///   song is cleared when the station changes, the connection is rebuilt,
 ///   playback pauses, or the metadata goes stale.
 /// - Build 155: Radio audio effects (`KyroRadioAudioEffects`): the
@@ -36,7 +37,7 @@ final class KyroRadioPlayer {
     /// bar and Now Playing read it.
     private(set) var track: KyroRadioTrack?
     /// Build 155: album artwork for `track`, only after a confident match.
-    private(set) var trackArtwork: URL?
+    private(set) var trackArtwork: UIImage?
     var isShowingNowPlaying = false
 
     var station: KyroRadioStation? { status.station }
@@ -79,8 +80,8 @@ final class KyroRadioPlayer {
     /// Tells Silo's other engines whether radio holds the shared audio session.
     @ObservationIgnored private var audioClaim: AetherAudioSessionOwnership.Claim?
     // Build 155: song metadata and audio effects.
-    @ObservationIgnored private var trackEntryID: UUID?
     @ObservationIgnored private var trackArtworkTask: Task<Void, Never>?
+    @ObservationIgnored private var albumLookupTask: Task<Void, Never>?
     @ObservationIgnored private var trackExpiry: Task<Void, Never>?
     @ObservationIgnored private var guideTask: Task<Void, Never>?
     @ObservationIgnored private var stationArtwork: MPMediaItemArtwork?
@@ -132,6 +133,7 @@ final class KyroRadioPlayer {
         self.songs = songs ?? .shared
         self.effects = effects ?? .shared
         KyroRadioTrackSettings.shared.onRecognitionChanged = { [weak self] in self?.recognitionPreferenceChanged() }
+        KyroRadioTrackSettings.shared.onPreferencesChanged = { [weak self] previous in self?.metadataPreferencesChanged(previous) }
         KyroMusicChoiceOCRSettings.shared.onChange = { [weak self] in self?.startMusicChoiceOCRIfNeeded() }
         audioClaim = AetherAudioSessionOwnership.Claim(isHoldingAudio: { [weak self] in
             guard let self else { return false }
@@ -210,7 +212,7 @@ final class KyroRadioPlayer {
 
     private func yieldToOtherPlayback() {
         detailsTask?.cancel()
-        guard isBoundToSystemMedia else { return }
+        guard machine.isActive || isBoundToSystemMedia else { return }
         apply { $0.yieldToOtherPlayback() }
         unbindSystemMedia()
         releaseAudioSessionIfIdle()
@@ -555,6 +557,20 @@ final class KyroRadioPlayer {
             return
         }
         adopt(next, expiresAt: Date().addingTimeInterval(Self.streamTrackLifetime))
+        if let data = value.artwork, next.artist != nil, next.source == .timedMetadata,
+           KyroRadioTrackSettings.shared.preferences.artworkLookup, trackArtwork == nil, trackArtworkTask == nil {
+            let expected = KyroRadioMetadataIdentity(stationID: station.id, generation: machine.generation, track: next)
+            trackArtworkTask = Task { [weak self] in
+                let image = await KyroRadioEmbeddedArtwork.shared.decode(data)
+                guard !Task.isCancelled, let self, self.metadataIdentity == expected else { return }
+                self.trackArtworkTask = nil
+                guard let image, KyroRadioTrackSettings.shared.preferences.artworkLookup else { return }
+                let cover = UIImage(cgImage: image)
+                self.trackArtwork = cover
+                self.artwork = MPMediaItemArtwork(boundsSize: cover.size) { _ in cover }
+                self.publishNowPlayingInfo()
+            }
+        }
     }
 
     /// Makes `next` the current song unless it is the same song. A song that
@@ -565,17 +581,12 @@ final class KyroRadioPlayer {
         if station.iptv?.collection == .musicChoice, next.source != .visual { musicChoiceOCR.stop() }
         let verified = verified && next.source != .providerListing
         scheduleTrackExpiry(at: expiresAt)
-        if let track, track.identity == next.identity {
+        if let track, track.displayIdentity == next.displayIdentity,
+           track.album == nil || next.album == nil || track.album == next.album {
             if (track.album == nil && next.album != nil) || (track.source == .providerListing && next.source != .providerListing)
                 || (track.source == .visual && (track.album != next.album || track.releaseYear != next.releaseYear)) {
                 self.track = next
                 publishNowPlayingInfo()
-                // A later frame confirmed the album: show its catalogue artwork.
-                if next.source == .visual, trackArtwork == nil, let supplied = next.artworkURL {
-                    let identity = next.identity, entryID = trackEntryID
-                    trackArtworkTask?.cancel()
-                    trackArtworkTask = Task { [weak self] in await self?.showArtwork(supplied, entryID: entryID, identity: identity) }
-                }
             }
             if verified, !trackVerified {
                 trackVerified = true
@@ -592,48 +603,41 @@ final class KyroRadioPlayer {
         verifiedActivitySong = verified ? .init(next) : nil
         updateActivityTrack()
         trackArtworkTask?.cancel()
+        trackArtworkTask = nil
+        albumLookupTask?.cancel()
+        albumLookupTask = nil
         trackArtwork = nil
         artwork = stationArtwork
         track = next
         logger.info("radio track source=\(next.source.rawValue, privacy: .public) artist=\(next.artist != nil) album=\(next.album != nil)")
-        trackEntryID = nil
         if verified { recordSong(next, station: station) }
         publishNowPlayingInfo()
-        let entryID = trackEntryID
-        let identity = next.identity
-        if let supplied = next.artworkURL {
-            // The provider or Shazam named the recording; use its artwork.
-            trackArtworkTask = Task { [weak self] in await self?.showArtwork(supplied, entryID: entryID, identity: identity) }
-            return
+        guard next.album == nil, next.artist != nil, next.source != .visual,
+              KyroRadioTrackSettings.shared.preferences.musicBrainz else { return }
+        let expected = KyroRadioMetadataIdentity(stationID: station.id, generation: machine.generation, track: next)
+        albumLookupTask = Task { [weak self] in
+            guard let album = await KyroMusicBrainzClient.shared.album(for: next), !Task.isCancelled,
+                  let self, self.metadataIdentity == expected,
+                  KyroRadioTrackSettings.shared.preferences.musicBrainz,
+                  var current = self.track, current.album == nil else { return }
+            current.album = album
+            current.albumFromMusicBrainz = true
+            self.track = current
+            self.publishNowPlayingInfo()
         }
-        // These sources use only supplied artwork; otherwise keep the station logo.
-        if next.source == .visual || next.source == .providerListing { return }
-        guard KyroRadioTrackSettings.shared.preferences.artworkLookup else { return }
-        trackArtworkTask = Task { [weak self] in
-            guard let match = await KyroRadioArtworkLookup.shared.match(for: next), !Task.isCancelled,
-                  let self, self.track?.identity == identity else { return }
-            if next.artist == nil { self.track = match.track }
-            if let entryID, next.artist == nil { self.songs.update(entryID, artwork: nil, resolved: match.track) }
-            await self.showArtwork(match.artwork, entryID: entryID, identity: identity)
-        }
+    }
+
+    private var metadataIdentity: KyroRadioMetadataIdentity? {
+        guard let station, let track else { return nil }
+        return .init(stationID: station.id, generation: machine.generation, track: track)
     }
 
     private func recordSong(_ next: KyroRadioTrack, station: KyroRadioStation) {
         guard next.source != .providerListing else { return }
         guard KyroRadioTrackSettings.shared.preferences.recordSongs else { return }
-        trackEntryID = songs.record(next, stationID: station.id, stationName: KyroRadioStationPresentation.title(station),
-                                    sourceTitle: station.customSourceName ?? station.iptv?.collection.title ?? "Internet Radio",
-                                    confirmedVisual: next.source == .visual && trackVerified)?.id
-    }
-
-    private func showArtwork(_ url: URL, entryID: UUID?, identity: String) async {
-        guard track?.identity == identity else { return }
-        trackArtwork = url
-        if let entryID = entryID ?? trackEntryID { songs.update(entryID, artwork: url, resolved: nil) }
-        guard let image = try? await ImagePipeline.shared.image(for: url), !Task.isCancelled,
-              track?.identity == identity else { return }
-        artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-        publishNowPlayingInfo()
+        songs.record(next, stationID: station.id, stationName: KyroRadioStationPresentation.title(station),
+                     sourceTitle: station.customSourceName ?? station.iptv?.collection.title ?? "Internet Radio",
+                     confirmedVisual: next.source == .visual && trackVerified)
     }
 
     // MARK: Provider now playing and recognition (Build 159)
@@ -674,7 +678,8 @@ final class KyroRadioPlayer {
     }
 
     private func startXMPlaylistIfNeeded() {
-        guard providerTask == nil, let station, station.iptv?.collection == .siriusXM else { return }
+        guard providerTask == nil, KyroRadioTrackSettings.shared.preferences.xmPlaylist,
+              let station, station.iptv?.collection == .siriusXM else { return }
         let stationID = station.id
         let generation = machine.generation
         let name = station.name
@@ -710,15 +715,49 @@ final class KyroRadioPlayer {
         }
     }
 
+    private func metadataPreferencesChanged(_ previous: KyroRadioTrackPreferences) {
+        let settings = KyroRadioTrackSettings.shared.preferences
+        if !settings.artworkLookup, previous.artworkLookup {
+            trackArtworkTask?.cancel()
+            trackArtworkTask = nil
+            trackArtwork = nil
+            artwork = stationArtwork
+            publishNowPlayingInfo()
+        }
+        if !settings.musicBrainz, previous.musicBrainz {
+            albumLookupTask?.cancel()
+            if var current = track, current.albumFromMusicBrainz {
+                current.album = nil
+                current.albumFromMusicBrainz = false
+                track = current
+                publishNowPlayingInfo()
+            }
+        }
+        if settings.xmPlaylist != previous.xmPlaylist, station?.iptv?.collection == .siriusXM {
+            if settings.xmPlaylist, isPlaying, !waitingForIPTVAudio { startXMPlaylistIfNeeded() }
+            if !settings.xmPlaylist { stopXMPlaylistIfNeeded() }
+        }
+        if settings.stationService != previous.stationService, station?.customSourceID != nil {
+            if settings.stationService, isPlaying { startProviderNowPlayingIfNeeded() }
+            if !settings.stationService {
+                providerTask?.cancel()
+                providerTask = nil
+                providerOwnsTrack = false
+                if track?.source == .provider { clearTrack(publish: true) }
+            }
+        }
+    }
+
     /// iHeartRadio stations: ask iHeart's own now-playing service once per song
     /// (just after the reported end), only while this station plays.
     private func startProviderNowPlayingIfNeeded() {
-        guard providerTask == nil, let station, let sourceID = station.customSourceID,
+        guard providerTask == nil, KyroRadioTrackSettings.shared.preferences.stationService,
+              let station, let sourceID = station.customSourceID,
               KyroRadioCustomSources.shared.source(sourceID)?.usesIHeartServices == true,
               let id = station.customGuideID, let url = KyroIHeartNowPlaying.url(stationID: id) else { return }
         let stationID = station.id
+        let generation = machine.generation
         let name = station.name
-        providerOwnsTrack = true
         providerTask = Task { [weak self] in
             var failures = 0
             while !Task.isCancelled {
@@ -733,20 +772,24 @@ final class KyroRadioPlayer {
                 } else {
                     failures += 1
                 }
-                guard !Task.isCancelled, let self, self.station?.id == stationID, self.machine.isActive else { return }
+                guard !Task.isCancelled, let self, self.station?.id == stationID,
+                      self.machine.generation == generation, self.machine.isActive else { return }
                 if failures >= KyroIHeartNowPlaying.maxFailures {
                     // Fall back to whatever the stream itself sends.
                     self.providerOwnsTrack = false
+                    if self.track?.source == .provider { self.clearTrack(publish: true) }
                     self.journal("provider_unavailable", generation: self.machine.generation)
                     return
                 }
                 if failures == 0 {
                     if let answer {
+                        self.providerOwnsTrack = true
                         let end = answer.end.map { $0.addingTimeInterval(5) } ?? Date().addingTimeInterval(4 * 60)
                         self.adopt(answer.track, expiresAt: max(end, Date().addingTimeInterval(20)))
-                    } else if self.track?.source == .provider {
+                    } else {
                         // Talk, an ad or a jingle: the song is over.
-                        self.clearTrack(publish: true)
+                        self.providerOwnsTrack = false
+                        if self.track?.source == .provider { self.clearTrack(publish: true) }
                     }
                 }
                 let delay = KyroIHeartNowPlaying.nextCheck(after: answer, failures: failures)
@@ -822,11 +865,12 @@ final class KyroRadioPlayer {
     private func clearTrack(publish: Bool) {
         trackArtworkTask?.cancel()
         trackArtworkTask = nil
+        albumLookupTask?.cancel()
+        albumLookupTask = nil
         trackExpiry?.cancel()
         trackExpiry = nil
         guideTask?.cancel()
         guideTask = nil
-        trackEntryID = nil
         verifiedActivitySong = nil
         trackVerified = false
         updateActivityTrack()
@@ -1164,8 +1208,7 @@ final class KyroRadioPlayer {
         artworkTask?.cancel()
         guard let url = station.favicon else { return }
         artworkTask = Task { [weak self] in
-            // Nuke's shared pipeline: the same cached image the station rows use.
-            guard let image = try? await ImagePipeline.shared.image(for: url),
+            guard let image = try? await ImagePipeline.shared.image(for: PosterImageCache.nowPlayingArtworkRequest(for: url)),
                   !Task.isCancelled, let self, self.station?.id == station.id else { return }
             let logo = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             self.stationArtwork = logo
@@ -1191,17 +1234,36 @@ struct KyroRadioStreamMetadata: Equatable, Sendable {
     var title: String?
     var artist: String?
     var album: String?
+    var artwork: Data?
+}
+
+private actor KyroRadioEmbeddedArtwork {
+    static let shared = KyroRadioEmbeddedArtwork()
+    func decode(_ data: Data) -> CGImage? {
+        guard !Task.isCancelled, data.count <= 2_000_000,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 768
+        ] as CFDictionary)
+    }
 }
 
 /// Receives the stream's timed metadata (Shoutcast/Icecast `StreamTitle`,
 /// HLS ID3 title, artist and album) on the main queue.
 private final class MetadataDelegate: NSObject, AVPlayerItemMetadataOutputPushDelegate {
     var onMetadata: (@MainActor (KyroRadioStreamMetadata) -> Void)?
+    // The delegate queue is main. A newer group supersedes an older group's
+    // asynchronous AVMetadataItem loads, even within the same station.
+    private var pending: Task<Void, Never>?
 
     func metadataOutput(_ output: AVPlayerItemMetadataOutput, didOutputTimedMetadataGroups groups: [AVTimedMetadataGroup],
                         from track: AVPlayerItemTrack?) {
-        let items = groups.flatMap(\.items)
-        guard !items.isEmpty else { return }
+        for group in groups { read(group.items) }
+    }
+
+    private func read(_ items: [AVMetadataItem]) {
         func first(_ identifiers: [AVMetadataIdentifier], _ key: AVMetadataKey) -> AVMetadataItem? {
             items.first { item in item.identifier.map(identifiers.contains) == true || item.commonKey == key }
         }
@@ -1209,9 +1271,11 @@ private final class MetadataDelegate: NSObject, AVPlayerItemMetadataOutputPushDe
         let title = first([.id3MetadataTitleDescription, .iTunesMetadataSongName, .quickTimeMetadataTitle], .commonKeyTitle)
         let artist = first([.id3MetadataLeadPerformer, .iTunesMetadataArtist, .quickTimeMetadataArtist], .commonKeyArtist)
         let album = first([.id3MetadataAlbumTitle, .iTunesMetadataAlbum, .quickTimeMetadataAlbum], .commonKeyAlbumName)
+        let artwork = first([.id3MetadataAttachedPicture], .commonKeyArtwork)
         // Segment timestamps and other private frames name no song: ignore them.
         guard icy != nil || title != nil || artist != nil else { return }
-        Task { [onMetadata] in
+        pending?.cancel()
+        pending = Task { [onMetadata] in
             var value = KyroRadioStreamMetadata()
             if let icy {
                 value.icyTitle = (try? await icy.load(.stringValue)) ?? ""
@@ -1220,8 +1284,18 @@ private final class MetadataDelegate: NSObject, AVPlayerItemMetadataOutputPushDe
                 value.artist = try? await artist?.load(.stringValue)
                 value.album = try? await album?.load(.stringValue)
             }
-            await MainActor.run { onMetadata?(value) }
+            let text = value
+            await MainActor.run { if !Task.isCancelled { onMetadata?(text) } }
+            // Do not wait for a picture before reporting the song change.
+            if !Task.isCancelled, icy == nil, title != nil, artist != nil,
+               let data = try? await artwork?.load(.dataValue), data.count <= 2_000_000 {
+                value.artwork = data
+                let illustrated = value
+                await MainActor.run { if !Task.isCancelled { onMetadata?(illustrated) } }
+            }
         }
     }
+
+    deinit { pending?.cancel() }
 }
 #endif

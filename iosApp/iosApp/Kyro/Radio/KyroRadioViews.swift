@@ -1043,8 +1043,14 @@ struct KyroRadioSettingsForm: View {
             }
             .kyroSettingsRowSurface()
             Section {
-                Toggle("Album Artwork", isOn: Binding(get: { track.preferences.artworkLookup },
+                Toggle("Artwork From the Stream", isOn: Binding(get: { track.preferences.artworkLookup },
                                                       set: { on in track.update { $0.artworkLookup = on } }))
+                Toggle("XMPlaylist Broadcast Listings", isOn: Binding(get: { track.preferences.xmPlaylist },
+                                                                       set: { on in track.update { $0.xmPlaylist = on } }))
+                Toggle("Album Names From MusicBrainz", isOn: Binding(get: { track.preferences.musicBrainz },
+                                                                     set: { on in track.update { $0.musicBrainz = on } }))
+                Toggle("iHeartRadio Song Details", isOn: Binding(get: { track.preferences.stationService },
+                                                                set: { on in track.update { $0.stationService = on } }))
                 Toggle("Recently Played Songs", isOn: Binding(get: { track.preferences.recordSongs },
                                                               set: { on in
                     track.update { $0.recordSongs = on }
@@ -1055,12 +1061,12 @@ struct KyroRadioSettingsForm: View {
                 Toggle("Music Choice Screen Text (Experimental)", isOn: Binding(
                     get: { KyroMusicChoiceOCRSettings.shared.enabled },
                     set: { KyroMusicChoiceOCRSettings.shared.enabled = $0 }))
-                Text("Experimental, not yet tested on iPhone. While Kyro is open, reads the song panel on Music Choice video and checks the artist and title with Apple’s iTunes catalog; only those leave the device. Songs that don’t match exactly one catalog song are not shown. Album and artwork appear only when the catalog confirms them. A song is added to history only after two matching frames.")
+                Text("Experimental. While Kyro is open, reads the song panel from the existing Music Choice session and checks the artist and title with the iTunes catalog. A song is added to history only after two matching frames.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: {
                 Text("Song Details")
             } footer: {
-                Text("When a station names the song it’s playing, Kyro shows it. iHeartRadio stations use iHeartRadio’s own now-playing service, asked once per song. Album Artwork looks up the artist and song title in Apple’s public music catalogue; nothing else is sent, and a station logo stays when there’s no sure match. Identify Songs (off by default) uses Shazam on IPTV music channels such as Music Choice and SiriusXM, whose streams don’t name songs: a few seconds of the playing audio every one to five minutes, as an audio signature sent to Apple. A song counts in your history only after a second check confirms it.")
+                Text("XMPlaylist lists what SiriusXM broadcasts; your stream may be delayed. MusicBrainz gets only the artist and song title and fills a missing album name when the match is unambiguous. Kyro keeps the station logo unless the stream includes artwork with the current song. Identify Songs uses Shazam on IPTV music channels and is off by default.")
             }
             .kyroSettingsRowSurface()
             KyroRadioLibraryLayoutSettingsSection()

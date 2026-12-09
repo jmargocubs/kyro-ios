@@ -63,6 +63,7 @@ struct KyroModernArtwork: View {
     /// Station logos are often small marks on transparent backgrounds, so they
     /// are fitted on a dark tile instead of cropped.
     var fits = false
+    var streamCover: UIImage? = nil
     @Environment(\.displayScale) private var scale
 
     var body: some View {
@@ -84,6 +85,13 @@ struct KyroModernArtwork: View {
                 }
             }
             .onDisappear(.cancel)
+            .overlay {
+                if let streamCover {
+                    Image(uiImage: streamCover).resizable().scaledToFill()
+                        .frame(width: side, height: side).clipped()
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+            }
             .frame(width: side, height: side)
             .background(LinearGradient(colors: [KyroModernStyle.surface, KyroModernStyle.night], startPoint: .top, endPoint: .bottom))
             .clipShape(RoundedRectangle(cornerRadius: side * 0.06, style: .continuous))
@@ -577,8 +585,9 @@ struct KyroRadioModernPlayer: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     // Build 155: matched album artwork in front of the station logo.
-                    KyroModernArtwork(url: player.trackArtwork ?? player.station?.favicon, fallbackSymbol: "dot.radiowaves.left.and.right",
-                                      fits: player.trackArtwork == nil)
+                    KyroModernArtwork(url: player.station?.favicon, fallbackSymbol: "dot.radiowaves.left.and.right",
+                                      fits: true, streamCover: player.trackArtwork)
+                        .animation(.easeIn(duration: 0.18), value: player.trackArtwork != nil)
                         .frame(maxWidth: min(proxy.size.width - 48, proxy.size.height * 0.44))
                         .frame(maxWidth: .infinity)
                     KyroRadioModernInfo(player: player)

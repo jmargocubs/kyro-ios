@@ -409,6 +409,7 @@ struct KyroRadioTrack: Equatable, Sendable {
     let title: String
     let artist: String?
     var album: String? = nil
+    var albumFromMusicBrainz = false
     var releaseYear: Int? = nil
     var source: Source = .icy
     /// Build 159: artwork the source itself supplied (provider or Shazam).

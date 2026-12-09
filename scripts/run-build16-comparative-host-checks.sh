@@ -22,11 +22,25 @@ compile() {
         "$root/$radio"/{KyroRadioModels,KyroIPTVMusicClassifier,KyroRadioPlaybackMachine}.swift
     "$result" --compare-only
 }
-for protected in LiveTVModels.swift LiveTVService.swift Archive/LiveTVArchiveModels.swift \
+for protected in LiveTVModels.swift Archive/LiveTVArchiveModels.swift \
                  Archive/LiveTVArchivePlayback.swift Archive/LiveTVProgrammeTimeline.swift \
                  Archive/LiveTVArchiveCenter.swift; do
     cmp "$scratch/$live/$protected" "$live/$protected"
 done
+# Build 18 adds only a read-only Radio catalog accessor here. Compare every
+# other line, including the entire playback implementation, against Build 14.
+diff -u "$scratch/$live/LiveTVService.swift" <(awk '
+    /^    func radioSearchRows\(providerID: UUID\) async -> \[LiveTVChannelCatalogStore.SearchCandidate\]\? \{$/ {
+        skip = 1
+        next
+    }
+    skip && /^    \}$/ {
+        skip = 0
+        if (getline > 0 && $0 != "") print
+        next
+    }
+    !skip { print }
+' "$live/LiveTVService.swift")
 diff -u <(sed '/^struct LiveTVPlayerView/,$d' "$scratch/$live/LiveTVPlayerView.swift") \
         <(sed '/^struct LiveTVPlayerView/,$d' "$live/LiveTVPlayerView.swift")
 compile "$scratch" "$scratch/build14" > "$scratch/build14.trace"

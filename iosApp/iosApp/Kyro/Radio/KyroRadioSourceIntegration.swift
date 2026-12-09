@@ -279,6 +279,9 @@ struct KyroRadioCustomSourceIndex: Sendable {
     let genres: [KyroRadioGenre]
     let states: [String]
     let groups: [String]
+    #if os(iOS)
+    private let searchIndex: [KyroRadioSearch.TextIndex]
+    #endif
 
     init(_ stations: [KyroRadioStation]) {
         entries = stations.map { station in
@@ -294,7 +297,21 @@ struct KyroRadioCustomSourceIndex: Sendable {
         // Only categories that actually divide the list.
         let groupSet = Set(stations.compactMap(\.customGroup).filter { !$0.isEmpty })
         groups = groupSet.count > 1 ? groupSet.sorted() : []
+        #if os(iOS)
+        searchIndex = stations.map { station in
+            .init(name: station.name, metadata: station.tags + [
+                station.customGroup ?? "", station.state, KyroRadioGeography.regionName(station.state), station.customCity ?? ""
+            ])
+        }
+        #endif
     }
+
+    #if os(iOS)
+    func rankedSearch(_ query: KyroRadioSearch.Query) -> KyroRadioSearch.Page<KyroRadioStation> {
+        let page = KyroRadioSearch.page(Array(entries.indices)) { searchIndex[$0].rank(query) }
+        return .init(items: page.items.map { entries[$0].station }, total: page.total)
+    }
+    #endif
 
     struct Filter: Equatable, Sendable {
         var text = ""

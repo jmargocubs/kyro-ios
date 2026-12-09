@@ -6,6 +6,11 @@
 
 ## Current Rooms iOS baseline
 
+Build 18 is checkpointed at the local annotated tag
+`kyro-ios-v1.0.166-build18-dev`; see the [Build 18 report](BUILD18-DEVELOPMENT.md).
+The latest packaged iOS candidate is still private Build 17; no Build 18 IPA
+has been packaged or accepted.
+
 The canonical iOS branch is `kyro/ios`. Rooms Build 9 remains a rollback
 checkpoint. The owner reinstalled Build 14 and confirmed its catch-up playback
 is noticeably more responsive than Builds 15 and 16, both rejected. Build 14 is

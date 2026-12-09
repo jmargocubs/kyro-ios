@@ -55,6 +55,7 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     private var resolvedFavorites: [KyroRadioStation] = []
     private var resolvedFavoritesKey: FavoritesLoadKey?
     @ObservationIgnored private var builtKey: String?
+    @ObservationIgnored private var searchCache: [UUID: RadioSearchCache] = [:]
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -71,6 +72,74 @@ final class KyroIPTVMusicLibrary: KyroRadioExternalStations {
     }
 
     private var service: LiveTVService { .shared }
+
+    fileprivate struct RadioSearchEntry: Sendable {
+        let id: String
+        let provider: UUID
+        let name: String
+        let guideID: String?
+        let collection: KyroMusicCollection?
+        let text: KyroRadioSearch.TextIndex
+    }
+
+    private struct RadioSearchCache {
+        let catalogRevision: Int
+        let classificationRevision: Int
+        let hidden: Set<String>
+        let entries: [RadioSearchEntry]
+    }
+
+    var searchCatalogRevision: Int { service.channelCatalogRevision }
+
+    fileprivate func searchEntries() async -> [RadioSearchEntry] {
+        let providers = service.providers.map(\.id)
+        searchCache = searchCache.filter { providers.contains($0.key) && !preferences.excludedProviders.contains($0.key) }
+        guard preferences.enabled else { searchCache.removeAll(); return [] }
+        let prefs = preferences
+        let classification = revision
+        let catalog = service.channelCatalogRevision
+        var result: [RadioSearchEntry] = []
+        for provider in providers where !prefs.excludedProviders.contains(provider) {
+            guard !Task.isCancelled else { return [] }
+            let hidden = LiveTVCategoryPreferences.load(providerID: provider).hidden
+            if let cached = searchCache[provider], cached.catalogRevision == catalog,
+               cached.classificationRevision == classification, cached.hidden == hidden {
+                result += cached.entries
+                continue
+            }
+            guard let rows = await service.radioSearchRows(providerID: provider), !Task.isCancelled else { continue }
+            let worker = Task.detached(priority: .userInitiated) {
+                var categories: [String: KyroMusicAssignment] = [:]
+                var possible = 0
+                var entries: [RadioSearchEntry] = []
+                for (index, row) in rows.enumerated() {
+                    if index.isMultiple(of: 128), Task.isCancelled { return [] as [RadioSearchEntry] }
+                    guard !hidden.contains(row.category), prefs.channelOverrides[row.id] != .excluded,
+                          prefs.categoryAssignments[row.category] != .excluded || prefs.channelOverrides[row.id] != nil else { continue }
+                    let collection = KyroMusicClassifier.resolve(channelID: row.id, name: row.name, category: row.category,
+                        channelOverrides: prefs.channelOverrides, categoryCollection: { name in
+                            if let cached = categories[name] { return cached.collection }
+                            let value = prefs.categoryAssignments[name] ?? KyroMusicClassifier.category(name).map(KyroMusicAssignment.collection) ?? .excluded
+                            categories[name] = value
+                            return value.collection
+                        })
+                    if collection == nil {
+                        guard possible < 5_000, KyroRadioSearch.isPossibleMusic(name: row.name, category: row.category) else { continue }
+                        possible += 1
+                    }
+                    entries.append(.init(id: row.id, provider: provider, name: row.name, guideID: row.guideID,
+                                         collection: collection, text: .init(name: row.name, metadata: [row.category, collection?.title ?? ""])))
+                }
+                return entries
+            }
+            let entries = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+            guard !Task.isCancelled, classification == revision, prefs == preferences,
+                  catalog == service.channelCatalogRevision else { return [] }
+            searchCache[provider] = .init(catalogRevision: catalog, classificationRevision: classification, hidden: hidden, entries: entries)
+            result += entries
+        }
+        return result
+    }
 
     /// Indexes Radio uses: integration on, provider not excluded, provider still configured.
     var activeIndexes: [KyroIPTVMusicIndex] {
@@ -565,6 +634,9 @@ final class KyroIPTVCollectionBrowser {
 @MainActor @Observable
 final class KyroIPTVMusicSearch {
     private(set) var results: [KyroRadioStation] = []
+    private(set) var possible: [KyroRadioStation] = []
+    private(set) var resultCount = 0
+    private(set) var possibleCount = 0
     private(set) var isSearching = false
     private let library = KyroIPTVMusicLibrary.shared
     private var revision = KyroSearchRevision()
@@ -572,33 +644,83 @@ final class KyroIPTVMusicSearch {
     func search(_ text: String, in scope: KyroMusicCollection?) async {
         let token = revision.advance()
         results = []
+        possible = []
+        resultCount = 0
+        possibleCount = 0
         isSearching = true
         defer { if revision.contains(token) { isSearching = false } }
-        let candidates = await findStations(text, in: scope)
+        let pages = await match(text, in: scope, includePossible: scope == nil)
+        async let confirmed = resolve(pages.0.items)
+        async let guesses = resolve(pages.1.items)
+        let (stations, possibleStations) = await (confirmed, guesses)
         guard !Task.isCancelled, revision.contains(token) else { return }
-        let term = KyroSearchMatch.normalize(text)
-        results = Array(candidates.rankedByRelevance {
-            KyroSearchMatch.relevance(title: KyroRadioStationPresentation.title($0), alternateTitles: [$0.name],
-                                      metadata: [$0.librarySourceName, $0.location], normalized: term)
-        }.prefix(60))
+        results = stations
+        possible = possibleStations
+        resultCount = pages.0.total
+        possibleCount = pages.1.total
     }
 
     func findStations(_ text: String, in scope: KyroMusicCollection?) async -> [KyroRadioStation] {
-        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard term.count >= 2 else { return [] }
-        await library.refresh()
-        var found: [KyroRadioStation] = []
-        for index in library.activeIndexes {
-            guard !Task.isCancelled else { return [] }
-            let page = await LiveTVService.shared.channelPage(providerID: index.providerID, query: term, limit: 120)
-            guard !Task.isCancelled else { return [] }
-            for channel in page {
-                guard let collection = library.collection(of: channel), scope == nil || scope == collection,
-                      let station = library.station(for: channel, collection: collection) else { continue }
-                found.append(station)
+        let pages = await match(text, in: scope, includePossible: false)
+        return await resolve(Array(pages.0.items.prefix(60)))
+    }
+
+    private typealias Page = KyroRadioSearch.Page<KyroIPTVMusicLibrary.RadioSearchEntry>
+
+    private func match(_ text: String, in scope: KyroMusicCollection?, includePossible: Bool) async -> (Page, Page) {
+        let empty = Page(items: [], total: 0)
+        let query = KyroRadioSearch.Query(text)
+        guard query.isSearchable else { return (empty, empty) }
+        let entries = await library.searchEntries()
+        guard !Task.isCancelled else { return (empty, empty) }
+        let directory = query.isSeasonal && (scope == nil || scope == .siriusXM)
+            && KyroRadioTrackSettings.shared.preferences.xmPlaylist
+            && entries.contains(where: { $0.collection == .siriusXM })
+            ? await KyroXMPlaylistClient.shared.directoryForSearch() ?? [] : []
+        let worker = Task.detached(priority: .userInitiated) {
+            // Resolve only against directory stations whose genre or description
+            // matches the seasonal query; never use those genres to classify a channel.
+            let relevant = Set(directory.filter {
+                KyroRadioSearch.TextIndex(name: "", metadata: ($0.genres ?? []) + [$0.shortDescription ?? ""]).rank(query) != nil
+            }.map(\.id))
+            let confirmed = KyroRadioSearch.page(entries) { entry in
+                guard let collection = entry.collection, scope == nil || scope == collection else { return nil }
+                if let rank = entry.text.rank(query) { return rank }
+                guard collection == .siriusXM, !relevant.isEmpty,
+                      let channel = KyroXMPlaylist.resolve(name: entry.name, guideID: entry.guideID, directory: directory),
+                      relevant.contains(channel.id) else { return nil }
+                return 5
+            }
+            let possible = includePossible ? KyroRadioSearch.page(entries) {
+                $0.collection == nil ? $0.text.rank(query) : nil
+            } : empty
+            return (confirmed, possible)
+        }
+        return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+    }
+
+    private func resolve(_ entries: [KyroIPTVMusicLibrary.RadioSearchEntry]) async -> [KyroRadioStation] {
+        var resolved: [String: LiveTVChannel] = [:]
+        for (provider, group) in Dictionary(grouping: entries, by: \.provider) {
+            for offset in stride(from: 0, to: group.count, by: 200) {
+                guard !Task.isCancelled else { return [] }
+                for channel in await LiveTVService.shared.musicChannels(providerID: provider,
+                    ids: group.dropFirst(offset).prefix(200).map(\.id)) {
+                    resolved[channel.id] = channel
+                }
             }
         }
-        return found
+        return entries.compactMap { entry in
+            guard let channel = resolved[entry.id], library.isVisibleInRadio(providerID: entry.provider, category: channel.category),
+                  library.preferences.channelOverrides[entry.id] != .excluded else { return nil }
+            if let collection = entry.collection {
+                guard library.classifiedCollection(of: channel) == collection else { return nil }
+                return library.station(for: channel, collection: collection)
+            }
+            guard library.classifiedCollection(of: channel) == nil,
+                  KyroRadioSearch.isPossibleMusic(name: channel.name, category: channel.category) else { return nil }
+            return library.station(for: channel, collection: .otherMusic)
+        }
     }
 }
 
@@ -833,11 +955,13 @@ struct KyroIPTVSearchResults: View {
     let text: String
     let scope: KyroRadioSearchScope
     @State private var search = KyroIPTVMusicSearch()
+    @State private var showAll = false
+    @State private var showAllPossible = false
     private let library = KyroIPTVMusicLibrary.shared
 
     var body: some View {
         Group {
-            if !library.availableCollections.isEmpty, scope.includesIPTV {
+            if library.preferences.enabled, scope.includesIPTV {
                 Text(scope.collection.map { "\($0.title) Channels" } ?? "Music Channels")
                     .font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -847,16 +971,44 @@ struct KyroIPTVSearchResults: View {
                     Text("No music channels match.").font(.subheadline).foregroundStyle(KyroSignature.secondary)
                         .listRowBackground(Color.clear)
                 }
-                ForEach(search.results) { station in
+                let visible = showAll ? search.results : Array(search.results.prefix(KyroRadioSearch.pageSize))
+                ForEach(visible) { station in
                     KyroRadioStationRow(station: station).contextMenu { KyroIPTVChannelActions(station: station) }
                 }
-                .kyroRadioContext(scope.collection.map { "\($0.title) Results" } ?? "Music Channels", search.results)
+                .kyroRadioContext(scope.collection.map { "\($0.title) Results" } ?? "Music Channels", visible)
+                showMore(total: search.resultCount, loaded: search.results.count, expanded: $showAll)
+                if !search.possible.isEmpty {
+                    Text("Possible Music Channels")
+                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    Text("Matched by genre or name. These channels aren’t confirmed music stations.")
+                        .font(.caption).foregroundStyle(.secondary).listRowBackground(Color.clear)
+                    let possible = showAllPossible ? search.possible : Array(search.possible.prefix(KyroRadioSearch.pageSize))
+                    ForEach(possible) { station in
+                        KyroRadioStationRow(station: station).contextMenu { KyroIPTVChannelActions(station: station) }
+                    }
+                    .kyroRadioContext("Possible Music Channels", possible)
+                    showMore(total: search.possibleCount, loaded: search.possible.count, expanded: $showAllPossible)
+                }
             }
         }
-        .task(id: "\(text)|\(scope.title)|\(library.revision)") {
+        .task(id: "\(text)|\(scope)|\(library.revision)|\(library.searchCatalogRevision)|\(library.preferences.enabled)") {
+            showAll = false
+            showAllPossible = false
+            guard scope.includesIPTV, library.preferences.enabled else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             await search.search(text, in: scope.collection)
+        }
+    }
+
+    @ViewBuilder
+    private func showMore(total: Int, loaded: Int, expanded: Binding<Bool>) -> some View {
+        if !expanded.wrappedValue, loaded > KyroRadioSearch.pageSize {
+            Button(total <= loaded ? "Show All \(total)" : "Show Top \(loaded) of \(total)") { expanded.wrappedValue = true }
+                .listRowBackground(Color.clear)
+        } else if total > loaded {
+            Text("Showing \(loaded) of \(total) matches").font(.caption).foregroundStyle(.secondary).listRowBackground(Color.clear)
         }
     }
 }

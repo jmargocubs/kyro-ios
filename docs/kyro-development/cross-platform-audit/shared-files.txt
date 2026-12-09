@@ -1,0 +1,5 @@
+# Isolated platform-neutral files intentionally kept byte-identical.
+# Do not add player/ownership wiring, engine inputs, views or whole directories.
+iosApp/iosApp/LiveTV/EPG/XMLTVTimestamp.swift
+iosApp/iosApp/Shared/ArtworkURL.swift
+iosApp/iosApp/Shared/MediaLogRedactor.swift

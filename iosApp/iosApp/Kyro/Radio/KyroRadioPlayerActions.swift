@@ -209,10 +209,11 @@ struct KyroRadioStationInfoSheet: View {
                         LabeledContent("Song", value: track.title)
                         if let artist = track.artist { LabeledContent("Artist", value: artist) }
                         if let album = track.album { LabeledContent("Album", value: album) }
+                        if track.albumFromMusicBrainz { Link("Album metadata from MusicBrainz", destination: URL(string: "https://musicbrainz.org")!) }
                         LabeledContent("Song details from", value: track.source.title)
                         if track.source == .recognized { Text("Shown now; counted in your history once a second check confirms it.").font(.caption).foregroundStyle(.secondary) }
                         if player.trackArtwork != nil {
-                            LabeledContent("Artwork", value: track.source == .providerListing ? "XMPlaylist" : "Apple Music catalogue")
+                            LabeledContent("Artwork", value: "From the stream")
                         }
                     }
                 }

@@ -92,27 +92,42 @@ private struct KyroRadioCustomSourceEditor: View {
 struct KyroRadioCustomSearchResults: View {
     let text: String
     let scope: KyroRadioSearchScope
-    @State private var results: [(source: KyroRadioCustomSource, stations: [KyroRadioStation])] = []
+    @State private var results: [(source: KyroRadioCustomSource, page: KyroRadioSearch.Page<KyroRadioStation>)] = []
+    @State private var expanded: Set<UUID> = []
     private let store = KyroRadioCustomSources.shared
 
     var body: some View {
         ForEach(results, id: \.source.id) { entry in
-            if !entry.stations.isEmpty {
+            if !entry.page.items.isEmpty {
                 Section(entry.source.name) {
-                    ForEach(entry.stations) { KyroRadioStationRow(station: $0) }
-                        .kyroRadioContext(entry.source.name, entry.stations)
+                    let stations = expanded.contains(entry.source.id) ? entry.page.items : Array(entry.page.items.prefix(KyroRadioSearch.pageSize))
+                    ForEach(stations) { KyroRadioStationRow(station: $0) }
+                        .kyroRadioContext(entry.source.name, stations)
+                    if stations.count < entry.page.items.count {
+                        let total = entry.page.total, limit = entry.page.items.count
+                        Button(total <= limit ? "Show All \(total)" : "Show Top \(limit) of \(total)") {
+                            _ = expanded.insert(entry.source.id)
+                        }
+                    } else if stations.count < entry.page.total {
+                        Text("Showing \(stations.count) of \(entry.page.total) matches").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
         .task(id: "\(text)|\(scope)|\(store.revision)") {
-            let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard term.count >= 2 else { results = []; return }
+            let query = KyroRadioSearch.Query(text)
+            expanded = []
+            results = []
+            guard query.isSearchable else { return }
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
-            var found: [(KyroRadioCustomSource, [KyroRadioStation])] = []
+            var found: [(KyroRadioCustomSource, KyroRadioSearch.Page<KyroRadioStation>)] = []
             for source in store.sources where source.enabled && scope.includes(customSource: source.id) {
                 let index = await store.index(for: source.id)
-                let matches = await Task.detached { Array(index.stations(.init(text: term)).prefix(50)) }.value
+                let worker = Task.detached(priority: .userInitiated) {
+                    index.rankedSearch(query)
+                }
+                let matches = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
                 guard !Task.isCancelled else { return }
                 found.append((source, matches))
             }

@@ -5,6 +5,8 @@ import Foundation
 enum KyroRadioBrowserError: Error, Equatable, Sendable {
     /// No mirror answered (offline, or every mirror failed).
     case unavailable
+    /// A mirror answered with 429 or 5xx after failover.
+    case serviceUnavailable
     /// A mirror answered with something Kyro can't use.
     case badResponse
     /// The station's playlist had no playable stream.
@@ -27,7 +29,7 @@ actor KyroRadioBrowserClient {
     static let mirrorSuffix = ".api.radio-browser.info"
     static let maxResponseBytes = 3_000_000
     static let maxStationsPerResponse = 500
-    static let requestTimeout: TimeInterval = 12
+    static let requestTimeout: TimeInterval = 6
     /// Mirrors tried for one request before giving up.
     static let maxAttempts = 3
     /// A mirror that failed or rate-limited is skipped for this long.
@@ -54,6 +56,7 @@ actor KyroRadioBrowserClient {
     private var memory: [String: (data: Data, date: Date)] = [:]
     private var memoryOrder: [String] = []
     private var clicks: [String: Date] = [:]
+    private var outage: (until: Date, reason: KyroRadioBrowserError)?
     /// Requests actually sent, for tests and diagnostics.
     private(set) var sentRequests: [URL] = []
 
@@ -204,7 +207,7 @@ actor KyroRadioBrowserClient {
             return disk.data
         }
         let shared: SharedRequest
-        if let running = inFlight[key] {
+        if let running = inFlight[key], !running.task.isCancelled {
             shared = running
         } else {
             shared = SharedRequest(Task { try await self.fetch(components) })
@@ -221,6 +224,7 @@ actor KyroRadioBrowserClient {
                 shared.leave()
             }
             shared.finish()
+            try Task.checkCancellation()
             if lifetime > 0 {
                 remember(key, data, date: now())
                 if persistent { writeDisk(key, data) }
@@ -236,8 +240,11 @@ actor KyroRadioBrowserClient {
     }
 
     private func fetch(_ components: URLComponents) async throws -> Data {
+        if let outage, now() < outage.until { throw outage.reason }
         let hosts = await candidateHosts()
         var lastError: Error = KyroRadioBrowserError.unavailable
+        var sawServiceFailure = false
+        var retryAfter: TimeInterval = 60
         for host in hosts.prefix(Self.maxAttempts) {
             try Task.checkCancellation()
             var parts = components
@@ -247,7 +254,7 @@ actor KyroRadioBrowserClient {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
             request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            sentRequests.append(url)
+            recordRequest(url)
             do {
                 let (data, response) = try await transport(request)
                 switch response.statusCode {
@@ -255,11 +262,16 @@ actor KyroRadioBrowserClient {
                     guard data.count <= Self.maxResponseBytes else { throw KyroRadioBrowserError.badResponse }
                     preferredMirror = host
                     failedMirrors[host] = nil
+                    outage = nil
                     return data
                 case 429, 500...599:
                     // Rate limited or down: rest this mirror and try another.
                     failedMirrors[host] = now()
-                    lastError = KyroRadioBrowserError.unavailable
+                    sawServiceFailure = true
+                    if let raw = response.value(forHTTPHeaderField: "Retry-After"),
+                       let seconds = TimeInterval(raw), seconds.isFinite {
+                        retryAfter = max(retryAfter, seconds)
+                    }
                 default:
                     throw KyroRadioBrowserError.badResponse
                 }
@@ -274,6 +286,10 @@ actor KyroRadioBrowserClient {
                 lastError = KyroRadioBrowserError.unavailable
             }
         }
+        try Task.checkCancellation()
+        let reason: KyroRadioBrowserError = sawServiceFailure ? .serviceUnavailable : .unavailable
+        outage = (now().addingTimeInterval(retryAfter), reason)
+        if sawServiceFailure { throw reason }
         throw lastError
     }
 
@@ -290,7 +306,8 @@ actor KyroRadioBrowserClient {
             ordered.remove(at: index)
             ordered.insert(preferred, at: 0)
         }
-        return ordered + resting + [Self.discoveryHost]
+        var seen = Set<String>()
+        return (ordered + resting + [Self.discoveryHost]).filter { seen.insert($0).inserted }
     }
 
     private func discoveredMirrors() async -> [String] {
@@ -309,7 +326,7 @@ actor KyroRadioBrowserClient {
         guard let url = URL(string: "https://\(Self.discoveryHost)/json/servers") else { return mirrors }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.requestTimeout)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        sentRequests.append(url)
+        recordRequest(url)
         struct Server: Decodable { var name: String? }
         guard let (data, response) = try? await transport(request), response.statusCode == 200, data.count <= 100_000,
               let servers = try? JSONDecoder().decode(KyroRadioLossyArray<Server>.self, from: data) else {
@@ -325,6 +342,11 @@ actor KyroRadioBrowserClient {
         mirrorsLoadedAt = now()
         defaults.set(["hosts": hosts, "date": now()], forKey: Self.mirrorsKey)
         return hosts
+    }
+
+    private func recordRequest(_ url: URL) {
+        if sentRequests.count == 128 { sentRequests.removeFirst() }
+        sentRequests.append(url)
     }
 
     /// One network request shared by every caller asking for the same URL.

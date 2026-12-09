@@ -9,15 +9,15 @@ enum KyroXMPlaylist {
         let name: String
         let number: String
         let deeplink: String
+        var genres: [String]? = nil
+        var shortDescription: String? = nil
     }
     struct Directory: Decodable { let results: [Channel] }
     struct Play: Decodable, Sendable {
         struct Track: Decodable, Sendable { let title: String; let artists: [String] }
-        struct Artwork: Decodable, Sendable { let albumImageLarge: String? }
         let channelId: String?
         let timestamp: String
         let track: Track
-        let spotify: Artwork?
     }
     struct StationPage: Decodable { let channel: Channel; let results: [Play] }
     struct Listing: Sendable {
@@ -26,24 +26,37 @@ enum KyroXMPlaylist {
         let expires: Date
     }
 
+    static let stationFloor: TimeInterval = 60
+    private static let brands: Set<String> = ["siriusxm", "sirius", "xm", "sxm", "radio"]
+    private static let regions: Set<String> = ["us", "usa", "ca", "uk", "en"]
+    private static let quality: Set<String> = ["hd", "fhd", "sd", "uhd", "4k", "hevc", "raw", "backup"]
+    private static let channelAnnotation = try? NSRegularExpression(pattern: #"(?i)(?:\bch(?:annel)?\.?\s*|#)(\d{1,4})\b"#)
+
     static func key(_ value: String) -> String {
-        KyroMusicClassifier.tokens(value).filter { !["siriusxm", "sirius", "xm"].contains($0) }.joined()
+        var words = KyroMusicClassifier.tokens(value).filter { !brands.contains($0) }
+        while words.count > 1, let first = words.first, regions.contains(first) { words.removeFirst() }
+        while words.count > 1, let last = words.last, quality.contains(last) { words.removeLast() }
+        return words.joined()
     }
 
     /// Exact directory identity only. IPTV channel indices are NOT SiriusXM channel numbers.
     /// An explicit "Channel 5" / "Ch 5" / "#5" in the name must agree with the directory.
     static func resolve(name: String, guideID: String?, directory: [Channel]) -> Channel? {
-        let pattern = #"(?i)(?:\bch(?:annel)?\.?\s*|#)(\d{1,4})\b"#
-        let regex = try? NSRegularExpression(pattern: pattern)
+        let regex = channelAnnotation
         let range = NSRange(name.startIndex..., in: name)
         let numbers = regex?.matches(in: name, range: range).compactMap { match -> Int? in
             Range(match.range(at: 1), in: name).flatMap { Int(name[$0]) }
         } ?? []
         guard Set(numbers).count <= 1 else { return nil }
         let cleanName = regex?.stringByReplacingMatches(in: name, range: range, withTemplate: "") ?? name
-        let guide = guideID?.lowercased().replacingOccurrences(of: #"\.us$"#, with: "", options: .regularExpression)
-        let byName = directory.filter { key($0.name) == key(cleanName) || key($0.deeplink) == key(cleanName) }
-        let byGuide = directory.filter { $0.deeplink == guide || $0.id == guide }
+        let guide = guideID?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // Stable UUIDs and slugs come first. Provider punctuation/region decorations
+        // are considered only if there is no exact directory identifier.
+        let exactGuide = directory.filter { $0.deeplink.lowercased() == guide || $0.id.lowercased() == guide }
+        let guideKey = guide.map { key($0.replacingOccurrences(of: #"\.(us|ca|uk)$"#, with: "", options: .regularExpression)) }
+        let byGuide = exactGuide.isEmpty ? directory.filter { key($0.deeplink) == guideKey } : exactGuide
+        let nameKey = key(cleanName)
+        let byName = nameKey.isEmpty ? [] : directory.filter { key($0.name) == nameKey || key($0.deeplink) == nameKey }
         // Conflicting explicit identities are not resolved by preferring one guess.
         if let first = byGuide.first, !byName.isEmpty, !byName.contains(first) { return nil }
         let matches = byGuide.isEmpty ? byName : byGuide
@@ -85,9 +98,6 @@ enum KyroXMPlaylist {
                     artist: newest.0.track.artists.joined(separator: ", "), album: nil, stationName: channel.name),
               track.artist != nil else { return .init(listing: nil, reason: "invalid_track", age: Int(age)) }
         track.source = .providerListing
-        track.artworkURL = newest.0.spotify?.albumImageLarge.flatMap(URL.init(string:)).flatMap {
-            $0.scheme == "https" && $0.host == "i.scdn.co" ? $0 : nil
-        }
         return .init(listing: Listing(track: track, start: newest.1,
                                      expires: min(newest.1.addingTimeInterval(360), now.addingTimeInterval(120))),
                      reason: "eligible", age: Int(age))
@@ -186,11 +196,14 @@ actor KyroXMPlaylistClient {
         }
         log("identity", "slug=\(channel.deeplink) number=\(Int(channel.number) ?? 0)")
         let result = await readStation(channel)
+        guard !Task.isCancelled else { return .init(listing: nil, delay: delay(until: nextStationRequest), reason: "cancelled") }
         log("track", "reason=\(result.reason) age_s=\(result.age.map(String.init) ?? "unknown")")
         return .init(listing: result.listing, delay: delay(until: nextStationRequest), reason: result.reason)
     }
 
-    private func delay(until deadline: Date) -> TimeInterval { max(120, deadline.timeIntervalSince(now())) }
+    private func delay(until deadline: Date) -> TimeInterval { max(KyroXMPlaylist.stationFloor, deadline.timeIntervalSince(now())) }
+
+    func directoryForSearch() async -> [KyroXMPlaylist.Channel]? { await readDirectory() }
 
     private func readDirectory() async -> [KyroXMPlaylist.Channel]? {
         let time = now()
@@ -237,14 +250,15 @@ actor KyroXMPlaylistClient {
         }
         stationLoading = true
         defer { stationLoading = false }
-        nextStationRequest = time.addingTimeInterval(120)
+        nextStationRequest = time.addingTimeInterval(KyroXMPlaylist.stationFloor)
         let response = await fetch(path, kind: "station")
-        guard !Task.isCancelled else { return .init(listing: nil, reason: "cancelled") }
+        // Preserve a server deadline even if the station switched during delivery.
+        guard !Task.isCancelled || response.http != nil else { return .init(listing: nil, reason: "cancelled") }
         let received = now()
         let result = response.reason == "ok" ? response.data.map { KyroXMPlaylist.evaluate($0, channel: channel, now: received) }
             ?? .init(listing: nil, reason: "station_decode") : .init(listing: nil, reason: response.reason)
         let accepted = response.reason == "ok" && !["station_decode", "channel_mismatch"].contains(result.reason)
-        let wait = KyroXMPlaylist.wait(response: response.http, now: received, floor: 120, accepted: accepted)
+        let wait = KyroXMPlaylist.wait(response: response.http, now: received, floor: KyroXMPlaylist.stationFloor, accepted: accepted)
         nextStationRequest = max(nextStationRequest, received.addingTimeInterval(wait))
         let freshness = response.http.map(KyroXMPlaylist.freshness) ?? 0
         if accepted, !response.noStore, freshness > 0, let data = response.data {
