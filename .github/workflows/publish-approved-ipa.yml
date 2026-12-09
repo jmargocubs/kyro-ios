@@ -140,13 +140,15 @@ jobs:
           set -euo pipefail
           tag="kyro-${PLATFORM}-v${VERSION}-build${BUILD}-rc1"
           title="Kyro ${PLATFORM} ${VERSION} Build ${BUILD}"
-          # Cloud unsigned IPA names include platform ("…-ios-unsigned-arm64.ipa").
-          # Feather / NullSign catalog URLs for iOS expect Kyro-vX-BuildN-Unsigned.ipa.
-          if [ "$PLATFORM" = ios ]; then
-            published="$RUNNER_TEMP/Kyro-v${VERSION}-Build${BUILD}-Unsigned.ipa"
-            cp "$IPA" "$published"
-            IPA="$published"
-          fi
+          # Normalize future release asset names independently from build internals.
+          case "$PLATFORM" in
+            ios) artifact="Kyro-X-iOS-v${VERSION}-Build${BUILD}-Unsigned.ipa" ;;
+            tvos) artifact="Kyro-X-tvOS-v${VERSION}-Build${BUILD}-Unsigned.ipa" ;;
+            *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
+          esac
+          published="$RUNNER_TEMP/$artifact"
+          cp "$IPA" "$published"
+          IPA="$published"
           checksum="$RUNNER_TEMP/$(basename "$IPA").sha256"
           printf '%s  %s\n' "$SHA" "$(basename "$IPA")" > "$checksum"
           if gh release view "$tag" --repo "$KYRO_REPO" >/dev/null 2>&1; then
@@ -212,7 +214,8 @@ jobs:
           if app.get("bundleIdentifier") not in (None, bundle_id):
               raise SystemExit(f"bundle mismatch for {name}: {app.get('bundleIdentifier')} != {bundle_id}")
           app["bundleIdentifier"] = bundle_id
-          url = f"https://github.com/jmargocubs/Kyro/releases/download/kyro-{platform}-v{version}-build{build}-rc1/" + (f"Kyro-{version}-{build}-tvos-unsigned-arm64.ipa" if platform == "tvos" else f"Kyro-v{version}-Build{build}-Unsigned.ipa")
+          platform_label = "iOS" if platform == "ios" else "tvOS"
+          url = f"https://github.com/jmargocubs/Kyro/releases/download/kyro-{platform}-v{version}-build{build}-rc1/Kyro-X-{platform_label}-v{version}-Build{build}-Unsigned.ipa"
           expected = {"version": version, "buildVersion": build, "downloadURL": url, "size": int(ipa_size), "minOSVersion": min_os}
           for old in app.get("versions", []):
               if old.get("version") == version and old.get("buildVersion") == build:

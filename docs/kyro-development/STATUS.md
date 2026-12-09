@@ -11,7 +11,9 @@ checkpoint. The owner reinstalled Build 14 and confirmed its catch-up playback
 is noticeably more responsive than Builds 15 and 16, both rejected. Build 14 is
 the authoritative runtime and playback baseline. The Sports Hub unexpected-pause
 check is still open. Build 17 restores that baseline and adds acknowledgement
-to the existing catch-up buttons; packaging is held for review. See
+to the existing catch-up buttons. Build 17 was privately packaged from
+`a550bf859767d7fd3fa7ad9d09388c97926ec483`; physical acceptance is pending, so
+Build 14 remains the latest owner-confirmed playback baseline. See
 [release records](RELEASES.md) and the [official roadmap](ROADMAP.md).
 
 ## Historical stable iOS baseline

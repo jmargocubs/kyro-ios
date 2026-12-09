@@ -17,7 +17,7 @@
 | 14 | `kyro-ios-v1.0.166-build14-dev` | Owner-confirmed playback baseline after reinstall. Tagged IPA source `9512456956af84adad9c0fb1571d80d93e59eed9`; implementation `a905e6a489a4ee91b009b9fa048c89833f92f09c`. Sports Hub unexpected-pause verification remains outstanding. |
 | 15 | `kyro-ios-v1.0.166-build15-dev` | Rejected after private testing (11 pass, 6 fail, 3 not tested). |
 | 16 | `kyro-ios-v1.0.166-build16-dev` | Delivered privately and rejected; restoring the core seek functions did not establish Build 14 equivalence. |
-| 17 | Not packaged | [Complete Build 14 restoration and touch feedback](BUILD17-RESTORATION-AND-RESPONSIVENESS.md); review before private packaging. |
+| 17 | `kyro-ios-v1.0.166-build17-dev` | Privately packaged from `a550bf859767d7fd3fa7ad9d09388c97926ec483` as `Kyro-X-iOS-v1.0.166-Build17-Unsigned.ipa`; physical acceptance pending. Build 14 remains the latest owner-confirmed playback baseline. See [implementation report](BUILD17-RESTORATION-AND-RESPONSIVENESS.md) and T3 delivery record. |
 
 ## 1. Release Verification Record Schema
 
