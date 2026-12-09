@@ -1,0 +1,98 @@
+Feature,FunctionalArea,iOSStatus,tvOSStatus,SourceEvidence,RelevantCommitOrFile,PhysicalAcceptance,PreferredImplementation,RecommendedDirection,PortingComplexity,RegressionRisk,Priority,Dependencies
+Rooms compact shell,Shell,Fully implemented,Platform-inappropriate,Kyro/Shell/KyroSidebarModel.swift vs tvOS/Navigation/TVMainTabView.swift,kyro/ios a550bf85; kyro/tvos 0a4baf6f,iOS Build 14 accepted; Build 17 pending,Each platform's own,Keep separate,N/A,Low,P3,Owner design direction
+Marquee 10-foot shell,Shell,Platform-inappropriate,Fully implemented,tvOS/Navigation/TVTopMenuBar.swift; docs/tvos-focus.md,kyro/tvos 0a4baf6f,Exp 10 published; Exp 11 pending,tvOS,Keep separate,N/A,Low,P3,None
+Five global destinations + chosen fourth tab,Shell,Fully implemented,Fully implemented,ContentView.swift KyroGlobalDestination/KyroFourthTab,both,Both device-accepted at some build,Each platform's own,Improve both independently,S,Medium,P3,Navigation settings
+Home discovery,Home,Fully implemented,Fully implemented,Screens/Home on both,both,Requires device per build,Each platform's own,Keep separate,N/A,Low,P3,None
+Movies and Series browse/filter/sort,Media,Fully implemented,Fully implemented,Screens/Browse + Screens/Libraries/TVLibraryBrowseView.swift,both,Requires device,Each platform's own,Improve both independently,M,Low,P3,None
+Recommendations / For You,Media,Fully implemented,Fully implemented,Screens/Recommendations on both,both,Requires device,Shared server data,Share underlying implementation,S,Low,P3,Server API
+Collections,Media,Fully implemented,Fully implemented,Screens/Collections; TVLibraryCollectionsView.swift,both,Requires device,Each platform's own,Improve both independently,S,Low,P3,None
+Box sets,Media,Fully implemented,Missing,iOS Screens/BoxSets (2 files); no tvOS equivalent,kyro/ios a550bf85,Requires device,iOS,Investigate further,M,Low,P3,Server box-set data on tvOS
+Audiobooks,Media,Fully implemented,Fully implemented,Screens/Audio (13 files) both,both,Requires device,Shared,Share underlying implementation,S,Low,P3,None
+Downloads / offline playback,Media,Fully implemented,Fully implemented,Downloads/ (36 iOS vs 34 tvOS files),both,Requires device,Shared core,Share underlying implementation,M,Medium,P2,Storage and capability APIs
+Calendar,Media,Fully implemented,Fully implemented,Screens/Calendar (8 files) both,both,Requires device,Shared,Share underlying implementation,S,Low,P3,None
+Requests,Media,Fully implemented,Fully implemented,Screens/Requests (25 vs 22 files),both,Requires device,Shared,Share underlying implementation,M,Low,P3,Server Requests feature
+Shuffle,Media,Fully implemented,Fully implemented,Screens/Shuffle (1 file) both,both,Requires device,Shared,Already equivalent,S,Low,P3,None
+Watch Party,Social,Fully implemented,Fully implemented,WatchParty/ and Screens/WatchParty both,both,Requires device,Shared,Share underlying implementation,M,Medium,P3,Realtime transport
+Profiles,Account,Fully implemented,Fully implemented,Screens/Profiles; tvOS/Profiles/AppleTVUserContext.swift,both,Requires device,Shared core,Share underlying implementation,M,Medium,P2,Server profiles
+Notifications,Account,Fully implemented,Fully implemented,Notifications/ (9 files) both,both,Requires device,Shared,Share underlying implementation,S,Low,P3,APNs
+Phone to Apple TV pairing (sender + receiver),Live TV,Fully implemented,Fully implemented,Pairing/ (24 vs 20 files); FEAT-PAIR-CORE,both,Unit-tested; physical pair test pending,Shared crypto core,Share underlying implementation,S,Medium,P2,"Bonjour, X25519/ChaChaPoly"
+Widgets,Platform,Fully implemented,Platform-inappropriate,Kyro/Widgets (3 files) iOS only,kyro/ios a550bf85,Requires device,iOS,Keep separate,N/A,Low,P3,WidgetKit on iOS
+Top Shelf,Platform,Platform-inappropriate,Fully implemented,TopShelf/ both repos; tvOS uses it,both,Requires device,tvOS,Keep separate,N/A,Low,P3,tvOS Top Shelf
+Siri / Shortcuts,Platform,Fully implemented,Partially implemented,Siri/ (7 iOS vs 2 tvOS files),both,Requires device,iOS,Keep separate,M,Low,P3,App Intents
+Podcasts full client,Podcasts,Fully implemented,Missing,Kyro/Podcasts (36 files) iOS only; tvOS roadmap defers,kyro/ios a550bf85,Requires device,iOS,Defer,L,Medium,P3,Owner product decision
+Podcast queue/downloads/speed,Podcasts,Fully implemented,Missing,KyroPodcastPlaylists/Downloads/Player,kyro/ios a550bf85,Requires device,iOS,Defer,L,Medium,P3,Podcasts port
+Podcast DSP/automation/statistics,Podcasts,Fully implemented,Missing,KyroPodcastAudioDSP/Automation/StatisticsView,kyro/ios a550bf85,Requires device,iOS,Defer,L,Medium,P3,Podcasts port
+Settings backup and restore,Settings,Fully implemented,Missing,SettingsBackup*; tvOS roadmap defers Radio/Letterboxd backup,kyro/ios FEAT-BAK-88,Unit-tested; physical import pending,iOS,Investigate further,M,Medium,P2,"Scheme definitions, file picker"
+Settings persistence / Keychain,Settings,Fully implemented,Fully implemented,"SettingKeys.generated.swift, TokenStore.swift",both,Requires device,Shared core,Share underlying implementation,M,High,P2,Server settings contract
+Global search,Search,Fully implemented,Fully implemented,Screens/Search/UnifiedSearchCoordinator.swift,both,Requires device,"Shared logic, per-platform UI",Share underlying implementation,M,Medium,P2,Meilisearch
+Server-ranked movie/TV search,Search,Fully implemented,Fully implemented,docs/kyro-development/BUILD9-MEILISEARCH-ORDER.md; SearchViewModel,both,Build 9 accepted on iOS,Server ranking,Already equivalent,N/A,Low,P3,Preserve server ordering
+Live TV landing / On Now,Live TV,Fully implemented,Fully implemented,LiveTV/Home; TVLiveGuideHomeView.swift,both,Requires device,Each platform's own,Keep separate,N/A,Low,P3,EPG
+Provider categories,Live TV,Fully implemented,Fully implemented,LiveTVCategoryBrowser; TVLiveTVView,both,Requires device,Each platform's own,Share underlying implementation,M,Medium,P2,Catalog model
+Category pin/hide/reorder,Live TV,Fully implemented,Fully implemented,FEAT-CAT-84; tvOS acceptance Exp 10,both,iOS Build 84 accepted; tvOS Exp 10,"Each platform's own UI, shared prefs",Share underlying implementation,M,Medium,P2,KyroLiveTVNavigationPreferences
+Channel favorites,Live TV,Fully implemented,Fully implemented,guide models; acceptance,both,Requires device,Each platform's own,Share underlying implementation,S,Low,P3,Preferences
+Recently watched channels,Live TV,Fully implemented,Fully implemented,LiveTVRecentlyWatched.swift both,both,Requires device,Shared,Already equivalent,S,Low,P3,None
+Continue watching,Live TV,Fully implemented,Fully implemented,Home + Silo progress,both,Requires device,Shared,Share underlying implementation,S,Low,P3,Server progress API
+Channel search,Live TV,Fully implemented,Fully implemented,LiveTVChannelSearchIndex.swift both,both,Requires device,Shared index,Share underlying implementation,S,Low,P3,Catalog
+Channel search ranking,Live TV,Fully implemented,Fully implemented,LiveTVChannelSearchRankingStoreChecks.swift; tvOS browse focus tests,both,Requires device,Shared,Already equivalent,S,Low,P3,None
+EPG guide,Live TV,Fully implemented,Fully implemented,LiveTV/EPG (16 files) both,both,Requires device,"Shared EPG core, per-platform UI",Share underlying implementation,M,Medium,P2,XMLTV/Xtream
+Programme details,Live TV,Fully implemented,Fully implemented,LiveTVProgrammePanel; guide overlay,both,Requires device,Each platform's own,Keep separate,S,Low,P3,EPG
+Guide overlays,Live TV,Fully implemented,Fully implemented,LiveTVInlinePlayerChrome; TVChannelGuideOverlay,both,Requires device,Each platform's own,Keep separate,M,Medium,P3,Player
+Catch-up discovery,Live TV,Fully implemented,Fully implemented,LiveTV/Archive; TVArchiveBrowser.swift,both,iOS Build 14/17; tvOS Exp 10,Each platform's own,Keep separate,L,High,P2,Provider archive capability
+Programme archive playback,Playback,Fully implemented,Fully implemented,LiveTVArchivePlayback.swift (iOS protected); tvOS archive browser,iOS 95124569/a550bf85; tvOS 0a4baf6f,iOS Build 14 accepted; tvOS Exp 10,Each platform's own,Keep separate,L,High,P1,"Engine, provider"
+Start Over,Playback,Fully implemented,Fully implemented,iOS Build 16/17; tvOS acceptance,iOS a550bf85; tvOS Exp 10,iOS Build 17 pending; tvOS Exp 10,Each platform's own,Keep separate,M,High,P2,Archive path
+Return to Live,Playback,Fully implemented,Fully implemented,Build 14 coordinator; tvOS player chrome,both,Requires device,Each platform's own,Keep separate,M,High,P2,Archive path
+Archive rewind / fast-forward,Playback,Fully implemented,Fully implemented,LiveTVFullScreenChrome; TVLivePlayerChrome,both,iOS Build 14/17; tvOS Exp 10,Each platform's own,Keep separate,M,High,P2,Seek coordinator
+Timeline / scrubbing,Playback,Fully implemented,Fully implemented,LiveTVProgrammeTimeline; TVPlayerScrubber,both,Requires device,Each platform's own,Keep separate,M,Medium,P3,Player
+Channel switching,Playback,Fully implemented,Fully implemented,LiveTVService; TVChannelSurf,both,Requires device,Each platform's own,Keep separate,M,High,P2,Engine
+Provider setup (M3U/Xtream),Live TV,Fully implemented,Fully implemented,LiveTVChannelCatalogImporter; TVProviderSetupView,both,Requires device,"Shared model, per-platform UI",Share underlying implementation,M,Medium,P2,Provider parsing
+Multiple providers,Live TV,Fully implemented,Fully implemented,"ServerRegistry, provider store",both,Requires device,Shared,Share underlying implementation,M,Medium,P2,Account model
+Channel matching,Live TV,Fully implemented,Fully implemented,LiveTVChannelRelevance (iOS); KyroSportsChannelIndex/StreamMatcher both,both,Requires device,Shared matcher,Share underlying implementation,M,Medium,P2,Catalog
+Stream health ranking,Live TV,Fully implemented,Fully implemented,LiveTVChannelHealth; TVSmartStreamSelection,both,Requires device,Each platform's own measurement,Investigate further,M,Medium,P2,Measured scoring
+Transport relay for cleartext/loopback streams,Live TV,Missing,Fully implemented,LiveTV/Transport/* (tvOS only),kyro/tvos 0a4baf6f,tvOS Exp 10,tvOS,Investigate further,L,High,P2,Platform networking constraints
+Playback error recovery,Playback,Fully implemented,Fully implemented,LiveTVPlaybackController; tvOS recovery tests,both,Requires device,Each platform's own,Improve both independently,L,High,P1,Engine behavior
+Playback diagnostics / export,Diagnostics,Fully implemented,Fully implemented,Build 14 redacted export; TVDiagnostics*; player Last error,both,Requires device,Shared format,Share underlying implementation,M,Low,P2,Redaction policy
+Player customization,Playback,Fully implemented,Fully implemented,PlayerSettingsSheet; TVLivePlaybackOptions,both,Requires device,Each platform's own UI,Keep separate,M,Medium,P3,Settings
+Quality variants / selector,Playback,Fully implemented,Partially implemented,iOS LiveTVQualityVariants/QualitySelector; tvOS stream selection,both,Requires device,"iOS surface, tvOS smart selection",Improve both independently,M,Medium,P2,Provider streams
+Compact navigation-first Live TV redesign,Live TV,Partially implemented,Platform-inappropriate,iOS ROADMAP Build 19 direction; no heroes/carousels,kyro/ios docs/kyro-development/ROADMAP.md,Not built,iOS,Keep separate,L,High,P2,Owner-approved design
+AetherEngine pin,Playback,Fully implemented,Fully implemented,iOS f470d8dc + 2 patches; tvOS c74ec2f2 no patches,iosApp/project.yml both,iOS Build 14 accepted; tvOS Exp 10,Each platform's pinned engine,Keep separate,L,High,P1,Owner decision; licensing
+Session ownership state machine,Playback,Fully implemented,Fully implemented,LiveTVService/PlaybackV2SessionAuthority; tvOS equivalents,both,iOS Build 14 accepted,Each platform's own,Keep separate,L,High,P1,Engine callbacks
+Protected Build 14 catch-up/seek path,Playback,Fully implemented,N/A,BUILD16-PLAYBACK-CORRECTION.md protected file list; Build 17 allowlist,iOS a550bf85 (from 95124569),Build 14 accepted; Build 17 pending,iOS,Keep separate,N/A,High,P0,Owner review
+Picture-in-Picture / AirPlay,Playback,Fully implemented,Platform-inappropriate,Screens/Player/iOS/PictureInPicture*; tvOS no PiP,both,Requires device,iOS,Keep separate,N/A,Low,P3,iOS AVKit
+"Subtitles (ASS, sidecar, AI, sync)",Playback,Fully implemented,Fully implemented,Screens/Player/Subtitles/* both,both,Requires device,Shared,Share underlying implementation,M,Medium,P2,ASS renderer
+Audio track and quality selection,Playback,Fully implemented,Fully implemented,Sheets/TrackSelectionSheet; PlayerSettings,both,Requires device,Shared,Share underlying implementation,M,Medium,P2,Engine tracks
+Resume and next episode,Playback,Fully implemented,Fully implemented,PlayerNextUpCompletionPolicy both,both,Requires device,Shared,Already equivalent,S,Low,P3,Server progress
+Sports live/upcoming events,Sports,Fully implemented,Fully implemented,KyroSportsHubView; TVSportsHubView,both,Requires device,Each platform's own UI,Keep separate,M,Medium,P3,Sports data
+Sports leagues and teams,Sports,Fully implemented,Fully implemented,KyroSportsHubStore; TVSportsScoreboard,both,Requires device,Each platform's own,Improve both independently,M,Medium,P3,Sports data
+Sports scores and artwork,Sports,Fully implemented,Fully implemented,scoreboard views; TVTeamColor,both,Requires device,Each platform's own,Keep separate,S,Low,P3,Sports data
+Sports provider/network matching,Sports,Fully implemented,Fully implemented,KyroSportsStreamMatcher both,both,Requires device,Shared matcher,Share underlying implementation,M,Medium,P2,Channel catalog
+Sports alternative feeds,Sports,Fully implemented,Fully implemented,feed browsers; TVPlayerFeedBrowsers,both,Requires device,Each platform's own,Keep separate,M,Medium,P3,Matcher
+Sports broadcast quality ranking,Sports,Fully implemented,Missing,iOS KyroSportsBroadcastRanking.swift + host checks; absent on tvOS,kyro/ios a550bf85,Requires device,iOS shared file,Port iOS to tvOS,S,Low,P1,Stream matcher
+Sports automatic candidate fallback,Sports,Partially implemented,Fully implemented,autoPlayCandidates both; tvOS KyroSportsFallbackHostFixtures; iOS roadmap P1,both,Requires device,tvOS flow,Investigate further,M,Medium,P1,"Matcher, ranking"
+Sports team/league directory,Sports,Fully implemented,Missing,KyroSportsDirectory.swift iOS only,kyro/ios a550bf85,Requires device,iOS,Investigate further,M,Low,P2,ESPN directory data
+Sports settings,Sports,Fully implemented,Partially implemented,KyroSportsSettingsView.swift iOS only,kyro/ios a550bf85,Requires device,iOS,Investigate further,M,Low,P3,Ranking
+Sports news,Sports,Missing,Fully implemented,TVSportsNews.swift tvOS only,kyro/tvos 0a4baf6f,Requires device,tvOS,Investigate further,M,Low,P3,News feed
+Internet Radio (Radio Browser),Radio,Fully implemented,Fully implemented,KyroRadioBrowserClient both,both,Requires device,Shared client,Share underlying implementation,M,Low,P2,radio-browser.info
+Radio custom M3U sources,Radio,Fully implemented,Fully implemented,KyroRadioCustomSources; TVRadioManageView,both,Requires device,Shared model,Share underlying implementation,M,Low,P2,Relay on tvOS
+Radio IPTV music collections,Radio,Fully implemented,Fully implemented,KyroIPTVMusic; KyroIPTVMusicLibrary,both,Requires device,Each platform's own engine,Share underlying implementation,M,Medium,P2,Engine
+SiriusXM metadata (XMPlaylist),Radio,Fully implemented,Fully implemented,KyroXMPlaylist both; tvOS Exp 11 identity fix,iOS a550bf85; tvOS 68a6f020,tvOS Exp 11 pending,tvOS identity fix,Port tvOS to iOS,S,Low,P1,xmplaylist terms
+"Radio search ranking (aliases, Show All N)",Radio,Partially implemented,Fully implemented,tvOS KyroRadioSearch.swift (Exp 11); iOS older ranking,tvOS 68a6f020,tvOS Exp 11 pending,tvOS,Port tvOS to iOS,M,Low,P1,Radio index
+Possible Music Channels tier,Radio,Missing,Fully implemented,tvOS KyroRadioSearch.swift 'Possible Music Channels',tvOS 68a6f020,tvOS Exp 11 pending,tvOS,Port tvOS to iOS,M,Low,P2,Classification rules
+Album-art licensing policy,Radio,Partially implemented,Fully implemented,tvOS KyroRadioAlbumArtPolicy (covers off); iOS iTunes artwork path,tvOS f2552ccd,tvOS Exp 11 pending,tvOS policy,Port tvOS to iOS,S,Low,P0,Owner licensing decision
+Radio playback ownership (video/radio),Radio,Partially implemented,Fully implemented,tvOS TVVideoPlaybackOwnership on PlayerView; iOS PlayerView does not claim,tvOS 68a6f020,tvOS Exp 11 pending,tvOS,Port tvOS to iOS,M,Medium,P1,PlayerView
+Radio Browser outage messaging,Radio,Partially implemented,Fully implemented,tvOS 503/429 'temporarily unavailable' + 60 s hold,tvOS 68a6f020,tvOS Exp 11 pending,tvOS,Port tvOS to iOS,S,Low,P2,Browser client
+Radio favorites and history,Radio,Fully implemented,Fully implemented,KyroRadioLibrary; KyroRadioStorage,both,Requires device,Shared,Share underlying implementation,S,Low,P3,Persistence
+Radio statistics,Radio,Fully implemented,Fully implemented,KyroRadioStatisticsView; TVRadioStatisticsView,both,Requires device,Each platform's own storage,Share underlying implementation,S,Low,P3,Storage
+Radio equalizer / effects,Radio,Fully implemented,Missing,KyroRadioEqualizer/EffectsViews iOS only,kyro/ios a550bf85,Requires device,iOS,Defer,L,Medium,P3,Audio tap
+Radio turntable / visualizer,Radio,Fully implemented,Missing,KyroRadioTurntable.swift iOS only,kyro/ios a550bf85,Requires device,iOS,Keep separate,N/A,Low,P3,None
+Music Choice OCR,Radio,Experimental,Missing,KyroMusicChoiceOCR.swift iOS only,kyro/ios a550bf85,Experimental,iOS research,Defer,L,Medium,P3,Second video decode
+Shazam song recognition,Radio,Experimental,Disabled,KyroRadioSongRecognizer; tvOS Exp 11 owner decision not enabled,both,Sideload unverified,Neither yet,Defer,L,High,P3,"App ID service, owner approval"
+Radio personalization / discover shelves,Radio,Fully implemented,Partially implemented,KyroRadioPersonalization/DiscoverShelves; Marquee radio pages,both,Requires device,iOS shelf model,Investigate further,M,Low,P3,Radio catalog
+Radio background audio,Radio,Fully implemented,Platform-inappropriate,iOS audio session; tvOS pauses and defers background audio,both,Requires device,iOS,Keep separate,N/A,Low,P3,tvOS platform
+Radio source backup / transfer,Radio,Fully implemented,Missing,KyroRadioBackupSettings; tvOS roadmap deferred,kyro/ios a550bf85,Requires device,iOS,Defer,M,Medium,P3,Settings backup
+Letterboxd RSS / friends / spoilers,Social,Fully implemented,Fully implemented,Kyro/Social; TVLetterboxdViews,both,Requires device,"Shared store, per-platform UI",Share underlying implementation,M,Medium,P2,Public RSS/HTML
+Letterboxd watchlist / likes,Social,Missing,Missing,public feeds do not carry them; tvOS roadmap,both,N/A,Neither,Defer,L,Low,P3,Letterboxd API/private data
+Shared networking core,Infrastructure,Partially implemented,Partially implemented,274 identical files; SiloAPI/HTTPClient/Models/TokenStore diverge,both,N/A,Declared shared set,Share underlying implementation,L,High,P1,Boundary decision
+API v2 client surface,Infrastructure,Fully implemented,Fully implemented,Networking/APIv2 both,both,N/A,Shared,Share underlying implementation,M,High,P1,Server contract
+Privacy manifest,Security,Fully implemented,Fully implemented,PrivacyInfo.xcprivacy identical on both,both,N/A,Shared,Already equivalent,N/A,Low,P3,App Store
+Diagnostics export format,Diagnostics,Fully implemented,Fully implemented,iOS redacted playback export; tvOS diagnostics screens,both,Requires device,Shared format,Share underlying implementation,M,Low,P2,Redaction
+Performance instrumentation,Performance,Partially implemented,Partially implemented,iOS host fixtures; tvOS Exp 11 journal timing estimates,both,No device baseline,Shared signposts,Improve both independently,M,Low,P1,Device session
