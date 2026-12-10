@@ -146,6 +146,7 @@ struct LiveTVGuideView: View {
             .onChange(of: favoritesOnly) { rebuildRows() }
             .onChange(of: service.favoriteChannelIDs) { if favoritesOnly || !searchText.isEmpty { rebuildRows() } }
             .onChange(of: service.channelCatalogRevision) {
+                rows.removeAll { !service.isChannelVisible($0) }
                 reconcileBrowsingContext()
                 rebuildRows()
             }
@@ -847,7 +848,7 @@ struct LiveTVGuideView: View {
             title: "Categories",
             allTitle: "All Categories",
             mode: .filter(selected: selectedCategory),
-            categories: service.categories,
+            categories: service.categoryManagementNames,
             channels: service.channels,
             favoriteIDs: service.favoriteChannelIDs,
             catalogRevision: service.channelCatalogRevision,

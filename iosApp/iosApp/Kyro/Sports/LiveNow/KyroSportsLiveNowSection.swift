@@ -109,9 +109,17 @@ struct KyroSportsLiveNowCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: isWide ? 6 : 7) {
             HStack(spacing: 5) {
+                #if os(iOS)
+                Label(game.league.displayName, systemImage: game.league.symbolName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(KyroTheme.accentInk)
+                    .lineLimit(2)
+                    .layoutPriority(1)
+                #else
                 Text(game.league.shortName)
                     .font(.caption2.weight(.heavy))
                     .foregroundStyle(KyroTheme.accentInk)
+                #endif
                 Spacer(minLength: 2)
                 HStack(spacing: 4) {
                     Circle().fill(KyroTheme.live).frame(width: 6, height: 6)

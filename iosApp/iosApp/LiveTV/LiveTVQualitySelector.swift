@@ -63,6 +63,7 @@ struct LiveTVQualityMenuButton: View {
     }
 
     var body: some View {
+        let visibleVariants = model.variants.filter { $0.channel.id == channel.id || service.isChannelVisible($0.channel) }
         ZStack {
             if let label {
                 Button {
@@ -72,17 +73,17 @@ struct LiveTVQualityMenuButton: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Quality, \(label)")
-                .accessibilityHint(model.variants.count > 1 ? "Choose another version of this channel" : "Shows this channel's quality and replay")
+                .accessibilityHint(visibleVariants.count > 1 ? "Choose another version of this channel" : "Shows this channel's quality and replay")
                 .accessibilityIdentifier("liveTVQualityButton")
                 .popover(isPresented: $isPresented, attachmentAnchor: .rect(.bounds),
                          arrowEdge: style == .fullScreen ? .bottom : .top) {
-                    LiveTVQualityPopover(service: service, variants: model.variants.isEmpty && current == nil
+                    LiveTVQualityPopover(service: service, variants: visibleVariants.isEmpty && current == nil
                                             ? [LiveTVQualityVariant(channel: channel, name: .parse(channel.name),
                                                                     archive: nil, isArchiveKnown: false)]
-                                            : model.variants,
+                                            : visibleVariants,
                                          playingChannelID: channel.id, detectedLabel: detectedLabel) { variant in
                         isPresented = false
-                        if service.switchQuality(to: variant) { onSwitched(variant.channel) }
+                        if service.isChannelVisible(variant.channel), service.switchQuality(to: variant) { onSwitched(variant.channel) }
                     }
                 }
             }

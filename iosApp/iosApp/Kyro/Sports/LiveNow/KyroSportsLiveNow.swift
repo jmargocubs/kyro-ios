@@ -199,6 +199,13 @@ final class KyroSportsLiveNowModel {
         rebuildItems()
     }
 
+    /// A hidden category must not keep an old verified stream count or card on screen.
+    func updateVisibility() {
+        cancelResolution()
+        evidence = [:]
+        update(games: liveGames, now: lastNow)
+    }
+
     /// Waits for the matching pass in flight. For tests.
     func settle() async {
         while let task = resolveTask {

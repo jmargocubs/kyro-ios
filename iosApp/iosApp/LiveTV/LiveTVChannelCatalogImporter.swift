@@ -109,7 +109,8 @@ enum LiveTVChannelCatalogImporter {
         guard limit > 0 else { throw LiveTVError.invalidXtreamResponse }
         var scanner = XtreamJSONStreamScanner(maximumMemberBytes: 1 * 1024 * 1024)
         let decoder = JSONDecoder()
-        var seen = Set<Int>()
+        var firstCategories: [Int: String] = [:]
+        var otherCategories: [Int: Set<String>] = [:]
         var batch: [LiveTVChannel] = []
         batch.reserveCapacity(batchSize)
         var accepted = 0
@@ -139,15 +140,22 @@ enum LiveTVChannelCatalogImporter {
                 }
                 guard let bytes = member.bytes,
                       let record = try? decoder.decode(XtreamLiveStreamResponse.self, from: Data(bytes)),
-                      let streamID = record.streamID, streamID > 0, seen.insert(streamID).inserted,
+                      let streamID = record.streamID, streamID > 0,
                       let name = record.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !name.isEmpty else { continue }
+                let category = record.categoryID.flatMap { categories[$0] } ?? "Other"
+                let previous = firstCategories[streamID]
+                if previous == nil { firstCategories[streamID] = category }
+                else {
+                    guard previous != category, otherCategories[streamID, default: []].insert(category).inserted else { continue }
+                }
                 let streamURL = try XtreamURLBuilder.streamURL(
                     server: server, username: username, password: password, streamID: streamID,
                     extension: record.containerExtension, allowedOutputFormats: outputFormats
                 )
+                let membership = previous == nil ? "" : "|category:\(category)"
                 let digest = LiveTVM3UParser.hex(SHA256.hash(
-                    data: Data("\(providerID.uuidString)|xtream|\(streamID)".utf8)
+                    data: Data("\(providerID.uuidString)|xtream|\(streamID)\(membership)".utf8)
                 ))
                 batch.append(LiveTVChannel(
                     id: "\(providerID.uuidString):\(digest)",
@@ -160,7 +168,7 @@ enum LiveTVChannelCatalogImporter {
                     logoURL: record.streamIcon.flatMap { URL(string: $0) }.flatMap {
                         ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil ? $0 : nil
                     },
-                    category: record.categoryID.flatMap { categories[$0] } ?? "Other",
+                    category: category,
                     streamID: streamID,
                     archive: record.archiveSupport
                 ))

@@ -360,12 +360,15 @@ final class KyroSportsHubStore {
         }
     }
 
+    private var allLeaguesOnly = false
+
     init(
         espnClient: ESPNAPIClient = .shared,
         sleeperClient: SleeperAPIClient = SleeperAPIClient(),
         calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
-        preferences: UserDefaults? = nil
+        preferences: UserDefaults? = nil,
+        allLeaguesOnly: Bool = false
     ) {
         let espn = ESPNSportsProvider(client: espnClient, calendar: calendar)
         self.providerChain = KyroSportsProviderChain(providers: [
@@ -376,6 +379,7 @@ final class KyroSportsHubStore {
         self.calendar = calendar
         self.now = now
         self.preferences = preferences
+        self.allLeaguesOnly = allLeaguesOnly
         self.selectedDay = calendar.startOfDay(for: now())
         restorePreferences()
     }
@@ -429,6 +433,7 @@ final class KyroSportsHubStore {
                 states[league] = LeagueState(mode: mode, hasResolvedMode: true)
             }
         }
+        guard !allLeaguesOnly else { return }
         if let raw = preferences.string(forKey: Self.selectedCategoryKey),
            let category = KyroSportsCategory(rawValue: raw) {
             selectedCategory = category
@@ -506,6 +511,7 @@ final class KyroSportsHubStore {
     }
 
     func selectCategory(_ category: KyroSportsCategory) {
+        guard !allLeaguesOnly else { return }
         selectedCategory = category
     }
 

@@ -193,6 +193,24 @@ struct LiveTVChannel: Hashable, Identifiable, Sendable {
     var archive: LiveTVArchiveSupport? = nil
 }
 
+/// Visibility is a discovery projection, not an import, history, or favorite mutation.
+enum LiveTVCategoryVisibility {
+    static func includes(_ channel: LiveTVChannel, hidden: Set<String>) -> Bool {
+        !hidden.contains(channel.category)
+    }
+
+    /// Catalog queries use the same exact category names as the in-memory projection. UTF-8
+    /// hex literals keep arbitrary provider text out of the SQL grammar and use no bind slots.
+    static func sqlExclusion(_ hidden: Set<String>) -> String {
+        guard !hidden.isEmpty else { return "" }
+        let values = hidden.sorted().map { name in
+            let hex = name.utf8.map { String(format: "%02x", $0) }.joined()
+            return "CAST(X'\(hex)' AS TEXT)"
+        }.joined(separator: ",")
+        return " AND i.category NOT IN (\(values))"
+    }
+}
+
 enum LiveTVMusicPlayback: String, Codable, Hashable, Sendable {
     case standard, videoWithAudioFallback, audioOnly
 
@@ -2369,6 +2387,7 @@ enum LiveTVM3UParser {
         private(set) var headerAttributes: [String: String] = [:]
         private var seenIDs = Set<String>()
         private var seenEntries = Set<String>()
+        private var firstCategoryByIdentity: [String: String] = [:]
         private var accepted = 0
         private(set) var hitChannelLimit = false
         private(set) var isFinished = false
@@ -2415,8 +2434,22 @@ enum LiveTVM3UParser {
                     locale: Locale(identifier: "en_US_POSIX")
                 ).lowercased()
                 let stableSource = guideID?.lowercased() ?? foldedName
-                guard seenEntries.insert("\(stableSource)\u{1F}\(foldedName)").inserted else { continue }
+                let identity = "\(stableSource)\u{1F}\(foldedName)"
+                let category = item.attributes["group-title"]?.nilIfBlank ?? "Other"
+                #if os(iOS) || KYRO_CHANNEL_HOST_TESTS
+                guard seenEntries.insert("\(identity)\u{1F}\(category)").inserted else { continue }
+                let firstCategory = firstCategoryByIdentity[identity] ?? category
+                firstCategoryByIdentity[identity] = firstCategory
+                let isAlternateMembership = firstCategory != category
+                #else
+                guard seenEntries.insert(identity).inserted else { continue }
+                let isAlternateMembership = false
+                #endif
                 var stableID = LiveTVM3UParser.channelID(providerID: providerID, key: stableSource)
+                if isAlternateMembership {
+                    stableID = LiveTVM3UParser.channelID(providerID: providerID,
+                                                        key: "\(identity)|category:\(category)")
+                }
                 if !seenIDs.insert(stableID).inserted {
                     stableID = LiveTVM3UParser.channelID(
                         providerID: providerID, key: "\(stableSource)|name:\(foldedName)"
@@ -2429,7 +2462,7 @@ enum LiveTVM3UParser {
                     name: item.name,
                     streamURL: url,
                     logoURL: item.attributes["tvg-logo"].flatMap(LiveTVM3UParser.webURL),
-                    category: item.attributes["group-title"]?.nilIfBlank ?? "Other",
+                    category: category,
                     archive: .m3u(attributes: item.attributes, header: headerAttributes)
                 ))
                 accepted += 1

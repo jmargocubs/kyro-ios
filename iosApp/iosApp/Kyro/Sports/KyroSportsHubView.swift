@@ -62,7 +62,11 @@ struct KyroSportsHubView: View {
     var isSecondaryDestination = false
     @Environment(\.kyroShellHeader) private var shellHeader
     @State private var fallbackScrollState = PageChromeScrollState()
+    #if os(iOS)
+    @State private var store = KyroSportsHubStore(preferences: .standard, allLeaguesOnly: true)
+    #else
     @State private var store = KyroSportsHubStore(preferences: .standard)
+    #endif
     @State private var eventDetailStore = KyroSportsEventDetailStore()
     /// Keeps the pinned event's score current while the feed shows another sport or day.
     @State private var pinnedRefresher = KyroSportsPinnedEventRefresher()
@@ -243,7 +247,8 @@ struct KyroSportsHubView: View {
         .onChange(of: dashboardSettings.value) { old, prefs in
             if let league = store.selectedCategory.league, prefs.hidden.contains(league) { store.selectCategory(.all) }
             updateLiveNow()
-            if old.disabledSoccerCompetitions != prefs.disabledSoccerCompetitions && store.selectedCategory == .soccer {
+            if old.disabledSoccerCompetitions != prefs.disabledSoccerCompetitions
+                && (store.selectedCategory == .soccer || store.selectedCategory == .all) {
                 Task { await store.refresh() }
             }
         }
@@ -384,6 +389,13 @@ struct KyroSportsHubView: View {
                                          activeGameID: activeGameID, pinnedGameID: pinnedGameID,
                                          isLoadingScores: store.isLoadingSelectedDay) { watch($0) }
                 }
+                #if os(iOS)
+                Text("Scores & Schedule")
+                    .font(.title3.bold())
+                    .foregroundStyle(KyroTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, 6)
+                #else
                 KyroSportsScheduleHeader(selection: store.selectedCategory) { category in
                     guard category != store.selectedCategory else { return }
                     // Changing a sport preserves the feed's position and avoids an animated
@@ -393,6 +405,7 @@ struct KyroSportsHubView: View {
                     withTransaction(transaction) { store.selectCategory(category) }
                 }
                 .padding(.top, 6)
+                #endif
                 KyroSportsDateStrip(days: store.browseDays, selectedDay: store.selectedDay,
                                     now: store.clockNow, calendar: store.browseCalendar) { day in
                     store.selectDay(day)
@@ -831,7 +844,10 @@ private struct KyroSportsStreamMatchSheet: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
                 if let result = discovery.result {
-                    if result.matches.isEmpty {
+                    let matches = result.matches.filter { service.isChannelVisible($0.channel) }
+                    let overflow = result.overflowMatches.filter { service.isChannelVisible($0.channel) }
+                    let broadcasters = result.possibleBroadcasters.filter { service.isChannelVisible($0.channel) }
+                    if matches.isEmpty {
                         Section {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("No channel is clearly showing this game.")
@@ -847,13 +863,13 @@ private struct KyroSportsStreamMatchSheet: View {
                     }
                     KyroSportsStreamSectionsView(
                         sections: KyroSportsStreamSection.make(
-                            matches: result.matches, overflow: result.overflowMatches,
-                            broadcasters: result.possibleBroadcasters,
+                            matches: matches, overflow: overflow,
+                            broadcasters: broadcasters,
                             status: { result.attemptStatuses[$0] ?? .untested }, currentChannelID: nil,
                             currentProgrammes: currentProgrammes,
                             unavailableAtSource: result.unavailableAtSourceIDs),
                         select: { channelID in
-                            if let match = (result.matches + result.overflowMatches + result.possibleBroadcasters)
+                            if let match = (matches + overflow + broadcasters)
                                 .first(where: { $0.channel.id == channelID }) { choose(match) }
                         }
                     )
@@ -939,7 +955,7 @@ private struct KyroSportsStreamMatchSheet: View {
                     .foregroundStyle(KyroTheme.textSecondary)
                     .listRowBackground(Color.white.opacity(0.05))
             }
-            ForEach(manualResults) { channel in
+            ForEach(manualResults.filter(service.isChannelVisible)) { channel in
                 let match = KyroSportsStreamMatch(id: channel.id, channel: channel, program: nil,
                                                   confidence: .low, score: 0,
                                                   reasons: ["Chosen from channel search"], isStale: true,

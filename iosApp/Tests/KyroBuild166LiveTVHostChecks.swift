@@ -419,6 +419,54 @@ enum KyroBuild166LiveTVHostChecks {
               "catch-up pages seek by filtered offset, not unfiltered provider ordinal")
         check(matches.map(\.streamID) == [1, 3] && otherArchive.isEmpty,
               "catch-up search excludes M3U and non-archive rows and stays provider-scoped")
+        try await visibilityMatrix(store: store)
+    }
+
+    private static func visibilityMatrix(store: LiveTVChannelCatalogStore) async throws {
+        let scope = UUID()
+        let other = UUID()
+        let hiddenCategory = "Owner's Private"
+        let hidden = Set([hiddenCategory])
+        let replay = LiveTVArchiveSupport.xtream(archive: 1, durationDays: 2)
+        let first = channel(1, "Common Feed", category: hiddenCategory, guide: "match", archive: replay, provider: scope)
+        let second = channel(2, "Common Feed", category: "Visible", guide: "match", archive: replay, provider: scope)
+        let third = channel(3, "Later Feed", category: hiddenCategory, provider: scope)
+        let fourth = channel(4, "Later Feed", category: "Other", provider: scope)
+        let otherProvider = channel(1, "Common Feed", category: hiddenCategory, guide: "match", archive: replay, provider: other)
+        _ = try await LiveTVChannelCatalogImporter.replace([first, second, third, fourth], providerID: scope, in: store)
+        _ = try await LiveTVChannelCatalogImporter.replace([otherProvider], providerID: other, in: store)
+        try await store.replaceFavorites([first.id, second.id], providerID: scope)
+        check(await store.page(providerID: scope, offset: 1, limit: 1, hiddenCategories: hidden).map(\.id) == [fourth.id],
+              "All Channels offsets count visible rows, not provider ordinals")
+        check(await store.count(providerID: scope, query: "", category: nil, favoritesOnly: false,
+                                hiddenCategories: hidden) == 2, "hidden memberships are absent from counts")
+        check(await store.page(providerID: scope, favoritesOnly: true, hiddenCategories: hidden).map(\.id) == [second.id],
+              "hidden favorites do not display; the duplicate in a visible category survives")
+        check(await store.channels(providerID: scope, ids: [first.id, second.id], hiddenCategories: hidden).map(\.id) == [second.id],
+              "recent/history and direct discovery use visibility before display")
+        let hiddenAnchor = await store.offset(providerID: scope, channelID: first.id, hiddenCategories: hidden)
+        let visibleAnchor = await store.offset(providerID: scope, channelID: fourth.id, hiddenCategories: hidden)
+        check(hiddenAnchor == nil && visibleAnchor == 1,
+              "hidden anchors are rejected while visible anchors use the filtered ordinal")
+        check(await store.searchCandidates(providerID: scope, query: "Common Feed", limit: 12,
+                                           hiddenCategories: hidden)?.map(\.id) == [second.id],
+              "prefilter candidates before FTS ranking")
+        check(await store.programAssociations(providerID: scope, hiddenCategories: hidden).map(\.id) == [second.id, fourth.id],
+              "programme search does not associate hidden channels")
+        check(await store.channels(providerID: scope, guideKeys: ["match"], hiddenCategories: hidden).map(\.id) == [second.id],
+              "Sports Hub's guide-based candidates cannot find a hidden alternate")
+        check(await store.page(providerID: scope, archiveOnly: true, hiddenCategories: hidden).map(\.id) == [second.id],
+              "Catch Up obeys the same visibility rule")
+        check(await store.page(providerID: other).map(\.id) == [otherProvider.id],
+              "a matching category name on another provider is independent")
+        let restoredFavorites = await store.page(providerID: scope, favoritesOnly: true)
+        let retainedHiddenRecord = await store.contains(providerID: scope, id: first.id)
+        check(restoredFavorites.map(\.id) == [first.id, second.id] && retainedHiddenRecord,
+              "unhide restores the original records and favorites")
+        let input = "#EXTM3U\n#EXTINF:-1 tvg-id=\"common\" group-title=\"Hidden\",Common\nhttps://test.invalid/1\n#EXTINF:-1 tvg-id=\"common\" group-title=\"Visible\",Common\nhttps://test.invalid/1\n"
+        let m3u = try LiveTVM3UParser.parse(data: Data(input.utf8), providerID: scope)
+        check(m3u.map(\.category) == ["Hidden", "Visible"] && Set(m3u.map(\.id)).count == 2,
+              "parser retains each provider-qualified duplicate membership")
     }
 
     // MARK: Stage 5 and wiring contracts

@@ -57,6 +57,7 @@ struct KyroSportsEventPreview: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var matches: [KyroSportsStreamMatch] = []
+    private var visibleMatches: [KyroSportsStreamMatch] { matches.filter { service.isChannelVisible($0.channel) } }
     @State private var isChecking = false
     /// Build 68: Game, Stats and News for any event, playable or not. Kept across status changes,
     /// so a game that starts while the sheet is open stays on the tab the viewer chose.
@@ -341,13 +342,13 @@ struct KyroSportsEventPreview: View {
                 .accessibilityAddTraits(.isHeader)
             if isChecking {
                 ProgressView("Checking your guide…")
-            } else if matches.isEmpty {
+            } else if visibleMatches.isEmpty {
                 Text(mode == .upcoming
                      ? "No event-specific guide listing is available yet."
                      : "No strong event-specific stream is available right now.")
                     .font(.subheadline).foregroundStyle(KyroTheme.textSecondary)
             } else {
-                ForEach(matches) { match in
+                ForEach(visibleMatches) { match in
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: "tv")
                             .foregroundStyle(game.league.accentColor)

@@ -20,7 +20,8 @@
 | 17 | `kyro-ios-v1.0.166-build17-dev` | Privately packaged from `a550bf859767d7fd3fa7ad9d09388c97926ec483` as `Kyro-X-iOS-v1.0.166-Build17-Unsigned.ipa`; physical acceptance pending. Build 14 remains the latest owner-confirmed playback baseline. See [implementation report](BUILD17-RESTORATION-AND-RESPONSIVENESS.md) and T3 delivery record. |
 | 18 | `kyro-ios-v1.0.166-build18-dev` | [Build 18 development report](BUILD18-DEVELOPMENT.md) predates packaging. A local arm64 IPA was verified during [Build 19 preflight](BUILD19-DEVELOPMENT.md#starting-point-and-artifact-evidence); its exact source linkage was not independently established. Owner testing incomplete; not physically accepted. |
 | 19 | `kyro-ios-v1.0.166-build19-dev` | [Development checkpoint](BUILD19-DEVELOPMENT.md) and [published Nullsign IPA](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build19). Physical acceptance not recorded; owner approved combining regression checks with Build 20. |
-| 20 | `kyro-ios-v1.0.166-build20-dev` | [Development checkpoint](BUILD20-DEVELOPMENT.md): compact iPhone Live TV and expandable Sports league rows. Unsigned arm64 Release compile verified. No IPA, publication or physical acceptance. |
+| 20 | `kyro-ios-v1.0.166-build20-dev` | [Development checkpoint](BUILD20-DEVELOPMENT.md) and [published Nullsign IPA](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build20). Owner liked the Live TV/Sports layout; full physical regression acceptance not established. |
+| 21 | `kyro-ios-v1.0.166-build21-dev` | [Development checkpoint](BUILD21-DEVELOPMENT.md): global category visibility, Sports labels and Catch Up empty-state diagnostics. Unsigned arm64 Release compile verified. No IPA or publication. |
 
 ## 1. Release Verification Record Schema
 

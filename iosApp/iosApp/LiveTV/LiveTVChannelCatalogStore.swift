@@ -287,7 +287,8 @@ actor LiveTVChannelCatalogStore {
 
     /// Count for the same indexed predicate as `page`. UI state can describe the complete
     /// result without materializing it, and pagination can stop after the final bounded page.
-    func count(providerID: UUID, query: String, category: String?, favoritesOnly: Bool) -> Int {
+    func count(providerID: UUID, query: String, category: String?, favoritesOnly: Bool,
+               hiddenCategories: Set<String> = []) -> Int {
         let search = Self.expression(query)
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search == nil { return 0 }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
@@ -297,7 +298,7 @@ actor LiveTVChannelCatalogStore {
             SELECT COUNT(*) FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=?\(categoryFilter)\(searchFilter)
+            WHERE i.provider=?\(categoryFilter)\(searchFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
             """) else { return 0 }
         defer { sqlite3_finalize(statement) }
         bind(providerID.uuidString, 1, statement)
@@ -388,7 +389,7 @@ actor LiveTVChannelCatalogStore {
     /// respective indexes. A supplied `afterOrdinal` supports constant-memory keyset scrolling.
     func page(providerID: UUID, query: String = "", category: String? = nil,
               favoritesOnly: Bool = false, offset: Int = 0, afterOrdinal: Int? = nil,
-              limit: Int = 100, archiveOnly: Bool = false) -> [LiveTVChannel] {
+              limit: Int = 100, archiveOnly: Bool = false, hiddenCategories: Set<String> = []) -> [LiveTVChannel] {
         let search = Self.expression(query)
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search == nil { return [] }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
@@ -403,7 +404,7 @@ actor LiveTVChannelCatalogStore {
         // virtual table once per channel (seconds at 100K). The rowid subquery computes the
         // bounded match set once before applying provider/generation and ordinal order.
         let searchFilter = search == nil ? "" : " AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)"
-        let directOrdinal = category == nil && search == nil && !favoritesOnly && !archiveOnly
+        let directOrdinal = category == nil && search == nil && !favoritesOnly && !archiveOnly && hiddenCategories.isEmpty
         let ordinalFilter = afterOrdinal == nil && directOrdinal
             ? " AND i.ordinal>=?" : (afterOrdinal == nil ? "" : " AND i.ordinal>?")
         guard let statement = try? prepare("""
@@ -411,7 +412,7 @@ actor LiveTVChannelCatalogStore {
             FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=?\(categoryFilter)\(searchFilter)\(ordinalFilter)\(archiveFilter)
+            WHERE i.provider=?\(categoryFilter)\(searchFilter)\(ordinalFilter)\(archiveFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
             ORDER BY i.ordinal LIMIT ? OFFSET ?
             """) else { return [] }
         defer { sqlite3_finalize(statement) }
@@ -456,7 +457,7 @@ actor LiveTVChannelCatalogStore {
     }
 
     func searchCandidates(providerID: UUID, query: String, category: String? = nil,
-                          favoritesOnly: Bool = false, limit: Int) -> [SearchCandidate]? {
+                          favoritesOnly: Bool = false, limit: Int, hiddenCategories: Set<String> = []) -> [SearchCandidate]? {
         guard let search = Self.expression(query) else { return nil }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
         let categoryFilter = category == nil ? "" : " AND i.category=?"
@@ -465,7 +466,7 @@ actor LiveTVChannelCatalogStore {
             FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=?\(categoryFilter)
+            WHERE i.provider=?\(categoryFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
               AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)
             ORDER BY i.ordinal LIMIT ?
             """) else { return nil }
@@ -515,13 +516,13 @@ actor LiveTVChannelCatalogStore {
     }
     #endif
 
-    func channel(providerID: UUID, id: String) -> LiveTVChannel? {
+    func channel(providerID: UUID, id: String, hiddenCategories: Set<String> = []) -> LiveTVChannel? {
         guard id.hasPrefix(providerID.uuidString + ":") else { return nil }
         guard let statement = try? prepare("""
             SELECT i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
             FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
-            WHERE i.provider=? AND i.id=? LIMIT 1
+            WHERE i.provider=? AND i.id=?\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories)) LIMIT 1
             """) else { return nil }
         defer { sqlite3_finalize(statement) }
         bind(providerID.uuidString, 1, statement)
@@ -552,13 +553,14 @@ actor LiveTVChannelCatalogStore {
 
     /// Resolves a small identity set without scanning or materializing the catalog. Results retain
     /// caller order, which preserves recently-watched ordering; missing or stale IDs are omitted.
-    func channels(providerID: UUID, ids: [String], limit: Int = 200) -> [LiveTVChannel] {
+    func channels(providerID: UUID, ids: [String], limit: Int = 200,
+                  hiddenCategories: Set<String> = []) -> [LiveTVChannel] {
         let bounded = Array(ids.prefix(min(max(limit, 1), 200)))
         guard !bounded.isEmpty else { return [] }
         var resolved: [String: LiveTVChannel] = [:]
         resolved.reserveCapacity(bounded.count)
         for id in bounded {
-            if let channel = channel(providerID: providerID, id: id) { resolved[id] = channel }
+            if let channel = channel(providerID: providerID, id: id, hiddenCategories: hiddenCategories) { resolved[id] = channel }
         }
         return bounded.compactMap { resolved[$0] }
     }
@@ -583,11 +585,11 @@ actor LiveTVChannelCatalogStore {
         return names.isEmpty ? nil : EPGAssociationValues(guideIDs: guideIDs, names: names)
     }
 
-    func programAssociations(providerID: UUID) -> [ProgramAssociation] {
+    func programAssociations(providerID: UUID, hiddenCategories: Set<String> = []) -> [ProgramAssociation] {
         guard let statement = try? prepare("""
             SELECT i.id,i.guide_id,i.name,i.ordinal FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
-            WHERE i.provider=? ORDER BY i.ordinal
+            WHERE i.provider=?\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories)) ORDER BY i.ordinal
             """) else { return [] }
         defer { sqlite3_finalize(statement) }
         bind(providerID.uuidString, 1, statement)
@@ -605,7 +607,7 @@ actor LiveTVChannelCatalogStore {
 
     /// Offset of a stable channel anchor in the same predicate/order used by `page`.
     func offset(providerID: UUID, channelID: String, query: String = "", category: String? = nil,
-                favoritesOnly: Bool = false) -> Int? {
+                favoritesOnly: Bool = false, hiddenCategories: Set<String> = []) -> Int? {
         guard channelID.hasPrefix(providerID.uuidString + ":") else { return nil }
         let search = Self.expression(query)
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search == nil { return nil }
@@ -616,7 +618,7 @@ actor LiveTVChannelCatalogStore {
             SELECT i.ordinal FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=? AND i.id=?\(categoryFilter)\(searchFilter) LIMIT 1
+            WHERE i.provider=? AND i.id=?\(categoryFilter)\(searchFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories)) LIMIT 1
             """) else { return nil }
         bind(providerID.uuidString, 1, target)
         bind(channelID, 2, target)
@@ -631,7 +633,7 @@ actor LiveTVChannelCatalogStore {
             SELECT COUNT(*) FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=? AND i.ordinal<?\(categoryFilter)\(searchFilter)
+            WHERE i.provider=? AND i.ordinal<?\(categoryFilter)\(searchFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
             """) else { return nil }
         defer { sqlite3_finalize(count) }
         bind(providerID.uuidString, 1, count)
@@ -664,7 +666,8 @@ actor LiveTVChannelCatalogStore {
     /// Channels whose normalized guide ID (trimmed, lower-cased: `EPGChannelKey.guideID`) is in
     /// `keys`. Bounded by `limit`; used by Sports matching to retrieve the channels airing an event
     /// that the guide names, which channel-name search cannot find (a game on a generic "ESPN").
-    func channels(providerID: UUID, guideKeys: [String], limit: Int = 400) -> [LiveTVChannel] {
+    func channels(providerID: UUID, guideKeys: [String], limit: Int = 400,
+                  hiddenCategories: Set<String> = []) -> [LiveTVChannel] {
         let keys = Array(Set(guideKeys)).prefix(500)
         guard !keys.isEmpty else { return [] }
         var result: [LiveTVChannel] = []
@@ -679,7 +682,7 @@ actor LiveTVChannelCatalogStore {
                 SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
                 FROM channel_items i JOIN channel_active a
                   ON i.provider=a.provider AND i.generation=a.generation
-                WHERE i.provider=? AND lower(trim(i.guide_id)) IN (\(marks))
+                WHERE i.provider=? AND lower(trim(i.guide_id)) IN (\(marks))\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
                 ORDER BY i.ordinal LIMIT ?
                 """) else { continue }
             defer { sqlite3_finalize(statement) }
@@ -770,7 +773,8 @@ actor LiveTVChannelCatalogStore {
     /// Build 166: channels whose name holds every word of `words` as a whole token, for the
     /// quality selector's version lookup. Exact tokens (no prefix expansion) on the name column
     /// only, bounded, in provider order; the caller applies the strict version rule.
-    func channels(providerID: UUID, nameContainingAll words: [String], limit: Int = 120) -> [LiveTVChannel] {
+    func channels(providerID: UUID, nameContainingAll words: [String], limit: Int = 120,
+                  hiddenCategories: Set<String> = []) -> [LiveTVChannel] {
         let terms = words.joined(separator: " ").unicodeScalars
             .split { !CharacterSet.alphanumerics.contains($0) }
             .map { String(String.UnicodeScalarView($0)).replacingOccurrences(of: "\"", with: "") }
@@ -781,7 +785,7 @@ actor LiveTVChannelCatalogStore {
             SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
             FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
-            WHERE i.provider=? AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)
+            WHERE i.provider=? AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
             ORDER BY i.ordinal LIMIT ?
             """) else { return [] }
         defer { sqlite3_finalize(statement) }

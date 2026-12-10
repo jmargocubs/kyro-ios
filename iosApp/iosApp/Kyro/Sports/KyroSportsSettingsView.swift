@@ -34,11 +34,13 @@ struct KyroSportsSettingsView: View {
                     NavigationLink("Manage Favorite Leagues") { KyroHomeFavoritePicker(shelf: .myLeagues, host: host) }
                 }
                 Section("Dashboard") {
+                    #if !os(iOS)
                     Picker("Default dashboard", selection: Binding(get: { settings.value.defaultLeague }, set: { settings.value.defaultLeague = $0 })) {
                         Text("Last used sport").tag("lastUsed")
                         Text("All Sports").tag("all")
                         ForEach(KyroSportLeague.allCases) { Text($0.displayName).tag($0.rawValue) }
                     }
+                    #endif
                     Toggle("Live games", isOn: binding(\.showLive))
                     Toggle("Upcoming games", isOn: binding(\.showUpcoming))
                     Toggle("Completed games", isOn: binding(\.showCompleted))

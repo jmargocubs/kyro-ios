@@ -44,6 +44,9 @@ final class LiveTVService {
     private(set) var favoriteChannelIDs = Set<String>()
     private(set) var recentlyWatchedRecords: [LiveTVRecentChannel] = []
     private(set) var channelCatalogRevision = 0
+    #if os(iOS)
+    private var hiddenCategoriesByProvider: [UUID: Set<String>] = [:]
+    #endif
     private(set) var homeFavoriteChannels: [LiveTVChannel] = []
     private(set) var homeRecentChannels: [LiveTVChannel] = []
     private(set) var homeUpNext: [LiveTVUpNextItem] = []
@@ -253,6 +256,11 @@ final class LiveTVService {
            let saved = try? JSONDecoder().decode([LiveTVProvider].self, from: data) {
             providers = saved
             selectedProviderID = saved.first?.id
+            #if os(iOS)
+            for provider in saved {
+                hiddenCategoriesByProvider[provider.id] = LiveTVCategoryPreferences.load(providerID: provider.id, from: defaults).hidden
+            }
+            #endif
         }
         if let selectedProviderID {
             // Cached-first startup reads a verified v2 guide. Legacy v1 migration stays off:
@@ -271,8 +279,16 @@ final class LiveTVService {
         guard let selectedProviderID else { return [] }
         // A successful iOS SQLite generation is the normal catalog. This array is retained only
         // for a legacy JSON migration or a failed-store fallback.
+        #if os(iOS)
+        return visibleFallbackCatalog(providerID: selectedProviderID)
+        #else
         return channelCatalogs[selectedProviderID] ?? []
+        #endif
     }
+
+    #if !os(iOS)
+    func isChannelVisible(_ channel: LiveTVChannel) -> Bool { true }
+    #endif
 
     /// Catalog size without requiring SwiftUI to read or retain the channel array.
     var selectedChannelCount: Int {
@@ -292,6 +308,37 @@ final class LiveTVService {
     }
 
     #if os(iOS)
+    func hiddenCategories(for providerID: UUID) -> Set<String> {
+        hiddenCategoriesByProvider[providerID] ?? []
+    }
+
+    func isChannelVisible(_ channel: LiveTVChannel) -> Bool {
+        guard let providerID = UUID(uuidString: String(channel.id.prefix(36))) else { return false }
+        return LiveTVCategoryVisibility.includes(channel, hidden: hiddenCategories(for: providerID))
+    }
+
+    private func visibleFallbackCatalog(providerID: UUID) -> [LiveTVChannel] {
+        let catalog = channelCatalogs[providerID] ?? []
+        let hidden = hiddenCategories(for: providerID)
+        return hidden.isEmpty ? catalog : catalog.filter { LiveTVCategoryVisibility.includes($0, hidden: hidden) }
+    }
+
+    /// Leave the catalog, guide, playback session and stored favorite/recent IDs alone.
+    func categoryVisibilityDidChange(providerID: UUID, hidden: Set<String>) {
+        guard hidden != hiddenCategories(for: providerID) else { return }
+        hiddenCategoriesByProvider[providerID] = hidden
+        channelCatalogRevision &+= 1
+        rankedSearchTask?.task.cancel()
+        rankedSearchTask = nil
+        rankedSearch = nil
+        if selectedProviderID == providerID {
+            // Drop stale previews before the filtered replacement arrives.
+            publishHomePreview(.empty, providerID: nil)
+            scheduleHomePreviewRebuild()
+            sportsLiveNow.updateVisibility()
+        }
+    }
+
     /// The shared channel database opens on a utility executor. Failed opens are retried on the
     /// next request; they never block the main actor or replace a previously usable catalog.
     private func channelStore() async -> LiveTVChannelCatalogStore? {
@@ -318,6 +365,8 @@ final class LiveTVService {
                      favoritesOnly: Bool = false, offset: Int = 0, limit: Int = 100,
                      ranked: Bool = false) async -> [LiveTVChannel] {
         guard providers.contains(where: { $0.id == providerID }) else { return [] }
+        let hidden = hiddenCategories(for: providerID)
+        guard category.map(hidden.contains) != true else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore(),
            await store.count(providerID: providerID) > 0 {
             guard await synchronizeFavoritesIfNeeded(providerID: providerID, store: store) else { return [] }
@@ -326,10 +375,12 @@ final class LiveTVService {
                                                        firstPage: offset == 0) {
                 let start = min(max(0, offset), ids.count)
                 let end = min(start + min(max(limit, 1), 200), ids.count)
-                return await store.channels(providerID: providerID, ids: Array(ids[start..<end]), limit: 200)
+                let result = await store.channels(providerID: providerID, ids: Array(ids[start..<end]), limit: 200, hiddenCategories: hidden)
+                return hidden == hiddenCategories(for: providerID) ? result : []
             }
-            return await store.page(providerID: providerID, query: query, category: category,
-                                    favoritesOnly: favoritesOnly, offset: offset, limit: limit)
+            let result = await store.page(providerID: providerID, query: query, category: category,
+                                          favoritesOnly: favoritesOnly, offset: offset, limit: limit, hiddenCategories: hidden)
+            return hidden == hiddenCategories(for: providerID) ? result : []
         }
         // Existing installations may have only the legacy JSON snapshot on first launch after
         // updating. Keep that bounded-to-40K compatibility path until the next successful import.
@@ -339,9 +390,10 @@ final class LiveTVService {
             ? await rankedSearchIDs(providerID: providerID, query: query, category: category,
                                     favoritesOnly: favoritesOnly, store: nil, firstPage: offset == 0)
             : nil
-        return await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) {
             var filtered = LiveTVChannelFiltering.filter(catalog, query: query, category: category,
                                                          favoritesOnly: favoritesOnly, favoriteIDs: favorites)
+            if !hidden.isEmpty { filtered.removeAll { !LiveTVCategoryVisibility.includes($0, hidden: hidden) } }
             if let rankedIDs {
                 let byID = Dictionary(filtered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 filtered = rankedIDs.compactMap { byID[$0] }
@@ -350,31 +402,37 @@ final class LiveTVService {
             let end = min(start + min(max(limit, 1), 200), filtered.count)
             return Array(filtered[start..<end])
         }.value
+        return hidden == hiddenCategories(for: providerID) ? result : []
     }
 
     func channelCount(providerID: UUID, query: String = "", category: String? = nil,
                       favoritesOnly: Bool = false) async -> Int {
         guard providers.contains(where: { $0.id == providerID }) else { return 0 }
+        let hidden = hiddenCategories(for: providerID)
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore(),
            await store.count(providerID: providerID) > 0 {
             guard await synchronizeFavoritesIfNeeded(providerID: providerID, store: store) else { return 0 }
-            return await store.count(providerID: providerID, query: query, category: category,
-                                     favoritesOnly: favoritesOnly)
+            let result = await store.count(providerID: providerID, query: query, category: category,
+                                           favoritesOnly: favoritesOnly, hiddenCategories: hidden)
+            return hidden == hiddenCategories(for: providerID) ? result : 0
         }
         let catalog = channelCatalogs[providerID] ?? []
         let favorites = favoriteChannelIDs
-        return await Task.detached(priority: .utility) {
+        let result = await Task.detached(priority: .utility) {
             LiveTVChannelFiltering.filter(catalog, query: query, category: category,
-                                          favoritesOnly: favoritesOnly, favoriteIDs: favorites).count
+                                          favoritesOnly: favoritesOnly, favoriteIDs: favorites)
+                .lazy.filter { LiveTVCategoryVisibility.includes($0, hidden: hidden) }.count
         }.value
+        return hidden == hiddenCategories(for: providerID) ? result : 0
     }
 
     func channel(providerID: UUID, id: String) async -> LiveTVChannel? {
         guard providers.contains(where: { $0.id == providerID }) else { return nil }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
-            return await store.channel(providerID: providerID, id: id)
+            let result = await store.channel(providerID: providerID, id: id, hiddenCategories: hiddenCategories(for: providerID))
+            return result.flatMap { isChannelVisible($0) ? $0 : nil }
         }
-        return channelCatalogs[providerID]?.first { $0.id == id }
+        return channelCatalogs[providerID]?.first { $0.id == id && isChannelVisible($0) }
     }
 
     func channelOffset(providerID: UUID, channelID: String, query: String = "", category: String? = nil,
@@ -386,13 +444,13 @@ final class LiveTVService {
                 return ids.firstIndex(of: channelID)
             }
             return await store.offset(providerID: providerID, channelID: channelID, query: query,
-                                      category: category, favoritesOnly: favoritesOnly)
+                                      category: category, favoritesOnly: favoritesOnly, hiddenCategories: hiddenCategories(for: providerID))
         }
         if ranked, let ids = await rankedSearchIDs(providerID: providerID, query: query, category: category,
                                                    favoritesOnly: favoritesOnly, store: nil, firstPage: false) {
             return ids.firstIndex(of: channelID)
         }
-        let catalog = channelCatalogs[providerID] ?? []
+        let catalog = visibleFallbackCatalog(providerID: providerID)
         let filtered = LiveTVChannelFiltering.filter(catalog, query: query, category: category,
                                                      favoritesOnly: favoritesOnly,
                                                      favoriteIDs: favoriteChannelIDs)
@@ -429,6 +487,7 @@ final class LiveTVService {
         rankedSearchTask?.task.cancel()
 
         let favorites = favoriteChannelIDs
+        let hidden = hiddenCategories(for: providerID)
         let guide = guideIndexes[providerID]
         let legacy = store == nil ? (channelCatalogs[providerID] ?? []) : []
         let limit = LiveTVChannelRelevance.maximumRankedMatches
@@ -437,7 +496,7 @@ final class LiveTVService {
             if let store {
                 guard let rows = await store.searchCandidates(providerID: providerID, query: trimmed,
                                                               category: category, favoritesOnly: favoritesOnly,
-                                                              limit: limit + 1),
+                                                              limit: limit + 1, hiddenCategories: hidden),
                       rows.count <= limit else { return nil }
                 candidates = rows.map {
                     .init(id: $0.id, name: $0.name, category: $0.category, ordinal: $0.ordinal,
@@ -446,6 +505,7 @@ final class LiveTVService {
             } else {
                 let filtered = LiveTVChannelFiltering.filter(legacy, query: trimmed, category: category,
                                                              favoritesOnly: favoritesOnly, favoriteIDs: favorites)
+                    .filter { LiveTVCategoryVisibility.includes($0, hidden: hidden) }
                 guard filtered.count <= limit else { return nil }
                 candidates = filtered.enumerated().map {
                     .init(id: $1.id, name: $1.name, category: $1.category, ordinal: $0,
@@ -471,7 +531,7 @@ final class LiveTVService {
         let ids = await task.value
         if rankedSearchTask?.key == key { rankedSearchTask = nil }
         // A superseded search answers nil; that is not "keep provider order", so it is not kept.
-        guard !task.isCancelled else { return nil }
+        guard !task.isCancelled, channelCatalogRevision == key.revision else { return nil }
         rankedSearch = (key, ids, Date())
         return ids
     }
@@ -479,7 +539,8 @@ final class LiveTVService {
     func programSearchAssociations(providerID: UUID) async -> [EPGProgramChannel] {
         guard providers.contains(where: { $0.id == providerID }) else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
-            let associations = await store.programAssociations(providerID: providerID)
+            let associations = await store.programAssociations(providerID: providerID,
+                                                              hiddenCategories: hiddenCategories(for: providerID))
             return await Task.detached(priority: .utility) {
                 associations.map {
                     EPGProgramChannel(id: $0.id, guideID: $0.guideID, name: $0.name, ordinal: $0.ordinal)
@@ -487,7 +548,7 @@ final class LiveTVService {
             }
             .value
         }
-        return (channelCatalogs[providerID] ?? []).enumerated().map {
+        return visibleFallbackCatalog(providerID: providerID).enumerated().map {
             EPGProgramChannel(id: $0.element.id, guideID: $0.element.guideID,
                               name: $0.element.name, ordinal: $0.offset)
         }
@@ -497,15 +558,38 @@ final class LiveTVService {
     func catchUpChannels(providerID: UUID, query: String, offset: Int, limit: Int) async -> [LiveTVChannel] {
         guard providerKind(providerID: providerID) == .xtream else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
-            return await store.page(providerID: providerID, query: query, offset: offset, limit: limit, archiveOnly: true)
+            let page = await store.page(providerID: providerID, query: query, offset: offset, limit: limit, archiveOnly: true,
+                                        hiddenCategories: hiddenCategories(for: providerID))
+            return page.filter(isChannelVisible)
         }
-        let catalog = channelCatalogs[providerID] ?? []
+        let catalog = visibleFallbackCatalog(providerID: providerID)
         return await Task.detached(priority: .utility) {
             let matching = LiveTVChannelFiltering.filter(catalog, query: query, category: nil,
                                                          favoritesOnly: false, favoriteIDs: [])
             return Array(matching.lazy.filter { $0.streamID != nil && $0.archive?.isPlaybackImplemented == true }
                 .dropFirst(max(0, offset)).prefix(min(max(limit, 1), 200)))
         }.value
+    }
+
+    /// Explain an empty unfiltered browser without querying the provider or changing playback.
+    func catchUpEmptyReason(providerID: UUID) async -> String {
+        guard providerKind(providerID: providerID) == .xtream else {
+            return "Catch-up playback is available for supported Xtream channels."
+        }
+        if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
+            let advertised = await store.archiveSummary(providerID: providerID).xtreamCount
+            if advertised == 0 { return "This provider’s local catalog does not advertise any Xtream archives." }
+            let playable = await store.page(providerID: providerID, limit: 1, archiveOnly: true)
+            if playable.isEmpty { return "The archived channels in this catalog do not have usable stream IDs." }
+            return "No eligible archive channels are visible. Check hidden categories."
+        }
+        if let catalog = channelCatalogs[providerID], !catalog.isEmpty {
+            let advertised = await Task.detached(priority: .utility) {
+                catalog.contains { $0.streamID != nil && $0.archive?.source == .xtream }
+            }.value
+            if advertised { return "No eligible archive channels are visible. Check hidden categories." }
+        }
+        return "Archive capability is unavailable in this local catalog. Refresh the playlist and try again."
     }
 
     func categoryDirectory(providerID: UUID) async -> LiveTVCategoryDirectory {
@@ -542,11 +626,12 @@ final class LiveTVService {
     func sportsManualChannels(matching query: String, providerID: UUID) async -> [LiveTVChannel] {
         guard selectedProviderID == providerID, hasSportsMatchableCatalog(providerID) else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
-            let results = await store.page(providerID: providerID, query: query, limit: 40)
+            let results = await store.page(providerID: providerID, query: query, limit: 40,
+                                           hiddenCategories: hiddenCategories(for: providerID))
             guard selectedProviderID == providerID, hasSportsMatchableCatalog(providerID) else { return [] }
-            return results.filter { isPlayable($0) }
+            return results.filter { isChannelVisible($0) && isPlayable($0) }
         }
-        let catalog = channelCatalogs[providerID] ?? []
+        let catalog = visibleFallbackCatalog(providerID: providerID)
         let providerIDs = playableProviderIDs
         let folded = KyroSportsStreamMatcher.normalized(query)
         return await Task.detached(priority: .userInitiated) {
@@ -1201,7 +1286,17 @@ final class LiveTVService {
 
     var categories: [String] {
         guard let selectedProviderID else { return [] }
-        return categoryCatalogs[selectedProviderID] ?? []
+        let categories = categoryCatalogs[selectedProviderID] ?? []
+        #if os(iOS)
+        let hidden = hiddenCategories(for: selectedProviderID)
+        return hidden.isEmpty ? categories : categories.filter { !hidden.contains($0) }
+        #else
+        return categories
+        #endif
+    }
+
+    var categoryManagementNames: [String] {
+        selectedProviderID.flatMap { categoryCatalogs[$0] } ?? []
     }
 
     private func loadXtream(_ source: LiveTVSourceConfiguration, providerID: UUID) async throws -> (channels: [LiveTVChannel], hitChannelLimit: Bool) {
@@ -1240,6 +1335,9 @@ final class LiveTVService {
             var channels: [LiveTVChannel] = []
             channels.reserveCapacity(min(records.count, maxChannels))
             var seen = Set<Int>()
+            #if os(iOS)
+            var seenCategories: [Int: Set<String>] = [:]
+            #endif
             var accepted = 0
             var hitChannelLimit = false
             for record in records {
@@ -1248,15 +1346,24 @@ final class LiveTVService {
                     hitChannelLimit = true
                     break
                 }
-                guard let streamID = record.streamID, streamID > 0, seen.insert(streamID).inserted,
+                guard let streamID = record.streamID, streamID > 0,
                       let name = record.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
+                let category = record.categoryID.flatMap { categoryNames[$0] } ?? "Other"
+                let first = seen.insert(streamID).inserted
+                #if os(iOS)
+                guard seenCategories[streamID, default: []].insert(category).inserted else { continue }
+                let membership = first ? "" : "|category:\(category)"
+                #else
+                guard first else { continue }
+                let membership = ""
+                #endif
                 let streamURL = try XtreamURLBuilder.streamURL(server: server, username: username, password: password,
                     streamID: streamID, extension: record.containerExtension, allowedOutputFormats: outputFormats)
-                let digest = LiveTVM3UParser.hex(SHA256.hash(data: Data("\(providerID.uuidString)|xtream|\(streamID)".utf8)))
+                let digest = LiveTVM3UParser.hex(SHA256.hash(data: Data("\(providerID.uuidString)|xtream|\(streamID)\(membership)".utf8)))
                 channels.append(LiveTVChannel(id: "\(providerID.uuidString):\(digest)",
                     guideID: record.epgChannelID?.nilIfEmpty ?? String(streamID), name: name, streamURL: streamURL,
                     logoURL: record.streamIcon.flatMap(Self.webURL),
-                    category: record.categoryID.flatMap { categoryNames[$0] } ?? "Other", streamID: streamID,
+                    category: category, streamID: streamID,
                     archive: record.archiveSupport))
                 accepted += 1
             }
@@ -1438,6 +1545,9 @@ final class LiveTVService {
     /// A channel was chosen in the list or the guide. Opens the player, or retunes the Picture in
     /// Picture window in place.
     func choose(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) {
+        #if os(iOS)
+        guard isChannelVisible(channel) else { return }
+        #endif
         let startupTrace = LiveTVStartupTrace(channelID: channel.id,
                                               backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory",
                                               kind: playerSession.controller.holdsAudio ? .channelSwitch : .fresh)
@@ -1554,6 +1664,9 @@ final class LiveTVService {
     /// Shared validation and session route for channel-picker retunes inside the player.
     @discardableResult
     func playFromPlayerPicker(_ channel: LiveTVChannel) -> Bool {
+        #if os(iOS)
+        guard isChannelVisible(channel) else { return false }
+        #endif
         let startupTrace = LiveTVStartupTrace(channelID: channel.id,
                                               backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory",
                                               kind: playerSession.controller.holdsAudio ? .channelSwitch : .fresh)
@@ -1568,7 +1681,12 @@ final class LiveTVService {
     }
 
     /// The playback gate, for surfaces that should only offer channels playback will accept.
-    func canPlay(_ channel: LiveTVChannel) -> Bool { isPlayable(channel) }
+    func canPlay(_ channel: LiveTVChannel) -> Bool {
+        #if os(iOS)
+        guard isChannelVisible(channel) else { return false }
+        #endif
+        return isPlayable(channel)
+    }
 
     #if os(iOS)
     // MARK: Sports Hub streams
@@ -1657,11 +1775,12 @@ final class LiveTVService {
                 let keys = await Task.detached(priority: .userInitiated) {
                     KyroSportsStreamMatcher.guideCandidateKeys(guide: guide, request: request)
                 }.value
-                for channel in await store.channels(providerID: providerID, guideKeys: keys)
+                for channel in await store.channels(providerID: providerID, guideKeys: keys,
+                                                    hiddenCategories: hiddenCategories(for: providerID))
                 where seen.insert(channel.id).inserted { candidates.append(channel) }
             }
         } else {
-            candidates = channelCatalogs[providerID] ?? []
+            candidates = visibleFallbackCatalog(providerID: providerID)
         }
         #else
         candidates = channelCatalogs[providerID] ?? []
@@ -1738,6 +1857,7 @@ final class LiveTVService {
     /// shows while Live TV's Picture in Picture closes; if it will not close, the discovery screen
     /// returns with the reason instead of the pick silently doing nothing.
     func playSportsStream(_ match: KyroSportsStreamMatch, for game: KyroSportsGame, result: KyroSportsStreamMatchResult) {
+        guard isChannelVisible(match.channel) else { return }
         let coordinator = sportsPlayback
         let token = coordinator.beginSearching(game)
         sportsSearchTask?.cancel()
@@ -1758,7 +1878,7 @@ final class LiveTVService {
     /// at most 40 channels off the main actor; never touches the network.
     func sportsCurrentProgrammes(for channels: [LiveTVChannel], at date: Date = .now) async -> [String: EPGProgram] {
         guard let providerID = selectedProviderID, let guide = guideIndexes[providerID], !channels.isEmpty else { return [:] }
-        let list = Array(channels.prefix(40))
+        let list = Array(channels.lazy.filter(isChannelVisible).prefix(40))
         return await Task.detached(priority: .userInitiated) {
             var found: [String: EPGProgram] = [:]
             for channel in list {
@@ -1999,20 +2119,28 @@ final class LiveTVService {
         let favoriteIDs = favoriteChannelIDs
         let records = recentlyWatchedRecords
         let fallbackCatalog = channelCatalogs[providerID]
+        #if os(iOS)
+        let hidden = hiddenCategories(for: providerID)
+        #else
+        let hidden: Set<String> = []
+        #endif
         let work = Task { [weak self] () -> LiveTVHomeChannelPreview.Result in
             guard let self else { return .empty }
             #if os(iOS)
             if self.channelStoreFreshProviderIDs.contains(providerID), let store = await self.channelStore() {
                 guard await self.synchronizeFavoritesIfNeeded(providerID: providerID, store: store) else { return .empty }
-                let favorites = await store.page(providerID: providerID, favoritesOnly: true, limit: 12)
+                let favorites = await store.page(providerID: providerID, favoritesOnly: true, limit: 12, hiddenCategories: hidden)
                 let recentIDs = records.filter { $0.providerID == providerID }.map(\.channelID)
-                let recents = await store.channels(providerID: providerID, ids: recentIDs, limit: 10)
+                let recents = Array((await store.channels(providerID: providerID, ids: recentIDs,
+                                                         limit: LiveTVRecentHistory.capacity, hiddenCategories: hidden)).prefix(10))
                 return .init(favorites: favorites, recents: recents)
             }
             #endif
             guard let fallbackCatalog else { return .empty }
             return await Task.detached(priority: .utility) {
-                LiveTVHomeChannelPreview.resolve(catalog: fallbackCatalog, favoriteIDs: favoriteIDs,
+                LiveTVHomeChannelPreview.resolve(catalog: hidden.isEmpty ? fallbackCatalog : fallbackCatalog.filter {
+                    LiveTVCategoryVisibility.includes($0, hidden: hidden)
+                }, favoriteIDs: favoriteIDs,
                                                  recentRecords: records, providerID: providerID)
             }.value
         }
@@ -2566,10 +2694,12 @@ extension LiveTVService {
         await restoreCachedState(for: providerID)
         guard providers.contains(where: { $0.id == providerID }) else { return [] }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
-            return await store.channels(providerID: providerID, ids: ids, limit: 200)
+            let channels = await store.channels(providerID: providerID, ids: ids, limit: 200,
+                                                hiddenCategories: hiddenCategories(for: providerID))
+            return channels.filter(isChannelVisible)
         }
         let wanted = Set(ids)
-        return (channelCatalogs[providerID] ?? []).filter { wanted.contains($0.id) }
+        return visibleFallbackCatalog(providerID: providerID).filter { wanted.contains($0.id) }
     }
 
     /// Whether the provider is Xtream and which outputs its account offers.
@@ -2630,9 +2760,10 @@ extension LiveTVService {
         var candidates: [LiveTVChannel] = []
         if let providerID = UUID(uuidString: String(channel.id.prefix(36))), !name.baseWords.isEmpty {
             if let store = await channelStore() {
-                candidates = await store.channels(providerID: providerID, nameContainingAll: name.baseWords)
+                candidates = await store.channels(providerID: providerID, nameContainingAll: name.baseWords,
+                                                  hiddenCategories: hiddenCategories(for: providerID))
             } else {
-                let catalog = channels
+                let catalog = visibleFallbackCatalog(providerID: providerID)
                 candidates = await Task.detached(priority: .utility) {
                     Array(catalog.lazy.filter { LiveTVQualityVariants.isVersion($0, of: channel) }.prefix(16))
                 }.value
@@ -2644,7 +2775,7 @@ extension LiveTVService {
         #else
         let reliability: [String: LiveTVChannelReliability] = [:]
         #endif
-        var variants = LiveTVQualityVariants.group(current: channel, candidates: candidates, reliability: reliability)
+        var variants = LiveTVQualityVariants.group(current: channel, candidates: candidates.filter(isChannelVisible), reliability: reliability)
         for index in variants.indices {
             variants[index].archive = await archive.support(for: variants[index].channel)
             variants[index].isArchiveKnown = true

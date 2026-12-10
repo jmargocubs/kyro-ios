@@ -10,6 +10,7 @@ struct LiveTVCatchUpBrowser: View {
     @State private var selected: LiveTVChannel?
     @State private var isLoading = true
     @State private var hasMore = false
+    @State private var emptyReason: String?
     @State private var paging: Task<Void, Never>?
     private static let pageSize = 60
 
@@ -67,9 +68,9 @@ struct LiveTVCatchUpBrowser: View {
                     Label(query.isEmpty ? "No Catch-Up Channels" : "No Matching Channels",
                           systemImage: "clock.arrow.circlepath")
                 } description: {
-                    Text(service.selectedProvider?.kind == .xtream
-                         ? "Only channels with an archive advertised by this provider appear here."
-                         : "Catch-up playback is available for supported Xtream channels.")
+                    Text(query.isEmpty
+                         ? emptyReason ?? "Only supported Xtream archives appear here."
+                         : "Try another channel name or clear the search.")
                 }
             } else {
                 List {
@@ -107,13 +108,16 @@ struct LiveTVCatchUpBrowser: View {
         isLoading = true
         channels = []
         hasMore = false
+        emptyReason = nil
         guard let provider = expected.provider else { isLoading = false; return }
         if !expected.query.isEmpty {
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
         }
         let page = await service.catchUpChannels(providerID: provider, query: expected.query, offset: 0, limit: Self.pageSize)
+        let reason = page.isEmpty && expected.query.isEmpty ? await service.catchUpEmptyReason(providerID: provider) : nil
         guard !Task.isCancelled, search == expected else { return }
         channels = page
+        emptyReason = reason
         hasMore = page.count == Self.pageSize
         isLoading = false
     }

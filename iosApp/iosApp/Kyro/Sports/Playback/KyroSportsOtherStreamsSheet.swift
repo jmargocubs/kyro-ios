@@ -14,6 +14,14 @@ struct KyroSportsOtherStreamsSheet: View {
     @State private var currentProgrammes: [String: EPGProgram] = [:]
     @AppStorage(KyroSportsOtherFeedsLimit.defaultsKey) private var otherFeedsLimit = KyroSportsOtherFeedsLimit.standard.rawValue
 
+    private func visibleRows(_ rows: [KyroSportsStreamMatch]) -> [KyroSportsStreamMatch] {
+        #if os(iOS)
+        rows.filter { LiveTVService.shared.isChannelVisible($0.channel) }
+        #else
+        rows
+        #endif
+    }
+
     private var detents: Set<PresentationDetent> {
         guard let openingHeight else { return [.medium, .large] }
         return [.height(CGFloat(openingHeight)), .large]
@@ -35,7 +43,7 @@ struct KyroSportsOtherStreamsSheet: View {
                     KyroSportsStreamSectionsView(
                         sections: KyroSportsStreamSection.cappedFeeds(
                             KyroSportsStreamSection.prioritizedForSwitching(KyroSportsStreamSection.make(
-                                matches: context.eventSwitchRows,
+                                matches: visibleRows(context.eventSwitchRows),
                                 broadcasters: [],
                                 status: { context.status(of: $0) }, currentChannelID: context.currentChannelID,
                                 currentProgrammes: currentProgrammes,
@@ -64,7 +72,7 @@ struct KyroSportsOtherStreamsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: dismiss) } }
             .task {
                 guard let context = coordinator.context else { return }
-                let channels = context.eventSwitchRows
+                let channels = visibleRows(context.eventSwitchRows)
                     .filter { $0.program == nil }.map(\.channel)
                 currentProgrammes = await LiveTVService.shared.sportsCurrentProgrammes(for: channels)
             }

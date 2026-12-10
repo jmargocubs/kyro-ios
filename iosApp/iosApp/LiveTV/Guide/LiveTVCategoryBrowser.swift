@@ -45,7 +45,15 @@ struct LiveTVCategoryPreferences: Codable, Equatable {
         #endif
         defaults.set(data, forKey: Self.providerKey(providerID))
         #if os(iOS)
-        if visibilityChanged { Task { @MainActor in KyroWidgetPublisher.shared.invalidateRadio(visibilityChange: true) } }
+        if visibilityChanged, defaults === UserDefaults.standard {
+            let updated = hidden
+            let notify: @MainActor @Sendable () -> Void = {
+                LiveTVService.shared.categoryVisibilityDidChange(providerID: providerID, hidden: updated)
+                KyroWidgetPublisher.shared.invalidateRadio(visibilityChange: true)
+            }
+            if Thread.isMainThread { MainActor.assumeIsolated { notify() } }
+            else { Task { @MainActor in notify() } }
+        }
         #endif
     }
     mutating func togglePin(_ name: String) {
