@@ -409,6 +409,24 @@ enum KyroSportsScheduleRow: Identifiable, Equatable, Sendable {
 }
 
 enum KyroSportsScheduleLayout {
+    /// Keep in-progress schedule cards visible even if Live Now has no verified stream.
+    /// Only the remaining games get league disclosure rows.
+    static func disclosureRows(for schedule: [KyroSportsGame], order: [KyroSportLeague],
+                               expanded: Set<KyroSportLeague>) -> [KyroSportsScheduleRow] {
+        var visible: [KyroSportsScheduleRow] = []
+        var remaining: [KyroSportLeague: [KyroSportsGame]] = [:]
+        for game in schedule {
+            if game.status.isLive { visible.append(.game(game)) }
+            else { remaining[game.league, default: []].append(game) }
+        }
+        for league in order {
+            guard let games = remaining.removeValue(forKey: league) else { continue }
+            visible.append(.sportHeader(league, gameCount: games.count))
+            if expanded.contains(league) { visible.append(contentsOf: games.map(KyroSportsScheduleRow.game)) }
+        }
+        return visible
+    }
+
     /// The rows for a schedule already in display order (`KyroSportsDaySchedule.aggregate`).
     /// Grouping keeps that order inside each sport, so nothing is sorted twice.
     static func rows(for schedule: [KyroSportsGame], groupedBySport: Bool) -> [KyroSportsScheduleRow] {

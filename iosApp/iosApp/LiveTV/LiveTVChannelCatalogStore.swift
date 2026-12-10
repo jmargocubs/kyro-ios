@@ -388,23 +388,30 @@ actor LiveTVChannelCatalogStore {
     /// respective indexes. A supplied `afterOrdinal` supports constant-memory keyset scrolling.
     func page(providerID: UUID, query: String = "", category: String? = nil,
               favoritesOnly: Bool = false, offset: Int = 0, afterOrdinal: Int? = nil,
-              limit: Int = 100) -> [LiveTVChannel] {
+              limit: Int = 100, archiveOnly: Bool = false) -> [LiveTVChannel] {
         let search = Self.expression(query)
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search == nil { return [] }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
         let categoryFilter = category == nil ? "" : " AND i.category=?"
+        let archiveFilter = archiveOnly ? """
+             AND i.stream_id IS NOT NULL AND EXISTS (
+                SELECT 1 FROM channel_archive r WHERE r.provider=i.provider
+                  AND r.generation=i.generation AND r.id=i.id AND r.source='xtream'
+             )
+            """ : ""
         // An ordinary FTS JOIN lets SQLite choose the ordinal index first, then probe the FTS
         // virtual table once per channel (seconds at 100K). The rowid subquery computes the
         // bounded match set once before applying provider/generation and ordinal order.
         let searchFilter = search == nil ? "" : " AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)"
-        let ordinalFilter = afterOrdinal == nil && category == nil && search == nil && !favoritesOnly
+        let directOrdinal = category == nil && search == nil && !favoritesOnly && !archiveOnly
+        let ordinalFilter = afterOrdinal == nil && directOrdinal
             ? " AND i.ordinal>=?" : (afterOrdinal == nil ? "" : " AND i.ordinal>?")
         guard let statement = try? prepare("""
             SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
             FROM channel_items i JOIN channel_active a
               ON i.provider=a.provider AND i.generation=a.generation
             \(favoriteJoin)
-            WHERE i.provider=?\(categoryFilter)\(searchFilter)\(ordinalFilter)
+            WHERE i.provider=?\(categoryFilter)\(searchFilter)\(ordinalFilter)\(archiveFilter)
             ORDER BY i.ordinal LIMIT ? OFFSET ?
             """) else { return [] }
         defer { sqlite3_finalize(statement) }
@@ -415,13 +422,13 @@ actor LiveTVChannelCatalogStore {
         if let afterOrdinal {
             sqlite3_bind_int64(statement, next, sqlite3_int64(afterOrdinal))
             next += 1
-        } else if category == nil && search == nil && !favoritesOnly {
+        } else if directOrdinal {
             sqlite3_bind_int64(statement, next, sqlite3_int64(max(0, offset)))
             next += 1
         }
         sqlite3_bind_int(statement, next, Int32(min(max(limit, 1), 200)))
         sqlite3_bind_int(statement, next + 1,
-                         Int32(afterOrdinal == nil && (category != nil || search != nil || favoritesOnly) ? max(0, offset) : 0))
+                         Int32(afterOrdinal == nil && !directOrdinal ? max(0, offset) : 0))
         var channels: [LiveTVChannel] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             func value(_ column: Int32) -> String? {

@@ -249,6 +249,7 @@ struct LiveTVView: View {
     @Bindable var service: LiveTVService
     #if os(iOS)
     var isPushedFromShell = false
+    @State private var isShowingCatchUp = false
     #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -298,9 +299,7 @@ struct LiveTVView: View {
             if browse.showChannelBrowser && rootNavigationPath == nil {
                 LiveTVChannelBrowserScreen(service: service, browse: browse, isPushed: false)
             } else {
-                LiveTVHomeContent(model: homeModel, epg: homeEPG, actions: homeActions,
-                                  topRunway: hostedHeader?.runway ?? 0,
-                                  scrollState: hostedHeader?.scrollState)
+                home
             }
         }
         // Inside the navigation too, so Classic's tab shows the page rather than its own black.
@@ -358,8 +357,11 @@ struct LiveTVView: View {
             LiveTVGuideView(service: service)
             #endif
         }
+        #if os(iOS)
+        .navigationDestination(isPresented: $isShowingCatchUp) { LiveTVCatchUpBrowser(service: service) }
+        #endif
         .modifier(LiveTVChannelCover(service: service, presenter: .list,
-                                     isEnabled: !browse.isBrowserPushed))
+                                     isEnabled: presentsListPlayer))
         .task(id: service.selectedProviderID) {
             prepareBrowse()
             await service.prepareSelectedProvider()
@@ -415,6 +417,33 @@ struct LiveTVView: View {
     }
 
     // MARK: Home
+
+    private var presentsListPlayer: Bool {
+        #if os(iOS)
+        if isShowingCatchUp { return false }
+        #endif
+        return !browse.isBrowserPushed
+    }
+
+    @ViewBuilder
+    private var home: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            LiveTVCompactHome(service: service, contentState: browse.contentState, actions: homeActions,
+                              search: { performHeaderAction(.search) }, catchUp: { isShowingCatchUp = true },
+                              topRunway: hostedHeader?.runway ?? 0, scrollState: hostedHeader?.scrollState)
+        } else {
+            shelfHome
+        }
+        #else
+        shelfHome
+        #endif
+    }
+
+    private var shelfHome: some View {
+        LiveTVHomeContent(model: homeModel, epg: homeEPG, actions: homeActions,
+                          topRunway: hostedHeader?.runway ?? 0, scrollState: hostedHeader?.scrollState)
+    }
 
     /// Built from the bounded provider-scoped preview the service already keeps; no catalog scan.
     private var homeModel: LiveTVHomeModel {

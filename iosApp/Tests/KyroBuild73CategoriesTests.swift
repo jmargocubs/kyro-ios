@@ -7,6 +7,22 @@ import XCTest
 /// (counts, artwork, favorites), search and empty results, unusual names, provider changes, and
 /// the navigation decisions each caller (Home, channel browser, Guide) makes.
 final class KyroBuild73CategoriesTests: XCTestCase {
+    func testCompactHomeCategoryOrderStaysScopedAndPreservesPins() throws {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let provider = UUID()
+        // An older provider record has no order field.
+        var value = try JSONDecoder().decode(LiveTVCategoryPreferences.self, from: Data(
+            #"{"appearance":"Hybrid","grouping":"Provider Order","pinned":["Sports"],"recent":[],"hidden":["Kids"]}"#.utf8))
+        let catalog = ["News", "Sports", "Movies", "Kids"]
+        XCTAssertEqual(value.orderedUnpinned(in: catalog), ["News", "Movies"])
+        value.moveUnpinned(in: catalog, from: IndexSet(integer: 1), to: 0)
+        value.save(providerID: provider, to: defaults)
+        let saved = LiveTVCategoryPreferences.load(providerID: provider, from: defaults)
+        XCTAssertEqual(saved.availablePinned(in: catalog), ["Sports"])
+        XCTAssertEqual(saved.orderedUnpinned(in: catalog + ["New"]), ["Movies", "News", "New"])
+        XCTAssertEqual(LiveTVCategoryPreferences.load(providerID: UUID(), from: defaults).orderedUnpinned(in: catalog), catalog)
+    }
+
     func testBuild78PreferencesAndHistory() {
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let providerID = UUID()

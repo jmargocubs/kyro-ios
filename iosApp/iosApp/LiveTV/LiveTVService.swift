@@ -493,6 +493,21 @@ final class LiveTVService {
         }
     }
 
+    /// Catch Up does not load programme listings until a channel is opened.
+    func catchUpChannels(providerID: UUID, query: String, offset: Int, limit: Int) async -> [LiveTVChannel] {
+        guard providerKind(providerID: providerID) == .xtream else { return [] }
+        if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
+            return await store.page(providerID: providerID, query: query, offset: offset, limit: limit, archiveOnly: true)
+        }
+        let catalog = channelCatalogs[providerID] ?? []
+        return await Task.detached(priority: .utility) {
+            let matching = LiveTVChannelFiltering.filter(catalog, query: query, category: nil,
+                                                         favoritesOnly: false, favoriteIDs: [])
+            return Array(matching.lazy.filter { $0.streamID != nil && $0.archive?.isPlaybackImplemented == true }
+                .dropFirst(max(0, offset)).prefix(min(max(limit, 1), 200)))
+        }.value
+    }
+
     func categoryDirectory(providerID: UUID) async -> LiveTVCategoryDirectory {
         guard providers.contains(where: { $0.id == providerID }) else { return .empty }
         if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore(),

@@ -27,10 +27,14 @@ for protected in LiveTVModels.swift Archive/LiveTVArchiveModels.swift \
                  Archive/LiveTVArchiveCenter.swift; do
     cmp "$scratch/$live/$protected" "$live/$protected"
 done
-# Build 18 adds only a read-only Radio catalog accessor here. Compare every
-# other line, including the entire playback implementation, against Build 14.
+# Ignore only the additive read-only Radio search and Catch Up catalog
+# accessors. Compare the entire playback implementation against Build 14.
 diff -u "$scratch/$live/LiveTVService.swift" <(awk '
     /^    func radioSearchRows\(providerID: UUID\) async -> \[LiveTVChannelCatalogStore.SearchCandidate\]\? \{$/ {
+        skip = 1
+        next
+    }
+    /^    \/\/\/ Catch Up does not load programme listings until a channel is opened\.$/ {
         skip = 1
         next
     }

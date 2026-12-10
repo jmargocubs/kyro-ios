@@ -12,6 +12,8 @@ struct LiveTVCategoryPreferences: Codable, Equatable {
     var pinned: [String] = []
     var recent: [String] = []
     var hidden: Set<String> = []
+    /// Optional so provider preferences written before Build 20 still decode.
+    var order: [String]? = nil
 
     static let key = "kyro.liveTV.categoryPreferences.build78"
     private static let appearanceKey = "\(key).appearance"
@@ -29,6 +31,7 @@ struct LiveTVCategoryPreferences: Codable, Equatable {
             value.pinned = scoped.pinned
             value.recent = scoped.recent
             value.hidden = scoped.hidden
+            value.order = scoped.order
         }
         return value
     }
@@ -66,6 +69,19 @@ struct LiveTVCategoryPreferences: Codable, Equatable {
     func availableRecent(in categories: [String]) -> [String] {
         let available = Set(categories).subtracting(hidden).subtracting(pinned)
         return recent.filter { available.contains($0) }
+    }
+
+    func orderedUnpinned(in categories: [String]) -> [String] {
+        let available = Set(categories).subtracting(hidden).subtracting(pinned)
+        var seen: Set<String> = []
+        return ((order ?? []) + categories).filter { available.contains($0) && seen.insert($0).inserted }
+    }
+
+    mutating func moveUnpinned(in categories: [String], from source: IndexSet, to destination: Int) {
+        var reordered = orderedUnpinned(in: categories)
+        reordered.move(fromOffsets: source, toOffset: destination)
+        let moved = Set(reordered)
+        order = reordered + (order ?? []).filter { !moved.contains($0) }
     }
 }
 
@@ -874,9 +890,10 @@ private struct LiveTVCategoryTileArtwork: View {
     }
 }
 
-private struct LiveTVManageCategoriesView: View {
+struct LiveTVManageCategoriesView: View {
     let categories: [String]
     @Binding var preferences: LiveTVCategoryPreferences
+    var offersProviderOrderEditing = false
     @Environment(\.dismiss) private var dismiss
     private var availablePins: [String] { preferences.pinned.filter { categories.contains($0) } }
 
@@ -893,6 +910,14 @@ private struct LiveTVManageCategoriesView: View {
                         reordered.move(fromOffsets: source, toOffset: destination)
                         preferences.pinned = reordered + preferences.pinned.filter { !categories.contains($0) }
                     }
+                }
+            }
+            if offersProviderOrderEditing {
+                Section("Unpinned — drag to reorder") {
+                    ForEach(preferences.orderedUnpinned(in: categories), id: \.self) { name in
+                        Text(verbatim: name)
+                    }
+                    .onMove { preferences.moveUnpinned(in: categories, from: $0, to: $1) }
                 }
             }
             Section("Categories") {

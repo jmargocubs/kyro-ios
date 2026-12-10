@@ -386,7 +386,7 @@ enum KyroBuild166LiveTVHostChecks {
             channel(3, "US: ESPN", archive: .xtream(archive: 1, durationDays: 2)),
             channel(4, "US: ESPN 2 FHD"),
             channel(5, "US: ESPNews"),
-            channel(6, "US: ESPN Deportes")
+            channel(6, "US: ESPN Deportes", archive: .init(source: .m3u, days: 7))
         ]
         _ = try await LiveTVChannelCatalogImporter.replace(channels, providerID: provider, in: store)
         let started = Date()
@@ -411,6 +411,14 @@ enum KyroBuild166LiveTVHostChecks {
         check(punctuation.isEmpty, "punctuation alone matches nothing")
         check(quoted.isEmpty, "quotes and OR in a name are plain words: no injected query matches everything")
         check(bounded.count == 200, "results are bounded")
+        let firstArchive = await store.page(providerID: provider, limit: 1, archiveOnly: true)
+        let secondArchive = await store.page(providerID: provider, offset: 1, limit: 1, archiveOnly: true)
+        let matches = await store.page(providerID: provider, query: "ESPN", archiveOnly: true)
+        let otherArchive = await store.page(providerID: UUID(), archiveOnly: true)
+        check(firstArchive.map(\.streamID) == [1] && secondArchive.map(\.streamID) == [3],
+              "catch-up pages seek by filtered offset, not unfiltered provider ordinal")
+        check(matches.map(\.streamID) == [1, 3] && otherArchive.isEmpty,
+              "catch-up search excludes M3U and non-archive rows and stays provider-scoped")
     }
 
     // MARK: Stage 5 and wiring contracts

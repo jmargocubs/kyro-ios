@@ -29,6 +29,8 @@ Out of scope for Build 18: A-7/A-8 (Show All / possible-music) if they risk the
 radio surface at all; full networking reconciliation; any tvOS engine parity.
 
 ### Build 19 — compact Live TV redesign (owner-approved)
+This approved direction was implemented in [iOS Build 20](../BUILD20-DEVELOPMENT.md).
+
 - Navigation-first compact layout; no heroes, no carousels, no horizontal
   shelves.
 - Search immediately accessible.

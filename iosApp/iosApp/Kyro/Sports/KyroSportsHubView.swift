@@ -76,6 +76,9 @@ struct KyroSportsHubView: View {
     @State private var pendingChoice: KyroSportsStreamChoice?
     @State private var eventPreview: KyroSportsEventSelection?
     @State private var showsSportsSettings = false
+    #if os(iOS)
+    @State private var expandedScheduleLeagues: Set<KyroSportLeague> = []
+    #endif
     /// Build 164: a root under Kyro's shell header, whose page menu carries Sports Settings.
     private var isShellHosted: Bool { !isSecondaryDestination && shellHeader != nil }
     private let dashboardSettings = KyroSportsDashboardSettings.shared
@@ -233,6 +236,10 @@ struct KyroSportsHubView: View {
             startRefreshLoopIfNeeded()
         }
         .onChange(of: liveNowTrigger) { _, _ in updateLiveNow() }
+        #if os(iOS)
+        .onChange(of: store.selectedCategory) { expandedScheduleLeagues.removeAll() }
+        .onChange(of: store.selectedDay) { expandedScheduleLeagues.removeAll() }
+        #endif
         .onChange(of: dashboardSettings.value) { old, prefs in
             if let league = store.selectedCategory.league, prefs.hidden.contains(league) { store.selectCategory(.all) }
             updateLiveNow()
@@ -487,11 +494,15 @@ struct KyroSportsHubView: View {
     private var dashboardRows: [KyroSportsScheduleRow] {
         let prefs = dashboardSettings.value
         let games = store.scheduleGames.filter(prefs.includes)
+        #if os(iOS)
+        return KyroSportsScheduleLayout.disclosureRows(for: games, order: prefs.order, expanded: expandedScheduleLeagues)
+        #else
         guard store.selectedCategory == .all else { return games.map(KyroSportsScheduleRow.game) }
         return prefs.order.flatMap { league -> [KyroSportsScheduleRow] in
             let group = games.filter { $0.league == league }
             return group.isEmpty ? [] : [.sportHeader(league, gameCount: group.count)] + group.map(KyroSportsScheduleRow.game)
         }
+        #endif
     }
 
     @ViewBuilder
@@ -530,8 +541,21 @@ struct KyroSportsHubView: View {
                     ForEach(dashboardRows) { row in
                         switch row {
                         case .sportHeader(let league, let count):
+                            #if os(iOS)
+                            let expanded = expandedScheduleLeagues.contains(league)
+                            Button {
+                                if expanded { expandedScheduleLeagues.remove(league) }
+                                else { expandedScheduleLeagues.insert(league) }
+                            } label: {
+                                KyroSportsSportHeader(league: league, gameCount: count, isExpanded: expanded)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("kyroSportsSportSection-\(league.rawValue)")
+                            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                            #else
                             KyroSportsSportHeader(league: league, gameCount: count)
                                 .padding(.top, 8)
+                            #endif
                         case .game(let game):
                             gameRow(game, showsLeague: false)
                         }
@@ -1254,11 +1278,19 @@ private struct KyroSportsDateStrip: View {
 private struct KyroSportsSportHeader: View {
     let league: KyroSportLeague
     let gameCount: Int
+    var isExpanded: Bool? = nil
 
     var body: some View {
         // Build 67: a group label under "Scores & Schedule" rather than a second page title
         // (title2 with a 42-point tile out-ranked the section it sits in).
         HStack(spacing: 10) {
+            if let isExpanded {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(KyroTheme.textSecondary)
+                    .frame(width: 12)
+                    .accessibilityHidden(true)
+            }
             Image(systemName: league.symbolName)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(league.accentColor)
@@ -1268,7 +1300,7 @@ private struct KyroSportsSportHeader: View {
             Text(league.displayName)
                 .font(.headline)
                 .foregroundStyle(KyroTheme.textPrimary)
-                .lineLimit(1)
+                .lineLimit(isExpanded == nil ? 1 : 2)
             Spacer(minLength: 0)
             Text("\(gameCount) \(gameCount == 1 ? "game" : "games")")
                 .font(.caption.weight(.medium))
@@ -1276,8 +1308,16 @@ private struct KyroSportsSportHeader: View {
                 .foregroundStyle(KyroTheme.textSecondary)
         }
         .padding(.vertical, 2)
+        .padding(.horizontal, isExpanded == nil ? 0 : 12)
+        .frame(minHeight: isExpanded == nil ? nil : 44)
+        .background {
+            if isExpanded != nil {
+                RoundedRectangle(cornerRadius: 12).fill(Color.siloGroupedCell)
+            }
+        }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityAddTraits(isExpanded == nil ? .isHeader : [])
         .accessibilityIdentifier("kyroSportsSportSection-\(league.rawValue)")
     }
 }

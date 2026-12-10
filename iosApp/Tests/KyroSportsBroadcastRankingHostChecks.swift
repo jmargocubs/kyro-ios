@@ -2,8 +2,8 @@
 import Foundation
 
 // Sports Hub broadcast ranking: event accuracy, quality, reliability and preferences against
-// lineups shaped like common IPTV providers (synthetic names, no real provider data). Identical
-// on the iOS and tvOS branches; the final digest must match between them.
+// lineups shaped like common IPTV providers (synthetic names, no real provider data). The
+// ranking digest is independent of the iPhone-only schedule presentation checks.
 
 @main @MainActor
 enum KyroSportsBroadcastRankingHostChecks {
@@ -34,8 +34,28 @@ enum KyroSportsBroadcastRankingHostChecks {
         otherFeedsLimit()
         exactOtherFeeds()
         await liveNowRefreshEvidence()
+        scheduleDisclosures()
         print("Sports broadcast ranking: \(count) checks passed.")
         print("Ranking digest: \(digest.joined(separator: ";").hashValueStable)")
+    }
+
+    static func scheduleDisclosures() {
+        let football = game(broncos, at: chiefs, id: "playing")
+        let upcomingFootball = game(broncos, at: chiefs, id: "late", status: .scheduled)
+        let upcomingBasketball = game(celtics, at: lakers, id: "later", status: .scheduled)
+        let finalBasketball = game(knicks, at: heat, id: "result", status: .final)
+        let games = [upcomingFootball, upcomingBasketball, football, finalBasketball]
+        let order: [KyroSportLeague] = [.nba, .nfl, .mlb]
+        func rows(_ expanded: Set<KyroSportLeague>) -> [KyroSportsScheduleRow] {
+            KyroSportsScheduleLayout.disclosureRows(for: games, order: order, expanded: expanded)
+        }
+        check(rows([]) == [.game(football), .sportHeader(.nba, gameCount: 2), .sportHeader(.nfl, gameCount: 1)],
+              "in-progress cards stay visible; remaining leagues are collapsed in preference order")
+        check(rows([.nba]) == [.game(football), .sportHeader(.nba, gameCount: 2), .game(upcomingBasketball),
+                               .game(finalBasketball), .sportHeader(.nfl, gameCount: 1)],
+              "one league opens without altering another or changing the schedule order")
+        check(rows([.nba, .nfl]).last == .game(upcomingFootball),
+              "a second league expands without collapsing the first")
     }
 
     // MARK: Intelligent playback, cycle 3
@@ -228,9 +248,10 @@ enum KyroSportsBroadcastRankingHostChecks {
         KyroSportsTeam(id: abbreviation, league: league, abbreviation: abbreviation, nickname: nickname, location: location)
     }
 
-    static func game(_ away: KyroSportsTeam, at home: KyroSportsTeam, broadcast: String? = nil, id: String = "g1") -> KyroSportsGame {
+    static func game(_ away: KyroSportsTeam, at home: KyroSportsTeam, broadcast: String? = nil,
+                     id: String = "g1", status: KyroGameStatus = .live) -> KyroSportsGame {
         KyroSportsGame(id: KyroGameID(provider: "espn", league: home.league, rawID: id), league: home.league,
-                       startTime: now, status: .live, home: KyroGameTeam(team: home), away: KyroGameTeam(team: away),
+                       startTime: now, status: status, home: KyroGameTeam(team: home), away: KyroGameTeam(team: away),
                        broadcast: broadcast)
     }
 
