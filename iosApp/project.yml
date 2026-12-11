@@ -120,7 +120,6 @@ targets:
         MARKETING_VERSION: "1.0.166"
         CURRENT_PROJECT_VERSION: 23
         SILO_BUILD_CHANNEL: sideload
-        SILO_SOURCE_URL: "https://github.com/jmargocubs/feather-apps/releases/download/kyro-x-ios-v1.0.166-build23/Kyro-X-iOS-v1.0.166-Build23-Source.tar.gz"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) KYRO_ROOMS_EXPERIMENTAL"
         INFOPLIST_FILE: iosApp/Info.plist
         # Kyro's iPhone icon lives in Kyro/KyroBrand.xcassets; the Silo

@@ -49,7 +49,10 @@ pinned FriBidi 1.0.14 source before linking the app.
    `CODE_SIGNING_ALLOWED=NO`, `LD_GENERATE_MAP_FILE=YES`, and
    `STRIP_INSTALLED_PRODUCT=NO` for the evidence build; no simulator or
    device is needed for this compile/link check. Capture the actual link map
-   and the arm64 output hashes. This is the unmodified baseline.
+   and the arm64 output hashes. This is the unmodified baseline. Only for a
+   public candidate, pass `SILO_SOURCE_URL` at build time with the exact HTTPS
+   URL of its matching source archive and verify that `SiloSourceURL` in the
+   built `Info.plist` matches. Private builds leave this setting empty.
 5. In that same extracted source layout, add distinct harmless markers to a
    FriBidi function and a patched engine function that the iOS app links.
    Give the markers external symbol names and reference them from live code

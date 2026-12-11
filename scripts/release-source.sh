@@ -3,21 +3,21 @@
 # for a Kyro X iOS release.
 #
 #   scripts/release-source.sh <release-tag> --version <version> --build <build> \
-#       [--repo jmargocubs/feather-apps] [--output-dir artifacts] [--cache-dir artifacts] [--no-upload]
+#       [--repo jmargocubs/feather-apps] [--output-dir artifacts] [--cache-dir artifacts] [--upload]
 set -euo pipefail
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
-tag="${1:?usage: release-source.sh <release-tag> --version <version> --build <build> [--repo owner/name] [--output-dir dir] [--cache-dir dir] [--no-upload]}"
+tag="${1:?usage: release-source.sh <release-tag> --version <version> --build <build> [--repo owner/name] [--output-dir dir] [--cache-dir dir] [--upload]}"
 shift
 
 repo="jmargocubs/feather-apps"
 version=""
 build=""
-out_dir=""
+out_dir="$root/artifacts"
 cache_dir=""
-upload=1
+upload=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -26,6 +26,7 @@ while [[ $# -gt 0 ]]; do
     --build) build="$2"; shift 2 ;;
     --output-dir) out_dir="$2"; shift 2 ;;
     --cache-dir) cache_dir="$2"; shift 2 ;;
+    --upload) upload=1; shift ;;
     --no-upload) upload=0; shift ;;
     *) printf 'unknown option: %s\n' "$1" >&2; exit 64 ;;
   esac
@@ -46,21 +47,12 @@ git -C "$root" diff --quiet HEAD -- || {
   exit 1
 }
 
-cleanup_out=0
-if [[ -z "$out_dir" ]]; then
-  out_dir="$(mktemp -d)"
-  cleanup_out=1
-else
-  mkdir -p "$out_dir"
-  out_dir="$(cd "$out_dir" && pwd -P)"
-fi
+mkdir -p "$out_dir"
+out_dir="$(cd "$out_dir" && pwd -P)"
 
 scan="$(mktemp -d)"
 cleanup() {
   rm -rf "$scan"
-  if [[ "$cleanup_out" -eq 1 ]]; then
-    rm -rf "$out_dir"
-  fi
 }
 trap cleanup EXIT
 
@@ -108,6 +100,6 @@ printf 'archive: %s\n' "$archive"
 cat "$archive.sha256"
 
 if [[ "$upload" -eq 1 ]]; then
-  gh release upload "$tag" "$archive" "$archive.sha256" -R "$repo" --clobber
+  gh release upload "$tag" "$archive" "$archive.sha256" -R "$repo"
   printf 'uploaded to https://github.com/%s/releases/tag/%s\n' "$repo" "$tag"
 fi
