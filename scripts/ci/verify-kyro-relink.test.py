@@ -42,6 +42,9 @@ with tempfile.TemporaryDirectory() as scratch:
     merged_base, merged_base_map = build(root / "merged-base", merged_aether=True)
     merged_changed, merged_changed_map = build(root / "merged-changed", marked=True, merged_aether=True)
     assert verify(merged_base, merged_base_map, merged_changed, merged_changed_map, markers)["target"] == "ios-arm64"
+    raw_map = root / "raw-symbol.map"
+    raw_map.write_bytes(changed_map.read_bytes().replace(b"# Symbols:\n", b"# Symbols:\n0x5000\t0x01\t[  1]\t\xffraw_symbol\n", 1))
+    assert verify(base, base_map, changed, raw_map, markers)["target"] == "ios-arm64"
     plain_map = changed_map.read_text()
     for invalid_map, invalid_base, message in [
         (changed_map, changed, "absent in baseline"),

@@ -18,22 +18,29 @@ OBJECT = re.compile(r"^\[\s*(\d+)\]\s+(.+)$")
 SYMBOL = re.compile(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s+(.+)$")
 
 
-def read_map(path):
+def read_map(path, markers):
     objects, live = {}, {}
     section = None
-    for line in path.read_text().splitlines():
-        if line in {"# Object files:", "# Sections:", "# Symbols:", "# Dead Stripped Symbols:"}:
-            section = line
-        elif section == "# Object files:" and (match := OBJECT.fullmatch(line)):
-            index, obj = match.groups()
-            if int(index) in objects:
-                raise ValueError("Duplicate object index in link map")
-            objects[int(index)] = obj
-        elif section == "# Symbols:" and (match := SYMBOL.fullmatch(line)):
-            address, size, index, symbol = match.groups()
-            if int(size, 16):
-                live.setdefault(symbol, []).append((int(address, 16), objects.get(int(index))))
-    if not objects or not live:
+    saw_live_symbols = False
+    # ld may write raw bytes in unrelated local symbol names. Preserve them
+    # without letting an unrelated symbol prevent verification of ASCII probes.
+    with path.open(encoding="utf-8", errors="surrogateescape") as lines:
+        for line in lines:
+            line = line.rstrip("\n")
+            if line in {"# Object files:", "# Sections:", "# Symbols:", "# Dead Stripped Symbols:"}:
+                section = line
+            elif section == "# Object files:" and (match := OBJECT.fullmatch(line)):
+                index, obj = match.groups()
+                if int(index) in objects:
+                    raise ValueError("Duplicate object index in link map")
+                objects[int(index)] = obj
+            elif section == "# Symbols:" and (match := SYMBOL.fullmatch(line)):
+                address, size, index, symbol = match.groups()
+                if int(size, 16):
+                    saw_live_symbols = True
+                    if symbol in markers:
+                        live.setdefault(symbol, []).append((int(address, 16), objects.get(int(index))))
+    if not objects or not saw_live_symbols:
         raise ValueError("Missing objects or live symbols in link map")
     return objects, live
 
@@ -49,7 +56,7 @@ def archive_hash(path):
 def binary_symbols(binary):
     def tool(*args):
         return subprocess.run(["xcrun", *args, str(binary)], check=True,
-                              text=True, stdout=subprocess.PIPE).stdout
+                              encoding="utf-8", errors="surrogateescape", stdout=subprocess.PIPE).stdout
 
     if tool("lipo", "-archs").split() != ["arm64"]:
         raise ValueError("Expected thin arm64 recipient linker output")
@@ -68,8 +75,9 @@ def verify(baseline, baseline_map, modified, modified_map, markers):
         raise ValueError("Two distinct marker symbols are required")
     if any(not re.fullmatch(r"_kyro_recipient_[A-Za-z0-9_]+", value) for value in markers.values()):
         raise ValueError("Expected unique _kyro_recipient_ marker symbols")
-    base_objects, base_live = read_map(baseline_map)
-    _, modified_live = read_map(modified_map)
+    wanted = set(markers.values())
+    base_objects, base_live = read_map(baseline_map, wanted)
+    _, modified_live = read_map(modified_map, wanted)
     base_symbols, modified_symbols = binary_symbols(baseline), binary_symbols(modified)
     for name, symbol in markers.items():
         pattern = TARGETS[name]
