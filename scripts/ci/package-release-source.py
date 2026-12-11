@@ -5,6 +5,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -19,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[2]
 RESOLVED = "iosApp/Silo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
 KYRO_ENGINE = "f470d8dc610537929c83ef31877287e9d2ad9d28"
 KYRO_ENGINE_PATCHES = ("aether-audio-only-pcm.patch", "aether-musicchoice-video.patch")
+KYRO_ENGINE_PATCH_FILES = (
+    "Sources/AetherEngine/Audio/Tap/AudioOnlyTapReader.swift",
+    "Sources/AetherEngine/Audio/MetadataVideoTap.swift",
+)
 KYRO_MEDIA_BUILDER = "9c87af0231fd1403654c14a0e867fe8aa43c5bea"
 # Revisions recorded in FFmpegBuild's BUILD-INFO.txt, not inferred from version strings.
 # The VideoLAN GitHub mirror exposes the same immutable dav1d commit.
@@ -37,6 +42,37 @@ def forbidden_app_member(name):
     parts = Path(name).parts
     return (any(p.lower() in {"local.xcconfig", "_codesignature"} or p.lower().startswith(".env") for p in parts)
             or name.lower().endswith(FORBIDDEN_APP_SUFFIXES))
+
+
+def engine_patch_environment(engine):
+    # Archives staged below the private repo must not inherit its Git prefix:
+    # git apply may silently skip every path outside that prefix.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["GIT_CEILING_DIRECTORIES"] = str(engine.parent.resolve())
+    return env
+
+
+def is_patched_engine(engine, patches):
+    if not all((engine / filename).is_file() for filename in KYRO_ENGINE_PATCH_FILES):
+        return False
+    env = engine_patch_environment(engine)
+    # The patches overlap. Check the last in full and the first's added
+    # source independently (untouched by the second patch).
+    checks = ([str(patches[-1])], [
+        "--include=" + KYRO_ENGINE_PATCH_FILES[0], str(patches[0]),
+    ])
+    return all(subprocess.run(["git", "apply", "--reverse", "--check", *args],
+                              cwd=engine, env=env, capture_output=True).returncode == 0
+               for args in checks)
+
+
+def apply_engine_patches(engine, patches):
+    env = engine_patch_environment(engine)
+    for patch_path in patches:
+        for mode in (["--check"], []):
+            subprocess.run(["git", "apply", *mode, str(patch_path)], cwd=engine, env=env, check=True)
+    if not is_patched_engine(engine, patches):
+        raise ValueError("Extracted AetherEngine does not contain both Kyro patches")
 
 
 def verify_ffmpeg_recipe(ffmpeg_dir):
@@ -233,11 +269,10 @@ def package_kyro_native_sources(output_directory):
         for name in KYRO_ENGINE_PATCHES:
             patch_path = patch_directory / name
             shutil.copyfile(ROOT / "Packages/Patches" / name, patch_path)
-            subprocess.run(["git", "apply", "--check", str(patch_path)], cwd=engine, check=True)
-            subprocess.run(["git", "apply", str(patch_path)], cwd=engine, check=True)
             manifest["AetherEngine"]["local_patches_in_order"].append({
                 "name": name, "sha256": hashlib.sha256(patch_path.read_bytes()).hexdigest(),
             })
+        apply_engine_patches(engine, [patch_directory / name for name in KYRO_ENGINE_PATCHES])
         (tree / "revisions.json").write_text(json.dumps(manifest, indent=2) + "\n")
         (tree / "README.txt").write_text(
             "Native-media inputs only; not the Kyro app Corresponding Source or a relink proof.\n"
@@ -316,6 +351,8 @@ def package_kyro_ios_release(repo, output_directory, version, build, cache_dir=N
             if (native_manifest.get("AetherEngine", {}).get("revision") == KYRO_ENGINE
                     and native_manifest.get("AetherEngine", {}).get("local_patches_in_order") == expected_patches
                     and native_manifest.get("FFmpegBuild", {}).get("revision") == KYRO_MEDIA_BUILDER
+                    and is_patched_engine(native_root / "AetherEngine",
+                                          [app_dir / "Packages/Patches" / name for name in KYRO_ENGINE_PATCHES])
                     and all(native_manifest.get(name, {}).get("revision") == rev
                             for name, _, _, rev in KYRO_MEDIA_INPUTS)):
                 recipe = verify_ffmpeg_recipe(native_root / "FFmpegBuild")
@@ -348,8 +385,7 @@ def package_kyro_ios_release(repo, output_directory, version, build, cache_dir=N
             for name in KYRO_ENGINE_PATCHES:
                 patch_path = patch_directory / name
                 shutil.copyfile(app_dir / "Packages/Patches" / name, patch_path)
-                subprocess.run(["git", "apply", "--check", str(patch_path)], cwd=engine, check=True)
-                subprocess.run(["git", "apply", str(patch_path)], cwd=engine, check=True)
+            apply_engine_patches(engine, [patch_directory / name for name in KYRO_ENGINE_PATCHES])
             aether_record = {
                 **downloaded_native["AetherEngine"],
                 "local_patches_in_order": expected_patches,

@@ -147,18 +147,12 @@ class ReleaseSourceTests(unittest.TestCase):
                 return buffer
             return self.source_response(url, **kwargs)
 
-        original_run = release_source.subprocess.run
         with tempfile.TemporaryDirectory() as scratch, patch.object(
                 release_source, "urlopen", side_effect=release_response), patch.object(
-                release_source.subprocess, "run") as run_mock:
-            def selective_run(cmd, *args, **kwargs):
-                if cmd[:2] == ["git", "apply"]:
-                    return None
-                return original_run(cmd, *args, **kwargs)
-
-            run_mock.side_effect = selective_run
+                release_source, "apply_engine_patches") as apply:
             output = release_source.package_kyro_ios_release(
                 release_source.ROOT, Path(scratch), "1.0.166", "23")
+            apply.assert_called_once()
             self.assertEqual(output.name, "Kyro-X-iOS-v1.0.166-Build23-Source.tar.gz")
             with tarfile.open(output) as archive:
                 prefix = "Kyro-X-iOS-v1.0.166-Build23-Source/"
@@ -173,6 +167,26 @@ class ReleaseSourceTests(unittest.TestCase):
                 self.assertEqual(len(manifest["AetherEngine"]["local_patches_in_order"]), 2)
                 self.assertEqual(set(manifest["media_upstream"]), {"FFmpeg", "dav1d", "zimg", "libzvbi"})
                 self.assertEqual(len(manifest["subtitle_libraries"]), 6)
+
+    def test_engine_patches_apply_inside_ancestor_git_repository(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            parent = Path(scratch)
+            release_source.subprocess.run(["git", "init", "-q", str(parent)], check=True)
+            engine = parent / "artifacts" / "AetherEngine"
+            engine.mkdir(parents=True)
+            patches = []
+            for index, name in enumerate(release_source.KYRO_ENGINE_PATCH_FILES):
+                patch_path = parent / f"engine-{index}.patch"
+                patch_path.write_text(
+                    f"diff --git a/{name} b/{name}\nnew file mode 100644\n"
+                    f"--- /dev/null\n+++ b/{name}\n@@ -0,0 +1 @@\n+fixture {index}\n"
+                )
+                patches.append(patch_path)
+            self.assertFalse(release_source.is_patched_engine(engine, patches))
+            release_source.apply_engine_patches(engine, patches)
+            self.assertTrue(release_source.is_patched_engine(engine, patches))
+            for index, name in enumerate(release_source.KYRO_ENGINE_PATCH_FILES):
+                self.assertEqual((engine / name).read_text(), f"fixture {index}\n")
 
     def test_revision_drift_blocks_publication_before_downloads(self):
         self.resolved["pins"][0]["state"]["revision"] = "0" * 40
