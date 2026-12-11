@@ -11,7 +11,8 @@ import subprocess
 
 TARGETS = {
     "fribidi": re.compile(r"(?:^|[/\\])libfribidi\.a\([^()]+\)$"),
-    "aether": re.compile(r"(?:^|[/\\])(?:AetherEngine(?:[-_][\w-]+)?\.build[/\\]|libAetherEngine\.a\()"),
+    # SwiftPM can pass a merged relocatable object for the entire package.
+    "aether": re.compile(r"(?:^|[/\\])(?:AetherEngine\.o$|AetherEngine(?:[-_][\w-]+)?\.build[/\\]|libAetherEngine\.a\()"),
 }
 OBJECT = re.compile(r"^\[\s*(\d+)\]\s+(.+)$")
 SYMBOL = re.compile(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s+(.+)$")

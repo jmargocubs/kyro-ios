@@ -9,7 +9,7 @@ verify = runpy.run_path(str(Path(__file__).with_name("verify-kyro-relink.py")))[
 markers = {"fribidi": "_kyro_recipient_fribidi_fixture", "aether": "_kyro_recipient_aether_fixture"}
 
 
-def build(root, marked=False):
+def build(root, marked=False, merged_aether=False):
     root.mkdir()
     libraries, main = [], []
     names = {"fribidi": "libfribidi.a", "aether": "libAetherEngine.a"}
@@ -17,11 +17,13 @@ def build(root, marked=False):
     for name, library_name in names.items():
         symbol = markers[name][1:] if marked else f"upstream_{name}"
         main.append(f"extern int {symbol}(void);")
-        obj, library = root / f"{name}.o", root / library_name
+        merged = name == "aether" and merged_aether
+        obj, library = root / ("AetherEngine.o" if merged else f"{name}.o"), root / library_name
         subprocess.run([*clang, "-x", "c", "-c", "-", "-o", str(obj)],
                        input=f"int {symbol}(void) {{ return 1; }}", text=True, check=True)
-        subprocess.run(["xcrun", "libtool", "-static", "-o", str(library), str(obj)], check=True)
-        libraries.append(str(library))
+        if not merged:
+            subprocess.run(["xcrun", "libtool", "-static", "-o", str(library), str(obj)], check=True)
+        libraries.append(str(obj if merged else library))
     calls = "+".join(f"{markers[name][1:] if marked else f'upstream_{name}'}()" for name in names)
     binary, link_map = root / "Silo", root / "link.map"
     subprocess.run([*clang, "-x", "c", "-", "-x", "none", *libraries,
@@ -37,6 +39,9 @@ with tempfile.TemporaryDirectory() as scratch:
     evidence = verify(base, base_map, changed, changed_map, markers)
     assert evidence["target"] == "ios-arm64"
     assert evidence["baseline_executable_sha256"] != evidence["modified_executable_sha256"]
+    merged_base, merged_base_map = build(root / "merged-base", merged_aether=True)
+    merged_changed, merged_changed_map = build(root / "merged-changed", marked=True, merged_aether=True)
+    assert verify(merged_base, merged_base_map, merged_changed, merged_changed_map, markers)["target"] == "ios-arm64"
     plain_map = changed_map.read_text()
     for invalid_map, invalid_base, message in [
         (changed_map, changed, "absent in baseline"),
@@ -58,4 +63,4 @@ with tempfile.TemporaryDirectory() as scratch:
             assert message in str(error), error
         else:
             raise AssertionError("accepted invalid relink evidence")
-print("Kyro relink verifier: arm64 iOS link fixture and four negative cases passed")
+print("Kyro relink verifier: both arm64 iOS library layouts and four negative cases passed")
