@@ -87,7 +87,7 @@ app="$scan/Kyro-X-iOS-v${version}-Build${build}-Source/app"
 )
 
 if rg --pcre2 -l --hidden -g '!.gitleaksignore' \
-    '/Users/(?!alice/|person/)[^/[:space:]<>]+/|@[^[:space:]]*MacBook[^[:space:]]*\.local' \
+    '/[U]sers/(?!alice/|person/)[A-Za-z0-9._-]+/|@[A-Za-z0-9._-]*[M]acBook[A-Za-z0-9._-]*\.local' \
     "$app"; then
   printf 'Refusing paths or identifiers containing local workstation information.\n' >&2
   exit 1
