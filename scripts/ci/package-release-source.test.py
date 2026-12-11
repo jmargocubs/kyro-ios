@@ -160,6 +160,12 @@ class ReleaseSourceTests(unittest.TestCase):
                 self.assertIn(prefix + "app/iosApp/project.yml", names)
                 self.assertNotIn(prefix + "app/AGENTS.md", names)
                 self.assertFalse(any(n.startswith(prefix + "app/docs/kyro-development/") for n in names))
+                self.assertFalse({Path(n).name for n in names} & release_source.UNREVIEWED_RADIO_ARTWORK)
+                for set_name, glyph in (("MusicChoice", "music-note.svg"), ("RadioBrowser", "radio-receiver.svg")):
+                    asset = prefix + f"app/iosApp/iosApp/ThirdPartyLogos.xcassets/RadioLogo{set_name}.imageset/"
+                    self.assertIn(asset + glyph, names)
+                    catalog = json.load(archive.extractfile(asset + "Contents.json"))
+                    self.assertEqual([image.get("filename") for image in catalog["images"]], [glyph])
                 self.assertIn(prefix + "REBUILD.md", names)
                 manifest = json.load(archive.extractfile(prefix + "revisions.json"))
                 self.assertEqual(manifest["release_tag"], "kyro-x-ios-v1.0.166-build23")

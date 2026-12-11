@@ -36,6 +36,7 @@ KYRO_MEDIA_INPUTS = (
 EXCLUDED_APP_PATHS = {"AGENTS.md", "CLAUDE.md", "HANDOFF.md", "STATUS.md", "ROADMAP.md"}
 EXCLUDED_APP_PREFIXES = ("docs/kyro-development/", ".dev-bridge/", "artifacts/")
 FORBIDDEN_APP_SUFFIXES = (".p8", ".p12", ".cer", ".mobileprovision", ".keychain", ".keychain-db", ".ipa", ".xcarchive")
+UNREVIEWED_RADIO_ARTWORK = {"musicchoice-logo-white.png", "radiobrowser-logo.png"}
 
 
 def forbidden_app_member(name):
@@ -327,6 +328,8 @@ def package_kyro_ios_release(repo, output_directory, version, build, cache_dir=N
                     continue
                 if forbidden_app_member(member.name):
                     raise ValueError(f"Refusing prohibited member in release source archive: {member.name}")
+                if Path(member.name).name.lower() in UNREVIEWED_RADIO_ARTWORK:
+                    raise ValueError(f"Replace artwork without redistribution permission before release: {member.name}")
                 source.extract(member, app_dir, filter="data")
 
         expected_patches = [

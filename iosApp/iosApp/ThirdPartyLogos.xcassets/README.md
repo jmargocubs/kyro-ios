@@ -25,8 +25,8 @@ unmodified; replace one by swapping the file inside its image set.
 | `TMDBLogo` | `tmdb-logo.svg` | TMDB's official attribution assets page (<https://www.themoviedb.org/about/logos-attribution>), approved "alt short" logo. | `8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c` |
 | `RadioLogoIHeartRadio` | `iheartradio-logo.svg` | Wikimedia Commons, [File:IHeartRadio Logo.svg](https://commons.wikimedia.org/wiki/File:IHeartRadio_Logo.svg): iHeartMedia's 2025 semi-stacked colour logo. Commons lists it as public domain (simple text/geometry), trademarked. | `f3f7970f3dc216366c3c9a37dbe72c8c443a5e8a67e956f9735f55c4840e0dd1` |
 | `RadioLogoSiriusXM` | `siriusxm-logo.svg` | Wikimedia Commons, [File:Sirius XM logo 2023.svg](https://commons.wikimedia.org/wiki/File:Sirius_XM_logo_2023.svg): extracted from siriusxm.com, the logo introduced in November 2023. Public domain (simple text), trademarked. | `d84a4dc6f081075edc9f6b8b94f24ad15552307c3e7a4163f57b9dec2d4a1fba` |
-| `RadioLogoMusicChoice` | `musicchoice-logo-white.png` | Music Choice's own website header (`https://www.musicchoice.com/`, image "Music Choice logo", original 484 × 186 PNG on static.wixstatic.com). The Commons file `Music-choice-logo.svg` is the older red wordmark and was not used. | `01a2ce342a951a1721d37fe529d90cbc26cdcd0a2cd248b14fbf63abb746adf7` |
-| `RadioLogoRadioBrowser` | `radiobrowser-logo.png` | `https://www.radio-browser.info/favicon.ico` (a 512 × 512 PNG), re-saved as `.png` without other changes. | `1218eb49c49fd7ecde00c8e40ebc51ece874307487292f8a8745765d35395bd7` |
+| `RadioLogoMusicChoice` | `music-note.svg` | Original Kyro artwork under this repository's license. Replaces the provider's website artwork, for which no redistribution permission was documented. | — |
+| `RadioLogoRadioBrowser` | `radio-receiver.svg` | Original Kyro artwork under this repository's license. Replaces the provider's website favicon, for which no redistribution permission was documented. | — |
 
 Full implementation provenance is recorded in `docs/kyro-development/BUILD159-IMPLEMENTATION.md`.
 
@@ -36,4 +36,4 @@ Full implementation provenance is recorded in `docs/kyro-development/BUILD159-IM
 
 ## Public source releases
 
-Every logo in this catalog, the Letterboxd mark, and the Silo marks covered by `Assets.xcassets/NOTICE` ship unmodified in both the IPA and the matching source archive. They identify the service shown and are excluded from the AGPL grant under AGPL-3.0 §7(e); see `TRADEMARK.md`. Kyro X's own marks (`KyroBrand.xcassets`, `KyroXWordmark`, `KyroXAppIcon`, app icons) belong to the project owner. Downstream forks that rebrand can also generate neutral geometric radio placeholders with `scripts/ci/prepare-kyro-public-overlays.rb`.
+Third-party marks identify the service shown. The repository's license does not grant trademark permission; see `TRADEMARK.md` for the Silo marks. That exclusion is not itself permission to redistribute third-party artwork. Ship the neutral Music Choice and Radio Browser glyphs in both the IPA and its matching archive. They replace bundled source-card artwork only; station names and station artwork obtained at runtime are unchanged. Kyro X's own marks (`KyroBrand.xcassets`, `KyroXWordmark`, `KyroXAppIcon`, app icons) belong to the project owner.
