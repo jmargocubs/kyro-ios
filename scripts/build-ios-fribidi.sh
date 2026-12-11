@@ -101,7 +101,7 @@ if [[ "$archs" != "arm64" ]]; then
   printf 'Expected thin arm64 static library, got: %s\n' "$archs" >&2
   exit 1
 fi
-if ! xcrun otool -l "$built_lib" | grep -Eq 'platform (IOS|2)'; then
+if ! xcrun otool -l "$built_lib" | grep -Ec 'platform (IOS|2)' >/dev/null; then
   printf 'Expected iOS device Mach-O objects in %s\n' "$built_lib" >&2
   exit 1
 fi
