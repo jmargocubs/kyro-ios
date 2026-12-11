@@ -21,10 +21,9 @@ linked checkpoints; no provider catalog, account, or production data was read.
 
 | State | Evidence |
 |---|---|
-| Latest local commit | Build 21, `1f80b5c067b0965e1c8f72bd62971ee14b9b46e2`, tag `kyro-ios-v1.0.166-build21-dev`. Unsigned arm64 Release passed. |
-| Work in progress | [Build 22](docs/kyro-development/BUILD22-DEVELOPMENT.md) and reliability batches through [Batch 07](docs/kyro-development/RELIABILITY-BATCH-07.md), uncommitted on Build 21. The consolidated unsigned arm64 Release compile passed under Xcode 27.1. |
-| Packaged privately | [Build 22 preparation and verification](docs/kyro-development/BUILD22-RELEASE-PREPARATION.md): unsigned arm64, iOS 18.0+, 61,829,732 bytes, delivered to the owner in two verified T3 file parts. Not published or accepted on device. |
-| Packaged and public | [Build 21 IPA](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build21), unsigned arm64, iOS 18.0+, 61,820,935 bytes. Reported SHA-256: `c16941687bea10407d13a565f4f523bd2abfa09902ec63cc6df36aea968298d0`. [Live Nullsign source](https://jmargocubs.github.io/feather-apps/source.json) rechecked: Build 21 leads, Builds 20 and 19 retained. The checksum was verified at publication, not downloaded again in this audit. |
+| Latest release source | Build 24, `56d7f98505eac00272e383271899805c8aa90d19`, local tag `kyro-ios-v1.0.166-build24-dev`. Includes reliability batches through [Batch 07](docs/kyro-development/RELIABILITY-BATCH-07.md), Sports and podcast refresh fixes, and two neutral radio source glyphs. |
+| Packaged privately | Builds 22 and 23 were both verified and sent privately. Neither was publicly published. |
+| Packaged and public | [Build 24 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build24), version 1.0.166, unsigned arm64, iOS 18.0+, 61,811,846 bytes. Remote IPA SHA-256 verified: `3bde156a9111412ce06571f0462df75b8dd7d5fa4e55689fa7d10e0064e3dce2`. Build 24 leads the [live Nullsign catalog](https://jmargocubs.github.io/feather-apps/source.json). Actual AetherEngine and FriBidi relink passed. |
 | Owner-tested | Build 20 layout was liked; Build 21 owner reported prior tested issues fixed except the duplicate ATP card. Neither is full playback acceptance. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the last recorded physically accepted playback baseline; Builds 15 and 16 were rejected. |
 
 ## Feature audit
