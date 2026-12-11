@@ -1,0 +1,14 @@
+[
+  {"path":"iosApp/iosApp/Kyro/LiveTVNavigation/KyroLiveTVNavigationPreferences.swift","rule":"generic-api-key","sha256":"4c2d088313c77ae2daafc341a87e376e88710aa78f71f3d680d25486869d3ff2","reason":"UserDefaults preferences key"},
+  {"path":"iosApp/iosApp/Kyro/Podcasts/KyroPodcastSkipping.swift","rule":"generic-api-key","sha256":"78337411e16b786ef23bc49c279ea3796449a57844da65218b8ff979fdc11d14","reason":"UserDefaults preferences key"},
+  {"path":"iosApp/iosApp/Kyro/Migration/KyroMigrationBackup.swift","rule":"generic-api-key","sha256":"471fee0c3b499da14585fb1922ab63617d913281ff43cb759f34d5a16d073228","reason":"Local backup field name for favorites"},
+  {"path":"iosApp/iosApp/Kyro/Notifications/KyroNotificationService.swift","rule":"generic-api-key","sha256":"cf14ca8b514747e4c5963b108a88e657491a0347d93097d22894c2575fa34dc7","reason":"UserDefaults reminders key"},
+  {"path":"iosApp/iosApp/Kyro/Settings/KyroAppAppearance.swift","rule":"generic-api-key","sha256":"0b7119cf4fea1a8cc82278045c36b3b547930669275290a1198f88e24a788a47","reason":"UserDefaults appearance key"},
+  {"path":"iosApp/iosApp/Kyro/Shell/KyroGlobalNavigation.swift","rule":"generic-api-key","sha256":"8c04b9bf8084506130738df6df4186025eed85ddb6ed66686ad2aead3d860198","reason":"UserDefaults navigation key"},
+  {"path":"iosApp/iosApp/Pairing/LiveTV/LiveTVPairingSession.swift","rule":"generic-api-key","sha256":"e5887de18374b9042989414061294603b7feeebb767c7ee4a410e8b307cf4c40","reason":"CryptoKit type declaration; private key generated at runtime"},
+  {"path":"iosApp/iosApp/LiveTV/LiveTVService.swift","rule":"generic-api-key","sha256":"2e58a22d8ce5ac3642a0846fc4af2ebaef3057822448a8bbb6480d93439caf4e","reason":"UserDefaults favorites key"},
+  {"path":"iosApp/iosApp/Shared/Diagnostics/DiagnosticsConsentStore.swift","rule":"generic-api-key","sha256":"3cb85478cb78af74c4258a8d92d999b9a29697fcf499f2cb3e04d8679f9606ab","reason":"UserDefaults consent records key"},
+  {"path":"iosApp/iosApp/Siri/KyroShortcutRuntime.swift","rule":"generic-api-key","sha256":"583f95318d9c1a20d65ab191e0b0b67b02b4321652e4dd2ef854200ca88214af","reason":"UserDefaults boolean read key"},
+  {"path":"iosApp/iosApp/Siri/KyroShortcutRuntime.swift","rule":"generic-api-key","sha256":"cb61194bf8086353eeb6b1422d1615872efb08805d3328ead27d1162d4b50a14","reason":"UserDefaults boolean write key"},
+  {"path":"iosApp/iosApp/Shared/Diagnostics/DiagnosticsDestination.swift","rule":"generic-api-key","sha256":"7d8ceefd98698849a1168f9bc9cc972538eabce61c386c5d92ccec740a5c8c46","reason":"UserDefaults diagnostic destination key"}
+]

@@ -71,7 +71,17 @@ enum LiveTVChannelRelevance {
                        schedule: ((Candidate) -> Schedule)? = nil) -> [Candidate] {
         let query = Query(text)
         guard !query.isEmpty else { return candidates }
-        let keyed = candidates.map { ($0, key(for: $0, query: query, schedule: schedule)) }
+        // Provider categories repeat across a result set. Cache the classification only for
+        // this ranking pass, so provider changes and successive searches share no state.
+        var eventCategories: [String: Bool] = [:]
+        let keyed = candidates.map { candidate in
+            (candidate, key(for: candidate, query: query, schedule: schedule) {
+                if let cached = eventCategories[candidate.category] { return cached }
+                let result = categoryMarksEvents(candidate.category)
+                eventCategories[candidate.category] = result
+                return result
+            })
+        }
         return keyed.sorted { $0.1 < $1.1 }.map(\.0)
     }
 
@@ -93,8 +103,13 @@ enum LiveTVChannelRelevance {
 
     static func key(for candidate: Candidate, query: Query,
                     schedule lookup: ((Candidate) -> Schedule)? = nil) -> Key {
+        key(for: candidate, query: query, schedule: lookup) { categoryMarksEvents(candidate.category) }
+    }
+
+    private static func key(for candidate: Candidate, query: Query,
+                            schedule lookup: ((Candidate) -> Schedule)?, categoryIsEvent: () -> Bool) -> Key {
         let shape = shape(of: candidate.name)
-        let isEvent = shape.isEventFeed || categoryMarksEvents(candidate.category)
+        let isEvent = shape.isEventFeed || categoryIsEvent()
         let tier = tier(shape: shape, isEvent: isEvent, category: candidate.category, query: query)
         let usesSchedule = tier == .eventFeed || (isEvent && tier <= .partial)
         let schedule = usesSchedule ? (lookup?(candidate) ?? candidate.schedule).rawValue : 0
@@ -134,7 +149,7 @@ enum LiveTVChannelRelevance {
     static func shape(of name: String) -> NameShape {
         let full = tokens(name)
         let stripped = stripProviderPrefix(name)
-        var core = tokens(stripped)
+        var core = stripped == name ? full : tokens(stripped)
         var quality = 1
         var sawQuality = false
         while let last = core.last, let value = qualityLabels[last], core.count > 1 {
@@ -182,11 +197,13 @@ enum LiveTVChannelRelevance {
     }
 
     static func categoryMarksEvents(_ category: String) -> Bool {
-        let words = Set(tokens(category))
-        if !words.isDisjoint(with: ["ppv", "event", "events", "eventos", "plus", "replay", "replays"]) { return true }
-        let joined = " \(tokens(category).joined(separator: " ")) "
+        let words = tokens(category)
+        if words.contains(where: eventCategoryWords.contains) { return true }
+        let joined = " \(words.joined(separator: " ")) "
         return joined.contains(" league pass ") || joined.contains(" sunday ticket ")
     }
+
+    private static let eventCategoryWords: Set<String> = ["ppv", "event", "events", "eventos", "plus", "replay", "replays"]
 
     /// Higher is better; 1 when the name gives no label.
     private static let qualityLabels: [String: Int] = [
@@ -200,6 +217,30 @@ enum LiveTVChannelRelevance {
     /// Lower-cased letters and digits without accents. "+" is the word "plus" so "ESPN+" and
     /// "ESPN" stay apart, and "&" is "and".
     static func tokens(_ text: String) -> [String] {
+        var words: [String] = []
+        var token: [UInt8] = []
+        func finishWord() {
+            guard !token.isEmpty else { return }
+            words.append(String(decoding: token, as: UTF8.self))
+            token.removeAll(keepingCapacity: true)
+        }
+        for byte in text.utf8 {
+            switch byte {
+            case 0x30...0x39, 0x61...0x7A: token.append(byte) // 0–9, a–z
+            case 0x41...0x5A: token.append(byte + 0x20) // A–Z
+            case 0x27: break // apostrophe joins the adjacent text
+            case 0x26: finishWord(); words.append("and")
+            case 0x2B: finishWord(); words.append("plus")
+            case 0...0x7F: finishWord()
+            // Re-tokenize the entire name: a non-ASCII scalar can combine with earlier bytes.
+            default: return unicodeTokens(text)
+            }
+        }
+        finishWord()
+        return words
+    }
+
+    private static func unicodeTokens(_ text: String) -> [String] {
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive],
                                   locale: Locale(identifier: "en_US_POSIX"))
             .replacingOccurrences(of: "+", with: " plus ")

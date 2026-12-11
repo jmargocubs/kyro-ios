@@ -76,6 +76,14 @@ enum KyroSportsEventNameDate {
     }
 
     private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    // Matching can parse hundreds of similar event slots in one pass. Compile these
+    // immutable patterns once, not five times per candidate.
+    private static let iso = try! NSRegularExpression(pattern: #"(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)"#)
+    private static let slash = try! NSRegularExpression(pattern: #"(?<![\d:./])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d:/])"#)
+    private static let dot = try! NSRegularExpression(pattern: #"(?<![\d:.])(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?![\d:.])"#)
+    private static let monthPattern = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
+    private static let monthFirst = try! NSRegularExpression(pattern: "\\b\(monthPattern)\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b")
+    private static let dayFirst = try! NSRegularExpression(pattern: "\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+\(monthPattern)\\b")
 
     static func check(_ name: String, event start: Date?, calendar: Calendar = .current) -> Verdict {
         guard let start else { return .none }
@@ -91,9 +99,11 @@ enum KyroSportsEventNameDate {
     }
 
     /// Every plausible reading of a date in `name`: ISO, numeric (US and day-first) and month
-    /// names. Years default to the event's year.
+    /// names. A yearless Dec 31 or Jan 1 can fall across the provider's midnight;
+    /// explicit years never wrap and the caller still enforces the one-day window.
     static func dates(in name: String, near start: Date, calendar: Calendar) -> [Date] {
         let text = name.lowercased()
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
         let year = calendar.component(.year, from: start)
         var found: [Date] = []
         func add(year: Int, month: Int, day: Int) {
@@ -102,35 +112,45 @@ enum KyroSportsEventNameDate {
                   calendar.component(.day, from: date) == day else { return }
             found.append(date)
         }
-        func matches(_ pattern: String) -> [[String]] {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        func addYearless(month: Int, day: Int) {
+            add(year: year, month: month, day: day)
+            if month == 12, day == 31 {
+                let parts = calendar.dateComponents([.month, .day], from: start)
+                if parts.month == 1, parts.day == 1 { add(year: year - 1, month: month, day: day) }
+            } else if month == 1, day == 1 {
+                let parts = calendar.dateComponents([.month, .day], from: start)
+                if parts.month == 12, parts.day == 31 { add(year: year + 1, month: month, day: day) }
+            }
+        }
+        func matches(_ regex: NSRegularExpression) -> [[String]] {
             return regex.matches(in: text, range: range).map { match in
                 (0..<match.numberOfRanges).map { index in
                     Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
                 }
             }
         }
-        for groups in matches(#"(?<!\d)(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)"#) {
+        for groups in matches(iso) {
             add(year: Int(groups[1]) ?? year, month: Int(groups[2]) ?? 0, day: Int(groups[3]) ?? 0)
         }
         // Numeric dates need a slash, or dots with a year ("08.11.26"); "7:00" is a time, "01" a
         // channel number and "5.1" an audio format.
-        for groups in matches(#"(?<![\d:./])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d:/])"#)
-            + matches(#"(?<![\d:.])(\d{1,2})\.(\d{1,2})\.(\d{2,4})(?![\d:.])"#) {
+        for groups in matches(slash) + matches(dot) {
             let first = Int(groups[1]) ?? 0
             let second = Int(groups[2]) ?? 0
-            var parsedYear = year
-            if let value = Int(groups[3]) { parsedYear = value < 100 ? 2000 + value : value }
-            add(year: parsedYear, month: first, day: second)
-            add(year: parsedYear, month: second, day: first)
+            if let value = Int(groups[3]) {
+                let parsedYear = value < 100 ? 2000 + value : value
+                add(year: parsedYear, month: first, day: second)
+                add(year: parsedYear, month: second, day: first)
+            } else {
+                addYearless(month: first, day: second)
+                addYearless(month: second, day: first)
+            }
         }
-        let monthPattern = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
-        for groups in matches("\\b\(monthPattern)\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b") {
-            if let month = months.firstIndex(of: groups[1]) { add(year: year, month: month + 1, day: Int(groups[2]) ?? 0) }
+        for groups in matches(monthFirst) {
+            if let month = months.firstIndex(of: groups[1]) { addYearless(month: month + 1, day: Int(groups[2]) ?? 0) }
         }
-        for groups in matches("\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+\(monthPattern)\\b") {
-            if let month = months.firstIndex(of: groups[2]) { add(year: year, month: month + 1, day: Int(groups[1]) ?? 0) }
+        for groups in matches(dayFirst) {
+            if let month = months.firstIndex(of: groups[2]) { addYearless(month: month + 1, day: Int(groups[1]) ?? 0) }
         }
         return found
     }

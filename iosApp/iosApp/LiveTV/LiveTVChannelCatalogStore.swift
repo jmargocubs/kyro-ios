@@ -18,7 +18,7 @@ actor LiveTVChannelCatalogStore {
         let ordinal: Int
     }
     enum StoreError: Error { case storage, invalidGeneration, invalidIdentity }
-    struct CategorySummary: Sendable {
+    struct CategorySummary: Sendable, Equatable {
         let name: String
         let channelCount: Int
         let favoriteCount: Int
@@ -77,6 +77,8 @@ actor LiveTVChannelCatalogStore {
             CREATE INDEX IF NOT EXISTS channel_order ON channel_items(provider,generation,ordinal);
             CREATE INDEX IF NOT EXISTS channel_category ON channel_items(provider,generation,category,ordinal);
             CREATE INDEX IF NOT EXISTS channel_guide ON channel_items(provider,generation,guide_id,ordinal);
+            CREATE INDEX IF NOT EXISTS channel_guide_normalized
+              ON channel_items(provider,generation,lower(trim(guide_id)),ordinal);
             CREATE VIRTUAL TABLE IF NOT EXISTS channel_search USING fts5(
               name, category, content='channel_items', content_rowid='rowid',
               tokenize='unicode61 remove_diacritics 2'
@@ -88,6 +90,12 @@ actor LiveTVChannelCatalogStore {
               INSERT INTO channel_search(channel_search,rowid,name,category)
                 VALUES('delete',old.rowid,old.name,old.category);
             END;
+            """)
+        // Optional acceleration. A full disk or busy migration must not make an existing
+        // catalog unreadable; the summary query works with the ordinary category index too.
+        try? initialize("""
+            CREATE INDEX IF NOT EXISTS channel_category_artwork
+              ON channel_items(provider,generation,category,ordinal) WHERE logo_url IS NOT NULL;
             """)
         Self.hardenFiles(in: root)
     }
@@ -389,7 +397,8 @@ actor LiveTVChannelCatalogStore {
     /// respective indexes. A supplied `afterOrdinal` supports constant-memory keyset scrolling.
     func page(providerID: UUID, query: String = "", category: String? = nil,
               favoritesOnly: Bool = false, offset: Int = 0, afterOrdinal: Int? = nil,
-              limit: Int = 100, archiveOnly: Bool = false, hiddenCategories: Set<String> = []) -> [LiveTVChannel] {
+              limit: Int = 100, archiveOnly: Bool = false, hiddenCategories: Set<String> = [],
+              preferSelectiveSearch: Bool = false) -> [LiveTVChannel] {
         let search = Self.expression(query)
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search == nil { return [] }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
@@ -400,17 +409,22 @@ actor LiveTVChannelCatalogStore {
                   AND r.generation=i.generation AND r.id=i.id AND r.source='xtream'
              )
             """ : ""
-        // An ordinary FTS JOIN lets SQLite choose the ordinal index first, then probe the FTS
-        // virtual table once per channel (seconds at 100K). The rowid subquery computes the
-        // bounded match set once before applying provider/generation and ordinal order.
-        let searchFilter = search == nil ? "" : " AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)"
+        let ftsFirst = preferSelectiveSearch && search.map(hasSmallSearchPostingList) == true
+        // CROSS JOIN fixes the loop order for rare Sports terms: get the matching FTS rowids
+        // before fetching/sorting the active provider's rows. A broad term keeps the existing
+        // ordinal walk so a 200-row page does not have to fetch and sort thousands of hits.
+        let source = ftsFirst ? """
+            channel_search CROSS JOIN channel_items i ON i.rowid=channel_search.rowid
+              CROSS JOIN channel_active a ON i.provider=a.provider AND i.generation=a.generation
+            """ : "channel_items i JOIN channel_active a ON i.provider=a.provider AND i.generation=a.generation"
+        let searchFilter = search == nil ? "" : (ftsFirst ? " AND channel_search MATCH ?"
+            : " AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)")
         let directOrdinal = category == nil && search == nil && !favoritesOnly && !archiveOnly && hiddenCategories.isEmpty
         let ordinalFilter = afterOrdinal == nil && directOrdinal
             ? " AND i.ordinal>=?" : (afterOrdinal == nil ? "" : " AND i.ordinal>?")
         guard let statement = try? prepare("""
             SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
-            FROM channel_items i JOIN channel_active a
-              ON i.provider=a.provider AND i.generation=a.generation
+            FROM \(source)
             \(favoriteJoin)
             WHERE i.provider=?\(categoryFilter)\(searchFilter)\(ordinalFilter)\(archiveFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
             ORDER BY i.ordinal LIMIT ? OFFSET ?
@@ -445,6 +459,16 @@ actor LiveTVChannelCatalogStore {
         return channels
     }
 
+    private func hasSmallSearchPostingList(_ expression: String) -> Bool {
+        // A bounded existence probe, not a cap on results. It counts globally (including
+        // inactive/foreign generations), so false 'dense' classifications only cost time.
+        guard let statement = try? prepare("SELECT rowid FROM channel_search WHERE channel_search MATCH ? LIMIT 1 OFFSET 1024")
+        else { return false }
+        defer { sqlite3_finalize(statement) }
+        bind(expression, 1, statement)
+        return sqlite3_step(statement) == SQLITE_DONE
+    }
+
     /// Light rows for ranking a search: every match of `page`'s predicate, in catalog order, without
     /// stream or logo URLs. Nil for an unusable query; stops at `limit` (the caller then keeps
     /// catalog order).
@@ -458,16 +482,27 @@ actor LiveTVChannelCatalogStore {
 
     func searchCandidates(providerID: UUID, query: String, category: String? = nil,
                           favoritesOnly: Bool = false, limit: Int, hiddenCategories: Set<String> = []) -> [SearchCandidate]? {
-        guard let search = Self.expression(query) else { return nil }
+        // The first SQLite step can evaluate a large FTS posting list before yielding a row.
+        // Do not start that work for a search abandoned while waiting for this actor.
+        guard !Task.isCancelled, let search = Self.expression(query) else { return nil }
         let favoriteJoin = favoritesOnly ? " JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id" : ""
         let categoryFilter = category == nil ? "" : " AND i.category=?"
+        // As with Sports name pages, rare terms can read FTS rowids directly rather than
+        // walking the active catalog. Dense terms keep the early-stop provider-order plan.
+        let ftsFirst = hasSmallSearchPostingList(search)
+        guard !Task.isCancelled else { return nil }
+        let source = ftsFirst ? """
+            channel_search CROSS JOIN channel_items i ON i.rowid=channel_search.rowid
+              CROSS JOIN channel_active a ON i.provider=a.provider AND i.generation=a.generation
+            """ : "channel_items i JOIN channel_active a ON i.provider=a.provider AND i.generation=a.generation"
+        let searchFilter = ftsFirst ? "channel_search MATCH ?"
+            : "i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)"
         guard let statement = try? prepare("""
             SELECT i.id,i.guide_id,i.name,i.category,i.ordinal
-            FROM channel_items i JOIN channel_active a
-              ON i.provider=a.provider AND i.generation=a.generation
+            FROM \(source)
             \(favoriteJoin)
             WHERE i.provider=?\(categoryFilter)\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
-              AND i.rowid IN (SELECT rowid FROM channel_search WHERE channel_search MATCH ?)
+              AND \(searchFilter)
             ORDER BY i.ordinal LIMIT ?
             """) else { return nil }
         defer { sqlite3_finalize(statement) }
@@ -486,7 +521,7 @@ actor LiveTVChannelCatalogStore {
                                         name: String(cString: name), category: String(cString: category),
                                         ordinal: Int(sqlite3_column_int64(statement, 4))))
         }
-        return rows
+        return Task.isCancelled ? nil : rows
     }
 
     #if os(iOS)
@@ -678,9 +713,12 @@ actor LiveTVChannelCatalogStore {
             let chunk = Array(keys[start..<end])
             start = end
             let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            // ORDER BY ... LIMIT otherwise favors the ordinal scan even when almost none of
+            // the active catalog matches. Seek on the same normalized expression, then sort
+            // the matching rows; keep provider order and the existing chunk and result limits.
             guard let statement = try? prepare("""
                 SELECT i.id,i.guide_id,i.name,i.category,i.stream_url,i.logo_url,i.stream_id
-                FROM channel_items i JOIN channel_active a
+                FROM channel_items i INDEXED BY channel_guide_normalized JOIN channel_active a
                   ON i.provider=a.provider AND i.generation=a.generation
                 WHERE i.provider=? AND lower(trim(i.guide_id)) IN (\(marks))\(LiveTVCategoryVisibility.sqlExclusion(hiddenCategories))
                 ORDER BY i.ordinal LIMIT ?
@@ -724,7 +762,40 @@ actor LiveTVChannelCatalogStore {
     /// One bounded row per category, including the first logo in provider order and favorite
     /// counts. The Categories screen never needs to scan the channel catalog in Swift.
     func categorySummaries(providerID: UUID) -> [CategorySummary] {
-        guard let statement = try? prepare("""
+        readCategorySummaries(providerID: providerID, sql: Self.categorySummarySQL)
+    }
+
+    // Keep the full-catalog group on the covering category index. Count favorites starting
+    // from the much smaller favorites table, and resolve artwork in ordinal order only once
+    // per category. All three use the same active generation in the same SQLite statement.
+    static let categorySummarySQL = """
+        WITH active AS (SELECT generation FROM channel_active WHERE provider=?1),
+        grouped AS (
+          SELECT category,COUNT(*) AS channel_count,MIN(ordinal) AS first_ordinal
+          FROM channel_items WHERE provider=?1 AND generation=(SELECT generation FROM active)
+          GROUP BY category
+        ), favorites AS (
+          SELECT i.category,COUNT(*) AS favorite_count
+          FROM channel_favorites f CROSS JOIN channel_items i ON i.provider=f.provider AND i.id=f.id
+          WHERE f.provider=?1 AND i.generation=(SELECT generation FROM active)
+          GROUP BY i.category
+        )
+        SELECT g.category,g.channel_count,COALESCE(f.favorite_count,0),
+               i.id,i.guide_id,i.name,i.stream_url,i.logo_url,i.stream_id
+        FROM grouped g LEFT JOIN favorites f ON f.category=g.category
+        LEFT JOIN channel_items i ON i.provider=?1 AND i.generation=(SELECT generation FROM active)
+          AND i.ordinal=(SELECT logo.ordinal FROM channel_items logo WHERE logo.provider=?1
+            AND logo.generation=(SELECT generation FROM active) AND logo.category=g.category
+            AND logo.logo_url IS NOT NULL ORDER BY logo.ordinal LIMIT 1)
+        ORDER BY g.first_ordinal
+        """
+
+    #if KYRO_SPORTS_SQLITE_CATEGORY_TESTS
+    func legacyCategorySummaries(providerID: UUID) -> [CategorySummary] {
+        readCategorySummaries(providerID: providerID, sql: Self.legacyCategorySummarySQL)
+    }
+
+    static let legacyCategorySummarySQL = """
             WITH grouped AS (
               SELECT i.category AS category, COUNT(*) AS channel_count,
                      SUM(CASE WHEN f.id IS NULL THEN 0 ELSE 1 END) AS favorite_count,
@@ -733,20 +804,22 @@ actor LiveTVChannelCatalogStore {
               FROM channel_items i JOIN channel_active a
                 ON i.provider=a.provider AND i.generation=a.generation
               LEFT JOIN channel_favorites f ON f.provider=i.provider AND f.id=i.id
-              WHERE i.provider=? GROUP BY i.category
+              WHERE i.provider=?1 GROUP BY i.category
             )
             SELECT g.category,g.channel_count,g.favorite_count,
                    i.id,i.guide_id,i.name,i.stream_url,i.logo_url,i.stream_id
             FROM grouped g
-            LEFT JOIN channel_items i ON i.provider=? AND i.generation=(
-              SELECT generation FROM channel_active WHERE provider=?
+            LEFT JOIN channel_items i ON i.provider=?1 AND i.generation=(
+              SELECT generation FROM channel_active WHERE provider=?1
             ) AND i.ordinal=g.artwork_ordinal
             ORDER BY g.first_ordinal
-            """) else { return [] }
+            """
+    #endif
+
+    private func readCategorySummaries(providerID: UUID, sql: String) -> [CategorySummary] {
+        guard let statement = try? prepare(sql) else { return [] }
         defer { sqlite3_finalize(statement) }
         bind(providerID.uuidString, 1, statement)
-        bind(providerID.uuidString, 2, statement)
-        bind(providerID.uuidString, 3, statement)
         var result: [CategorySummary] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             func value(_ column: Int32) -> String? {

@@ -86,5 +86,6 @@ iosApp/Signing/SeekrSecrets.xcconfig
 iosApp/Signing/SeekrAPIKey
 /Packages/AetherEngine/
 
-# Dev bridge local outbox
+# Dev bridge local outbox and local release artifacts
 .dev-bridge/
+/artifacts/

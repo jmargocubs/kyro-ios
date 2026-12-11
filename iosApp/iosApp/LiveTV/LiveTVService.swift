@@ -363,7 +363,7 @@ final class LiveTVService {
     /// lookups (Sports matching, Radio) keep the provider's order and their result sets.
     func channelPage(providerID: UUID, query: String = "", category: String? = nil,
                      favoritesOnly: Bool = false, offset: Int = 0, limit: Int = 100,
-                     ranked: Bool = false) async -> [LiveTVChannel] {
+                     ranked: Bool = false, sportsNameSearch: Bool = false) async -> [LiveTVChannel] {
         guard providers.contains(where: { $0.id == providerID }) else { return [] }
         let hidden = hiddenCategories(for: providerID)
         guard category.map(hidden.contains) != true else { return [] }
@@ -379,7 +379,8 @@ final class LiveTVService {
                 return hidden == hiddenCategories(for: providerID) ? result : []
             }
             let result = await store.page(providerID: providerID, query: query, category: category,
-                                          favoritesOnly: favoritesOnly, offset: offset, limit: limit, hiddenCategories: hidden)
+                                          favoritesOnly: favoritesOnly, offset: offset, limit: limit, hiddenCategories: hidden,
+                                          preferSelectiveSearch: sportsNameSearch)
             return hidden == hiddenCategories(for: providerID) ? result : []
         }
         // Existing installations may have only the legacy JSON snapshot on first launch after
@@ -1720,14 +1721,22 @@ final class LiveTVService {
         }
         await awaitPlayableCatalog(providerID)
         guard !Task.isCancelled, selectedProviderID == providerID,
-              let index = await sportsChannelIndex(for: providerID, game: game), !Task.isCancelled else {
+              let lookup = await sportsChannelIndex(for: providerID, request: request), !Task.isCancelled else {
             return KyroSportsStreamMatcher.emptyResult(for: request, guide: nil, cancelled: true)
         }
+        let generation = guideGenerations.generation(for: providerID)
         let guide = guideIndexes[providerID]
-        let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: index, guide: $0, providerID: providerID) }
-        return await Task.detached(priority: .userInitiated) {
-            KyroSportsStreamMatcher.match(request: request, index: index, guide: guide, guideKeys: keys)
-        }.value
+        let rows = lookup.rows(forGuideGeneration: generation)
+        let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: lookup.index, guide: $0, providerID: providerID) }
+        guard !Task.isCancelled, selectedProviderID == providerID,
+              channelCatalogRevision == lookup.index.catalogRevision else {
+            return KyroSportsStreamMatcher.emptyResult(for: request, guide: guide, cancelled: true)
+        }
+        let match = Task.detached(priority: .userInitiated) {
+            KyroSportsStreamMatcher.match(request: request, index: lookup.index, guide: guide, guideKeys: keys,
+                                         preparedGuideRows: rows)
+        }
+        return await withTaskCancellationHandler { await match.value } onCancel: { match.cancel() }
     }
 
     /// The viewer's broadcast-quality preference and this device's Sports playback history.
@@ -1754,27 +1763,43 @@ final class LiveTVService {
         }
     }
 
-    private func sportsChannelIndex(for providerID: UUID, game: KyroSportsGame) async -> KyroSportsChannelIndex? {
+    private struct SportsCandidateLookup: Sendable {
+        let index: KyroSportsChannelIndex
+        let guideRead: (generation: Int, rows: KyroSportsStreamMatcher.GuideRows)?
+
+        func rows(forGuideGeneration generation: Int) -> KyroSportsStreamMatcher.GuideRows? {
+            guard let guideRead, guideRead.generation == generation else { return nil }
+            return guideRead.rows
+        }
+    }
+
+    private func sportsChannelIndex(for providerID: UUID, request: KyroSportsStreamMatchRequest) async -> SportsCandidateLookup? {
         let revision = channelCatalogRevision
         let isLive = hasSportsMatchableCatalog(providerID) && providers.contains(where: { $0.id == providerID })
         guard isLive else { return nil }
         var candidates: [LiveTVChannel] = []
+        var guideRead: (generation: Int, rows: KyroSportsStreamMatcher.GuideRows)?
         #if os(iOS)
         if channelStoreFreshProviderIDs.contains(providerID) {
             var seen = Set<String>()
-            let phrases = KyroSportsStreamMatcher.candidateSearchTerms(for: game)
+            let phrases = KyroSportsStreamMatcher.candidateSearchTerms(for: request.game)
             for phrase in phrases where !phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let page = await channelPage(providerID: providerID, query: phrase, limit: 200)
+                guard !Task.isCancelled else { return nil }
+                let page = await channelPage(providerID: providerID, query: phrase, limit: 200, sportsNameSearch: true)
                 for channel in page where seen.insert(channel.id).inserted { candidates.append(channel) }
                 if candidates.count >= KyroSportsChannelIndex.maximumCandidateChannels { break }
             }
             candidates = Array(candidates.prefix(KyroSportsChannelIndex.maximumCandidateChannels))
             // Channels the guide says are airing the event (generic networks carry no team name).
-            if let guide = guideIndexes[providerID], let store = await channelStore() {
-                let request = KyroSportsStreamMatchRequest(game: game, now: .now)
-                let keys = await Task.detached(priority: .userInitiated) {
-                    KyroSportsStreamMatcher.guideCandidateKeys(guide: guide, request: request)
-                }.value
+            if let store = await channelStore(), let guide = guideIndexes[providerID] {
+                let generation = guideGenerations.generation(for: providerID)
+                let work = Task.detached(priority: .userInitiated) {
+                    let rows = KyroSportsStreamMatcher.prepareGuideRows(guide: guide, request: request)
+                    return (rows, KyroSportsStreamMatcher.guideCandidateKeys(in: rows))
+                }
+                let (rows, keys) = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+                guard !Task.isCancelled, !rows.cancelled else { return nil }
+                guideRead = (generation, rows)
                 for channel in await store.channels(providerID: providerID, guideKeys: keys,
                                                     hiddenCategories: hiddenCategories(for: providerID))
                 where seen.insert(channel.id).inserted { candidates.append(channel) }
@@ -1790,9 +1815,10 @@ final class LiveTVService {
             return KyroSportsChannelIndex.build(channels: playable, providerID: providerID,
                                                 catalogRevision: revision)
         }
-        let value = await task.value
-        guard selectedProviderID == providerID, channelCatalogRevision == revision else { return nil }
-        return value
+        let value = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        guard let value, !Task.isCancelled, selectedProviderID == providerID,
+              channelCatalogRevision == revision else { return nil }
+        return SportsCandidateLookup(index: value, guideRead: guideRead)
     }
 
     private func sportsGuideKeys(index: KyroSportsChannelIndex, guide: EPGIndex, providerID: UUID) async -> [String: [Int32]]? {
@@ -1806,8 +1832,10 @@ final class LiveTVService {
     /// playable catalog is loaded, or when the provider, catalog or guide changed while building.
     /// No download, no playback.
     func sportsMatchReport(for game: KyroSportsGame, now: Date = .now) async -> KyroSportsMatchReport? {
+        let request = KyroSportsStreamMatchRequest(game: game, now: now)
         guard let providerID = selectedProviderID, liveCatalogs.contains(providerID),
-              let index = await sportsChannelIndex(for: providerID, game: game), !Task.isCancelled else { return nil }
+              let lookup = await sportsChannelIndex(for: providerID, request: request), !Task.isCancelled else { return nil }
+        let index = lookup.index
         let generation = guideGenerations.generation(for: providerID)
         let guide = guideIndexes[providerID]
         let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: index, guide: $0, providerID: providerID) }
@@ -1815,7 +1843,7 @@ final class LiveTVService {
               index.catalogRevision == channelCatalogRevision,
               guideGenerations.generation(for: providerID) == generation else { return nil }
         let mode: KyroSportsMatchReportBuilder.StorageMode = guide.map { $0.isSQLiteBacked ? .sqlite : .memory } ?? .none
-        let input = KyroSportsMatchReportBuilder.Input(request: .init(game: game, now: now), index: index, guide: guide,
+        let input = KyroSportsMatchReportBuilder.Input(request: request, index: index, guide: guide,
                                                        guideKeys: keys, guideGeneration: generation,
                                                        storageMode: mode, createdAt: now)
         let work = Task.detached(priority: .utility) { KyroSportsMatchReportBuilder.build(input) }
@@ -2622,15 +2650,19 @@ extension LiveTVService: KyroSportsLiveNowSource {
     func liveNowMatches(for game: KyroSportsGame, now: Date) async -> KyroSportsStreamMatchResult? {
         let started = KyroPerformanceClock.now()
         defer { KyroPerformanceDiagnostics.record(.sportsEventMatch, milliseconds: (KyroPerformanceClock.now() - started) * 1000) }
+        let discoveryRequest = KyroSportsStreamMatchRequest(game: game, now: now)
         guard case .ready(let revision) = liveNowAvailability,
-              let index = await sportsChannelIndex(for: revision.providerID, game: game), !Task.isCancelled,
-              index.catalogRevision == revision.catalogRevision else { return nil }
+              let lookup = await sportsChannelIndex(for: revision.providerID, request: discoveryRequest), !Task.isCancelled,
+              lookup.index.catalogRevision == revision.catalogRevision else { return nil }
+        let generation = guideGenerations.generation(for: revision.providerID)
         let guide = guideIndexes[revision.providerID]
-        let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: index, guide: $0, providerID: revision.providerID) }
+        let rows = lookup.rows(forGuideGeneration: generation)
+        let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: lookup.index, guide: $0, providerID: revision.providerID) }
         guard !Task.isCancelled, guide == nil || keys != nil else { return nil }
         let request = KyroSportsStreamMatchRequest(game: game, now: now, ranking: sportsRankingInput())
         let work = Task.detached(priority: .utility) {
-            KyroSportsStreamMatcher.match(request: request, index: index, guide: guide, guideKeys: keys)
+            KyroSportsStreamMatcher.match(request: request, index: lookup.index, guide: guide, guideKeys: keys,
+                                         preparedGuideRows: rows)
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         return Task.isCancelled || result.indexWasCancelled ? nil : result

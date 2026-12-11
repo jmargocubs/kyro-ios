@@ -162,6 +162,7 @@ private final class PodcastXML: NSObject, XMLParserDelegate {
     private var seenFeeds = Set<URL>()
     private var seenIDs = Set<String>()
     private var seenMedia = Set<URL>()
+    private var oldestEpisodeIndex: Int?
     private var stack: [Element] = []
     private var fields: [String: String] = [:]
     private var media: URL?
@@ -300,19 +301,35 @@ private final class PodcastXML: NSObject, XMLParserDelegate {
     }
 
     private func finishEpisode() {
-        guard episodes.count < PodcastFeed.episodeLimit, let media else { return }
+        guard let media else { return }
         let guid = fields["guid"]
         let id = show.id + ":" + PodcastAddress.fingerprint(guid ?? media.absoluteString)
-        guard !seenIDs.contains(id), seenMedia.insert(media).inserted else { return }
+        guard !seenIDs.contains(id), !seenMedia.contains(media) else { return }
+        let published = parseDate(fields["pubdate"])
+        // RSS does not require newest-first ordering. Preserve the existing
+        // cap, but don't drop a newer dated item just because it appears late.
+        let replacement = oldestEpisodeIndex
+        if let replacement {
+            guard let published, published > (episodes[replacement].published ?? .distantPast) else { return }
+            seenIDs.remove(episodes[replacement].id)
+            seenMedia.remove(episodes[replacement].media)
+        }
         seenIDs.insert(id)
-        episodes.append(.init(id: id, showID: show.id, guid: guid.map { String($0.prefix(1024)) },
+        seenMedia.insert(media)
+        let episode = PodcastEpisode(id: id, showID: show.id, guid: guid.map { String($0.prefix(1024)) },
             title: String((fields["title"] ?? "Untitled episode").prefix(300)),
             summary: Self.plain(fields["content:encoded"] ?? fields["description"] ?? fields["itunes:summary"] ?? ""),
-            media: media, published: parseDate(fields["pubdate"]),
+            media: media, published: published,
             duration: Self.duration(fields["itunes:duration"]), artwork: episodeArtwork,
             season: fields["itunes:season"].flatMap(Int.init), number: fields["itunes:episode"].flatMap(Int.init),
             explicit: ["true", "yes", "explicit", "1"].contains(fields["itunes:explicit"]?.lowercased() ?? ""),
-            chaptersURL: chapters))
+            chaptersURL: chapters)
+        if let replacement { episodes[replacement] = episode } else { episodes.append(episode) }
+        if episodes.count == PodcastFeed.episodeLimit {
+            oldestEpisodeIndex = episodes.indices.min {
+                (episodes[$0].published ?? .distantPast) < (episodes[$1].published ?? .distantPast)
+            }
+        }
     }
 
     private func parseDate(_ raw: String?) -> Date? {

@@ -34,6 +34,7 @@ enum KyroBuild133HostChecks {
         let parsed = try rss()
         try discoveryAndOPML(parsed)
         try await libraryAndCache(parsed)
+        try await refreshRecovery()
         try await checkpointTiming(parsed)
         try playback(parsed)
         try backup(parsed)
@@ -41,6 +42,7 @@ enum KyroBuild133HostChecks {
         try sourceBoundaries()
         print("Build 133 podcast regressions + Build 134 appearance: \(count) host checks passed.")
         if CommandLine.arguments.contains("--live") { try await live() }
+        if CommandLine.arguments.contains("--refresh-live") { try await refreshPublicFeeds() }
     }
 
     private static func require(_ value: Bool, _ message: String) {
@@ -109,7 +111,8 @@ enum KyroBuild133HostChecks {
         require(snapshot.isFresh(for: feed, maxAge: 1800, now: now + 600), "fresh feed skipped")
         require(!snapshot.isFresh(for: feed, maxAge: 1800, now: now + 1800), "stale feed revalidated")
         let cached = try await PodcastFeedService.shared.load(parsed.show, cached: .init(address: feed, fetched: Date(),
-                                   etag: nil, modified: nil, show: parsed.show, episodes: parsed.episodes), maxAge: 10)
+                                   etag: nil, modified: nil, show: parsed.show, episodes: parsed.episodes,
+                                   notesFormat: PodcastFeedCache.notesFormat), maxAge: 10)
         require(cached.episodes == parsed.episodes, "cache-only load for a fresh snapshot")
         let disk = PodcastCacheDisk(directory: base.appendingPathComponent("Feeds"))
         try await disk.write(snapshot)
@@ -400,6 +403,99 @@ enum KyroBuild133HostChecks {
             require(appearance.theme == .classicWalnut && podcast.preferences == legacyPodcast,
                     "Build 133 explicit choices still restore independently")
         } else { require(false, "Build 133 themes restore applies") }
+    }
+
+    private static func rssBody(_ items: String) -> Data {
+        Data("<rss><channel><title>Refresh fixture</title>\(items)</channel></rss>".utf8)
+    }
+
+    private static func item(_ key: String, date: String = "2026-12-10T08:00:00Z") -> String {
+        "<item><title>\(key)</title><guid>\(key)</guid><pubDate>\(date)</pubDate><enclosure url='/\(key).mp3' type='audio/mpeg'/></item>"
+    }
+
+    private static func refreshRecovery() async throws {
+        let feed = Self.feed
+        let old = rssBody(item("old"))
+        let updated = rssBody(item("new", date: "2026-12-11T08:00:00Z"))
+        let original = try PodcastFeed.parse(old, at: feed, showID: id)
+        let time = Date().addingTimeInterval(-2000)
+        let snapshot = PodcastFeedCache(address: feed, fetched: time, etag: "\"stale\"",
+                                        modified: "Thu, 10 Dec 2026 08:00:00 GMT", show: original.show,
+                                        episodes: original.episodes, documentAddress: feed,
+                                        notesFormat: PodcastFeedCache.notesFormat, bodyFetched: time)
+        let redirected = feed.deletingLastPathComponent().appendingPathComponent("relocated/latest.xml")
+        let transport = PodcastFeedService { request, limit in
+            precondition(limit == PodcastFeed.byteLimit)
+            let conditional = request.value(forHTTPHeaderField: "If-None-Match") != nil
+            let manual = request.cachePolicy == .reloadIgnoringLocalCacheData
+            let status = conditional ? 304 : 200
+            if manual {
+                precondition(!conditional && request.value(forHTTPHeaderField: "If-Modified-Since") == nil)
+                precondition(request.value(forHTTPHeaderField: "Cache-Control") == "no-cache")
+            }
+            return (conditional ? Data() : updated, HTTPURLResponse(url: conditional ? feed : redirected,
+                    statusCode: status, httpVersion: nil, headerFields: ["ETag": "\"current\""])!)
+        }
+        let unchanged = try await transport.load(original.show, cached: snapshot, maxAge: 0)
+        require(unchanged.episodes == snapshot.episodes && unchanged.etag == "\"current\"" && unchanged.bodyFetched == time,
+                "valid same-resource 304 updates validators without changing the last full fetch")
+        var oldBody = snapshot
+        oldBody.bodyFetched = time - 48 * 3600
+        let periodic = try await transport.load(original.show, cached: oldBody, maxAge: 0)
+        require(periodic.episodes.first?.guid == "new" && periodic.bodyFetched != oldBody.bodyFetched,
+                "periodic full body check escapes a repeatedly stale 304")
+        let manual = try await transport.load(original.show, cached: unchanged, maxAge: 9000, force: true)
+        require(manual.episodes.map(\.guid) == ["new", "old"], "manual bypasses stale validator and preserves existing episode")
+        require(manual.address == feed && manual.documentAddress == redirected && manual.episodes[0].media.path == "/new.mp3", "redirect resolution leaves subscription unchanged")
+
+        let unsolicited = PodcastFeedService { request, _ in
+            precondition(request.value(forHTTPHeaderField: "If-None-Match") == nil, "redirect-target validator used on original URL")
+            let forced = request.cachePolicy == .reloadIgnoringLocalCacheData
+            return (forced ? updated : Data(), HTTPURLResponse(url: redirected, statusCode: forced ? 200 : 304,
+                    httpVersion: nil, headerFields: nil)!)
+        }
+        let recovered = try await unsolicited.load(original.show, cached: manual, maxAge: 0)
+        require(recovered.episodes.map(\.guid) == ["new", "old"], "unconditional 304 retries and does not duplicate episodes")
+
+        let capped = try PodcastFeed.parse(rssBody((0..<305).map { item("undated-\($0)", date: "") }.joined()
+                                                + item("late-dated")), at: feed, showID: id)
+        require(capped.episodes.count == PodcastFeed.episodeLimit && capped.episodes.contains { $0.guid == "late-dated" },
+                "a dated episode after the item cap is not lost")
+
+        let second = PodcastShow(id: "second", feed: redirected, title: "Second fixture")
+        let mixed = PodcastFeedService { request, _ in
+            guard request.url == feed else { throw PodcastError.unavailable }
+            return (updated, HTTPURLResponse(url: feed, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let defaults = UserDefaults(suiteName: "kyro.refresh.\(UUID())")!
+        let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KYRO_TEST_TEMP"]!, isDirectory: true)
+            .appendingPathComponent(UUID().uuidString)
+        let library = KyroPodcastLibrary(defaults: defaults, base: base, feedService: mixed)
+        try library.subscribe(original.show)
+        try library.subscribe(second)
+        let batch = await library.refreshAllDetailed(automatic: true)
+        require(batch.attempted == 2 && Set(batch.failures.keys) == [second.id], "mixed failure does not block successful feed")
+        require(library.entries(for: original.show).first?.episode.guid == "new" && library.isSubscribed(second), "new episode visible without dropping failed subscription")
+        let manualBatch = await library.refreshAllDetailed(automatic: false)
+        require(manualBatch.attempted == 2, "manual ignores the automatic cooldown")
+        var retry = PodcastRefreshRetry()
+        retry.failed(second.id, at: time)
+        require(retry.isDue(id, now: time) && !retry.isDue(second.id, now: time + 899)
+                && retry.isDue(second.id, now: time + 900), "per-feed failure retries after 15 minutes, not the full sync interval")
+        retry.succeeded(second.id)
+        require(retry.isDue(second.id, now: time), "success clears the failure cooldown")
+    }
+
+    private static func refreshPublicFeeds() async throws {
+        for raw in ["https://feeds.npr.org/510318/podcast.xml", "https://www.nasa.gov/feeds/podcasts/houston-we-have-a-podcast"] {
+            let url = URL(string: raw)!
+            let show = PodcastShow(id: PodcastAddress.fingerprint(raw), feed: url, title: "")
+            let first = try await PodcastFeedService.shared.load(show, cached: nil, maxAge: 0)
+            let manual = try await PodcastFeedService.shared.load(show, cached: first, maxAge: 9000, force: true)
+            require(!first.episodes.isEmpty && !manual.episodes.isEmpty && manual.address == first.address,
+                    "public feed has playable episodes and retains its subscription identity")
+            print("Public feed \(manual.show.title): \(first.episodes.count) initial, \(manual.episodes.count) manual; redirect=\(first.address != first.documentAddress)")
+        }
     }
 
     private static func live() async throws {

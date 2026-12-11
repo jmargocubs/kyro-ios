@@ -12,7 +12,7 @@ final class PodcastRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         }
         var request = request
         request.url = next
-        if response.url?.host != next.host {
+        if response.url != next {
             request.setValue(nil, forHTTPHeaderField: "If-None-Match")
             request.setValue(nil, forHTTPHeaderField: "If-Modified-Since")
         }
@@ -242,6 +242,8 @@ struct PodcastFeedCache: Codable, Sendable {
     /// Older caches are refetched once in full; episode IDs do not change.
     /// Build 153: 3 when episode artwork includes podcast:images and Media RSS.
     var notesFormat: Int? = nil
+    /// A 304 confirms the old body, but must not postpone full checks forever.
+    var bodyFetched: Date? = nil
     static let notesFormat = 3
 
     func isFresh(for url: URL, maxAge: TimeInterval, now: Date = Date()) -> Bool {
@@ -256,7 +258,19 @@ struct PodcastFeedCache: Codable, Sendable {
 
 actor PodcastFeedService {
     static let shared = PodcastFeedService()
-    private let requests = PodcastRequests<URL, Response>()
+    typealias Transport = @Sendable (URLRequest, Int) async throws -> (Data, HTTPURLResponse)
+    private let transport: Transport
+    private struct RequestKey: Hashable, Sendable {
+        let url: URL
+        let etag: String?
+        let modified: String?
+        let force: Bool
+    }
+    private let requests = PodcastRequests<RequestKey, Response>()
+
+    init(transport: @escaping Transport = { try await PodcastHTTP.shared.get($0, limit: $1) }) {
+        self.transport = transport
+    }
     struct Chapters: Decodable {
         struct Chapter: Decodable, Identifiable {
             let startTime: Double
@@ -273,14 +287,33 @@ actor PodcastFeedService {
         let modified: String?
     }
 
-    func load(_ show: PodcastShow, cached: PodcastFeedCache?, maxAge: TimeInterval) async throws -> PodcastFeedCache {
-        if let cached, cached.isFresh(for: show.feed, maxAge: maxAge) { return cached }
-        let response = try await request(show.feed, cache: cached)
+    func load(_ show: PodcastShow, cached: PodcastFeedCache?, maxAge: TimeInterval,
+              force: Bool = false) async throws -> PodcastFeedCache {
+        if !force, let cached, cached.isUsable(for: show.feed, maxAge: maxAge) { return cached }
+        // Validators belong to a specific representation, not the subscribed
+        // redirect URL or another path served by the same CDN.
+        let now = Date()
+        let bodyAge = cached?.bodyFetched.map { now.timeIntervalSince($0) }
+        let fullCheck = force || (cached != nil && bodyAge.map { !(0..<(48 * 3600)).contains($0) } != false)
+        let validators = cached.flatMap { cache -> PodcastFeedCache? in
+            guard !fullCheck, cache.address == show.feed, (cache.documentAddress ?? cache.address) == show.feed,
+                  cache.notesFormat == PodcastFeedCache.notesFormat,
+                  cache.etag != nil || cache.modified != nil else { return nil }
+            return cache
+        }
+        var response = try await request(show.feed, validators: validators, force: fullCheck)
         try Task.checkCancellation()
-        if response.status == 304, let cached {
-            return .init(address: cached.address, fetched: Date(), etag: cached.etag,
-                         modified: cached.modified, show: cached.show, episodes: cached.episodes,
-                         documentAddress: cached.documentAddress, notesFormat: cached.notesFormat)
+        if response.status == 304 {
+            if let validators, response.address == show.feed {
+                return .init(address: validators.address, fetched: Date(), etag: response.etag ?? validators.etag,
+                             modified: response.modified ?? validators.modified, show: validators.show,
+                             episodes: validators.episodes, documentAddress: response.address, notesFormat: validators.notesFormat,
+                             bodyFetched: validators.bodyFetched)
+            }
+            // An unconditional 304 cannot validate the local body. Only retry
+            // once, and never give that body a newer success timestamp.
+            if !fullCheck { response = try await request(show.feed, validators: nil, force: true) }
+            guard response.status == 200 else { throw PodcastError.unavailable }
         }
         var feed = try PodcastFeed.parse(response.data, at: response.address, showID: show.id)
         var resolved = response
@@ -289,7 +322,7 @@ actor PodcastFeedService {
         // a related podcast. Unreachable or invalid targets leave the old feed intact.
         if let migration = feed.migration, migration != resolved.address,
            resolved.address.scheme != "https" || migration.scheme == "https",
-           let next = try? await request(migration, cache: nil),
+           let next = try? await request(migration, validators: nil, force: fullCheck),
            let successor = try? PodcastFeed.parse(next.data, at: next.address, showID: show.id),
            successor.show.title.caseInsensitiveCompare(feed.show.title) == .orderedSame ||
                 !Set(successor.episodes.map(\.id)).isDisjoint(with: feed.episodes.map(\.id)) {
@@ -308,27 +341,36 @@ actor PodcastFeedService {
         let previous = Dictionary((cached?.episodes ?? []).map { ($0.media, $0.id) },
                                   uniquingKeysWith: { first, _ in first })
         let incoming = Set(feed.episodes.map(\.id))
-        let episodes = feed.episodes.map { episode in
+        let incomingEpisodes = feed.episodes.map { episode in
             guard let known = previous[episode.media], known != episode.id, !incoming.contains(known) else { return episode }
             var stable = episode
             stable.id = known
             return stable
         }
-        return .init(address: canonical, fetched: Date(), etag: resolved.etag,
+        // Update in place by identity and keep the recent archive when a feed
+        // rolls over. Saved/queued/history entries and progress live separately.
+        let ids = Set(incomingEpisodes.map(\.id))
+        let media = Set(incomingEpisodes.map(\.media))
+        let combined = incomingEpisodes + (cached?.episodes ?? []).filter { !ids.contains($0.id) && !media.contains($0.media) }
+        let episodes = combined.count <= PodcastFeed.episodeLimit ? combined : Array(combined.sorted {
+            ($0.published ?? .distantPast) > ($1.published ?? .distantPast)
+        }.prefix(PodcastFeed.episodeLimit))
+        let fetched = Date()
+        return .init(address: canonical, fetched: fetched, etag: resolved.etag,
                      modified: resolved.modified, show: current, episodes: episodes,
-                     documentAddress: resolved.address, notesFormat: PodcastFeedCache.notesFormat)
+                     documentAddress: resolved.address, notesFormat: PodcastFeedCache.notesFormat, bodyFetched: fetched)
     }
 
-    private func request(_ url: URL, cache: PodcastFeedCache?) async throws -> Response {
-        try await requests.run(url) {
-            var request = URLRequest(url: url)
-            // An outdated parse asks for the whole feed so its notes are re-read.
-            if let cache, cache.address == url, cache.notesFormat == PodcastFeedCache.notesFormat {
-                request.setValue(cache.etag, forHTTPHeaderField: "If-None-Match")
-                request.setValue(cache.modified, forHTTPHeaderField: "If-Modified-Since")
-            }
-            let (data, response) = try await PodcastHTTP.shared.get(request, limit: PodcastFeed.byteLimit)
+    private func request(_ url: URL, validators: PodcastFeedCache?, force: Bool) async throws -> Response {
+        let key = RequestKey(url: url, etag: validators?.etag, modified: validators?.modified, force: force)
+        return try await requests.run(key) { [transport] in
+            var request = URLRequest(url: url, cachePolicy: force ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
+            if force { request.setValue("no-cache", forHTTPHeaderField: "Cache-Control") }
+            request.setValue(key.etag, forHTTPHeaderField: "If-None-Match")
+            request.setValue(key.modified, forHTTPHeaderField: "If-Modified-Since")
+            let (data, response) = try await transport(request, PodcastFeed.byteLimit)
             guard let address = PodcastAddress.url(response.url?.absoluteString) else { throw PodcastError.invalidURL }
+            guard response.statusCode == 200 || response.statusCode == 304 else { throw PodcastError.unavailable }
             return .init(data: data, status: response.statusCode, address: address,
                          etag: response.value(forHTTPHeaderField: "ETag"),
                          modified: response.value(forHTTPHeaderField: "Last-Modified"))
@@ -342,5 +384,17 @@ actor PodcastFeedService {
             .filter { $0.startTime.isFinite && $0.startTime >= 0 && seen.insert($0.startTime).inserted }
             .sorted { $0.startTime < $1.startTime }
     }
+}
+
+struct PodcastRefreshRetry {
+    private var failedAt: [String: Date] = [:]
+
+    func isDue(_ id: String, now: Date) -> Bool {
+        guard let last = failedAt[id] else { return true }
+        return !(0..<900).contains(now.timeIntervalSince(last))
+    }
+
+    mutating func failed(_ id: String, at time: Date) { failedAt[id] = time }
+    mutating func succeeded(_ id: String) { failedAt[id] = nil }
 }
 #endif

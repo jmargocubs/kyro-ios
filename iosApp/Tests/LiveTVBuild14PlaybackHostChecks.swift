@@ -78,6 +78,8 @@ private final class FakeEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
     var onSystemInterruptionEnded: (() -> Void)?
     var onAudioRouteLost: (() -> Void)?
     var onFirstFrame: (() -> Void)?
+    var onLoadEntry: (() -> Void)?
+    var onSeekEntry: (() -> Void)?
     private(set) var urls: [URL] = []
     private(set) var plays = 0
     private(set) var pauses = 0
@@ -95,6 +97,7 @@ private final class FakeEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
     private var seekWaiters: [CheckedContinuation<Void, Never>] = []
 
     func load(_ url: URL, route: LiveTVStreamRoute) async throws {
+        onLoadEntry?()
         urls.append(url)
         openConnections += 1
         maximumOpenConnections = max(maximumOpenConnections, openConnections)
@@ -110,6 +113,7 @@ private final class FakeEngine: LiveTVEngineDriving, LiveTVFirstFrameReporting {
     var playbackPosition: Double? { position }
     var isReadyForSeek: Bool { position != nil }
     func seekArchivePosition(to seconds: Double) async -> LiveTVArchiveSeekOutcome {
+        onSeekEntry?()
         seeks.append(seconds)
         if holdsSeeks { await withCheckedContinuation { seekWaiters.append($0) } }
         if !scriptedOutcomes.isEmpty {
@@ -188,6 +192,12 @@ enum LiveTVBuild14PlaybackHostChecks {
     }
 
     static func main() async {
+        #if KYRO_ARCHIVE_INPUT_HOST_TESTS
+        if CommandLine.arguments.contains("--profile") {
+            await profileHostStages()
+            return
+        }
+        #endif
         if CommandLine.arguments.contains("--compare-only") {
             await comparativeTransportTrace()
             measurements.forEach { print($0) }
@@ -622,6 +632,72 @@ enum LiveTVBuild14PlaybackHostChecks {
     }
 
     #if KYRO_ARCHIVE_INPUT_HOST_TESTS
+    /// Build 14 commands through a fake engine. Awaiting the fixture does not enter the timed
+    /// result; receipt is stamped at the engine boundary, before touch/display/network/decoder.
+    static func profileHostStages() async {
+        var coldLoads: [Double] = [], switches: [Double] = [], seekAcks: [Double] = [], seekReceipts: [Double] = []
+        let n = 160
+        func elapsed(_ started: UInt64, _ ended: UInt64) -> Double { Double(ended - started) / 1_000 }
+        let first = channel(1), second = channel(2)
+        for i in 0..<(n + 10) {
+            let clock = TestClock(), engine = FakeEngine()
+            var receipt: UInt64?
+            engine.onLoadEntry = { receipt = DispatchTime.now().uptimeNanoseconds }
+            let started = DispatchTime.now().uptimeNanoseconds
+            let session = makeSession(clock, engine)
+            session.play(first)
+            await settle()
+            guard let cold = receipt else { preconditionFailure("cold load never reached engine") }
+            engine.onPhase?(.playing)
+            await settle()
+            check(session.state == .playing, "cold fixture reached playback")
+            receipt = nil
+            let switchStarted = DispatchTime.now().uptimeNanoseconds
+            session.play(second)
+            await settle()
+            guard let swapped = receipt else { preconditionFailure("switch never reached engine") }
+            engine.onPhase?(.playing)
+            await settle()
+            check(session.activeChannelID == second.id && engine.maximumOpenConnections == 1,
+                  "warm switch keeps one engine connection")
+            session.stop()
+            if i >= 10 {
+                coldLoads.append(elapsed(started, cold))
+                switches.append(elapsed(switchStarted, swapped))
+            }
+        }
+
+        let clock = TestClock(), engine = FakeEngine()
+        let (session, seeks, rerequests) = await archiveFixture(clock, engine)
+        for i in 0..<(n + 10) {
+            engine.position = 120
+            var received: UInt64?, acknowledged: UInt64?
+            engine.onSeekEntry = { received = DispatchTime.now().uptimeNanoseconds }
+            let started = DispatchTime.now().uptimeNanoseconds
+            LiveTVArchiveSkipInput.activate(.portraitForward, acknowledge: {
+                acknowledged = DispatchTime.now().uptimeNanoseconds
+            }, dispatch: { seeks.skip(by: 10, at: watchingAt) })
+            await settle()
+            guard let ack = acknowledged, let receipt = received else { preconditionFailure("native seek was not sent") }
+            check(ack <= receipt && engine.position == 130 && session.pendingArchivePosition == nil,
+                  "acknowledgement precedes engine receipt and seek lands")
+            if i >= 10 {
+                seekAcks.append(elapsed(started, ack))
+                seekReceipts.append(elapsed(started, receipt))
+            }
+        }
+        check(rerequests() == 0 && engine.urls.count == 1, "native seek did not reopen the stream")
+        session.stop()
+
+        for (label, samples) in [("New session + first fake load", coldLoads), ("Warm switch + fake load", switches),
+                                 ("Native seek action → acknowledgement", seekAcks), ("Native seek action → fake engine entry", seekReceipts)] {
+            let sorted = samples.sorted()
+            func p(_ q: Double) -> Double { sorted[Int(ceil(q * Double(sorted.count))) - 1] }
+            print(String(format: "%@ n=%d p50=%.3f p95=%.3f p99=%.3f us", label, sorted.count, p(0.5), p(0.95), p(0.99)))
+        }
+        print("\(count) host profile assertions; excludes device, provider, decode and render time")
+    }
+
     @inline(never)
     static func measuredInputFeedback() async {
         let clock = TestClock()

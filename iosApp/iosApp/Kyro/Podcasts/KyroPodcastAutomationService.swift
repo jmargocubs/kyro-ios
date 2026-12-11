@@ -44,18 +44,24 @@ final class KyroPodcastRefreshCoordinator {
     static let shared = KyroPodcastRefreshCoordinator()
     enum Reason: String { case open, manual, background }
     private(set) var isRunning = false
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var task: (reason: Reason, work: Task<Void, Never>)?
 
-    /// Coalesced: a refresh already running is awaited, not repeated.
+    /// Coalesce equal work, but a bounded automatic pass is not a manual refresh.
     func refresh(_ reason: Reason) async {
-        if let task { await task.value; return }
-        let work = Task { await perform(reason) }
-        task = work
+        if let active = task {
+            await active.work.value
+            if reason == .manual, active.reason != .manual, !Task.isCancelled { await refresh(.manual) }
+            return
+        }
+        let work = Task {
+            await perform(reason)
+            task = nil
+        }
+        task = (reason, work)
         await work.value
-        task = nil
     }
 
-    func cancel() { task?.cancel() }
+    func cancel() { task?.work.cancel() }
 
     private func perform(_ reason: Reason) async {
         let library = KyroPodcastLibrary.shared

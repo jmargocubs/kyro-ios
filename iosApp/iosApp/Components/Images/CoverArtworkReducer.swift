@@ -3,6 +3,49 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
+/// Bounds the disk-compaction bookkeeping across long browsing sessions, including
+/// unreducible images. In-flight IDs cannot be evicted or queued twice.
+final class CoverArtworkReductionHistory: @unchecked Sendable {
+    private let historyLimit: Int
+    private let pendingLimit: Int
+    private let lock = NSLock()
+    private var pending = Set<String>()
+    private var completed = Set<String>()
+    private var ring: [String] = []
+    private var next = 0
+
+    init(historyLimit: Int = 4_096, pendingLimit: Int = 3) {
+        precondition(historyLimit > 0 && pendingLimit > 0)
+        self.historyLimit = historyLimit
+        self.pendingLimit = pendingLimit
+    }
+
+    func claim(_ id: String) -> Bool {
+        lock.withLock {
+            guard pending.count < pendingLimit, !completed.contains(id) else { return false }
+            return pending.insert(id).inserted
+        }
+    }
+
+    func finish(_ id: String) {
+        lock.withLock {
+            guard pending.remove(id) != nil else { return }
+            if ring.count == historyLimit {
+                completed.remove(ring[next])
+                ring[next] = id
+                next = (next + 1 == historyLimit) ? 0 : next + 1
+            } else {
+                ring.append(id)
+            }
+            completed.insert(id)
+        }
+    }
+
+    #if KYRO_ROOMS_PERFORMANCE_HOST_TESTS
+    var retainedCount: Int { lock.withLock { completed.count + pending.count } }
+    #endif
+}
+
 /// Podcast feeds publish cover art at 3000 × 3000 pixels, up to 15 MB per episode, and their hosts
 /// ignore requests for a smaller one. Every thumbnail then decodes the whole picture again: about
 /// 200 ms for a PNG, against 7 ms from a copy no larger than the app ever draws.

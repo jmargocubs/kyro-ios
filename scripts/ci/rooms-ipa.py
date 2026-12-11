@@ -1,5 +1,7 @@
-"""Wrap an already compiled unsigned Rooms app or validate an existing IPA."""
+"""Package or verify a locally built unsigned Kyro X iOS IPA. Never uploads."""
 import argparse
+import hashlib
+import json
 from pathlib import Path, PurePosixPath
 import plistlib
 import os
@@ -92,9 +94,46 @@ def validate(path):
             raise ValueError("Not the official Rooms bundle")
         if root + "/" + info["CFBundleExecutable"] not in seen:
             raise ValueError("App executable missing")
+        return root, info
 
 
-def package(app, output, normalize_signatures=False):
+def verify_release(path, version, build):
+    root, info = validate(path)
+    if (info.get("CFBundleShortVersionString") != version or info.get("CFBundleVersion") != build
+            or info.get("MinimumOSVersion") != "18.0"):
+        raise ValueError("Unexpected Kyro version, build, or minimum iOS")
+    with ZipFile(path) as archive, tempfile.TemporaryDirectory() as scratch:
+        names = archive.namelist()
+        executables = {f"{root}/{info['CFBundleExecutable']}"}
+        for name in names:
+            if name.endswith(".dylib"):
+                executables.add(name)
+            if name.endswith((".framework/Info.plist", ".appex/Info.plist", ".app/Info.plist")):
+                metadata = plistlib.loads(archive.read(name))
+                executable = metadata.get("CFBundleExecutable")
+                if not executable or PurePosixPath(executable).name != executable or "/" in executable:
+                    raise ValueError("Unexpected executable in bundled product")
+                executables.add(str(PurePosixPath(name).with_name(executable)))
+        for executable in sorted(executables):
+            binary = Path(scratch) / "binary"
+            with archive.open(executable) as source, binary.open("wb") as target:
+                shutil.copyfileobj(source, target)
+            archs = apple_tool("/usr/bin/xcrun", "lipo", "-archs", str(binary))
+            commands = apple_tool("/usr/bin/xcrun", "otool", "-l", str(binary))
+            if archs.returncode or archs.stdout.split() != ["arm64"]:
+                raise ValueError("Unexpected executable architecture")
+            if commands.returncode or "LC_CODE_SIGNATURE" in commands.stdout:
+                raise ValueError("Expected a valid unsigned Mach-O executable")
+    digest = hashlib.sha256()
+    with path.open("rb") as content:
+        for block in iter(lambda: content.read(1024 * 1024), b""):
+            digest.update(block)
+    return {"bundle_id": info["CFBundleIdentifier"], "version": version, "build": build,
+            "minimum_ios": info["MinimumOSVersion"], "architecture": "arm64", "signed": False,
+            "executables_verified": len(executables), "size_bytes": path.stat().st_size, "sha256": digest.hexdigest()}
+
+
+def package(app, output, normalize_signatures=False, release=None):
     if not app.is_dir() or app.is_symlink() or app.suffix != ".app":
         raise ValueError("Expected a compiled .app directory")
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
@@ -114,8 +153,9 @@ def package(app, output, normalize_signatures=False):
                     if item.is_symlink() or private_artifact(name):
                         raise ValueError("Unexpected app contents (path withheld)")
                     archive.write(item, Path("Payload") / item.relative_to(app.parent))
-        validate(candidate)
+        verification = verify_release(candidate, *release) if release else validate(candidate)
         os.link(candidate, output)  # Atomic and refuses to replace an existing IPA.
+        return verification
 
 
 if __name__ == "__main__":
@@ -124,10 +164,17 @@ if __name__ == "__main__":
     parser.add_argument("--app", type=Path)
     parser.add_argument("--normalize-aether-signatures", action="store_true",
                         help="remove known obsolete vendor ad-hoc seals in a disposable app copy")
+    parser.add_argument("--version", help="expected release version; verify all bundled executables and print evidence")
+    parser.add_argument("--build", help="expected release build; must accompany --version")
     args = parser.parse_args()
+    if bool(args.version) != bool(args.build):
+        parser.error("--version and --build must be supplied together")
+    release = (args.version, args.build) if args.version else None
     if args.app:
-        package(args.app, args.ipa, normalize_signatures=args.normalize_aether_signatures)
+        result = package(args.app, args.ipa, normalize_signatures=args.normalize_aether_signatures, release=release)
     else:
         if args.normalize_aether_signatures:
             parser.error("--normalize-aether-signatures requires --app")
-        validate(args.ipa)
+        result = verify_release(args.ipa, *release) if release else validate(args.ipa)
+    if release:
+        print(json.dumps(result, indent=2))

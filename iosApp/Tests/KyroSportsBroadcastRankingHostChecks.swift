@@ -9,7 +9,7 @@ import Foundation
 enum KyroSportsBroadcastRankingHostChecks {
     nonisolated(unsafe) static var count = 0
     nonisolated(unsafe) static var digest: [String] = []
-    static let now = Date(timeIntervalSince1970: 1_800_000_000)
+    nonisolated static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     static func check(_ valid: Bool, _ message: String) {
         if !valid { FileHandle.standardError.write(Data("FAILED: \(message)\n".utf8)) }
@@ -18,6 +18,10 @@ enum KyroSportsBroadcastRankingHostChecks {
     }
 
     static func main() async {
+        #if KYRO_SPORTS_SQLITE_HOST_TESTS
+        try! await KyroSportsSQLiteHostBenchmarks.run()
+        return
+        #else
         qualityParsing()
         broadcastKinds()
         dedicatedBeatsLocalAffiliates()
@@ -35,27 +39,44 @@ enum KyroSportsBroadcastRankingHostChecks {
         exactOtherFeeds()
         await liveNowRefreshEvidence()
         scheduleDisclosures()
+        KyroSportsReliabilityHostBenchmarks.run(measure: CommandLine.arguments.contains("--benchmark"),
+                                                baseline: CommandLine.arguments.contains("--baseline"))
         print("Sports broadcast ranking: \(count) checks passed.")
         print("Ranking digest: \(digest.joined(separator: ";").hashValueStable)")
+        #endif
     }
 
     static func scheduleDisclosures() {
         let football = game(broncos, at: chiefs, id: "playing")
         let upcomingFootball = game(broncos, at: chiefs, id: "late", status: .scheduled)
-        let upcomingBasketball = game(celtics, at: lakers, id: "later", status: .scheduled)
+        let unmatchedBasketball = game(celtics, at: lakers, id: "unmatched")
         let finalBasketball = game(knicks, at: heat, id: "result", status: .final)
-        let games = [upcomingFootball, upcomingBasketball, football, finalBasketball]
+        let games = [football, unmatchedBasketball, upcomingFootball, finalBasketball]
         let order: [KyroSportLeague] = [.nba, .nfl, .mlb]
         func rows(_ expanded: Set<KyroSportLeague>) -> [KyroSportsScheduleRow] {
             KyroSportsScheduleLayout.disclosureRows(for: games, order: order, expanded: expanded)
         }
-        check(rows([]) == [.game(football), .sportHeader(.nba, gameCount: 2), .sportHeader(.nfl, gameCount: 1)],
-              "in-progress cards stay visible; remaining leagues are collapsed in preference order")
-        check(rows([.nba]) == [.game(football), .sportHeader(.nba, gameCount: 2), .game(upcomingBasketball),
-                               .game(finalBasketball), .sportHeader(.nfl, gameCount: 1)],
-              "one league opens without altering another or changing the schedule order")
-        check(rows([.nba, .nfl]).last == .game(upcomingFootball),
-              "a second league expands without collapsing the first")
+        check(rows([]) == [.sportHeader(.nba, gameCount: 2), .sportHeader(.nfl, gameCount: 2)],
+              "all schedule cards are collapsed, including live-only leagues")
+        check(rows([.nba]) == [.sportHeader(.nba, gameCount: 2), .game(unmatchedBasketball),
+                              .game(finalBasketball), .sportHeader(.nfl, gameCount: 2)],
+              "live events with no verified stream remain visible inside their expanded league")
+        check(rows([.nba, .nfl]) == [.sportHeader(.nba, gameCount: 2), .game(unmatchedBasketball), .game(finalBasketball),
+                                   .sportHeader(.nfl, gameCount: 2), .game(football), .game(upcomingFootball)],
+              "independent expansion preserves every game's identity, live status and order")
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
+        let later = game(celtics, at: lakers, id: "tomorrow", status: .scheduled, start: tomorrow)
+        let selectedDay = KyroSportsDaySchedule.aggregate([[football, unmatchedBasketball, later], [football]],
+                                                         on: now, calendar: calendar)
+        let selectedRows = KyroSportsScheduleLayout.disclosureRows(for: selectedDay, order: order, expanded: [.nba, .nfl])
+        check(selectedRows.filter { !$0.isSportHeader } == [.game(unmatchedBasketball), .game(football)],
+              "date-filtered schedule neither duplicates the same event identity nor pulls in other days")
+        let nextDay = KyroSportsDaySchedule.aggregate([[football, unmatchedBasketball, later]], on: tomorrow, calendar: calendar)
+        check(KyroSportsScheduleLayout.disclosureRows(for: nextDay, order: order, expanded: []) == [.sportHeader(.nba, gameCount: 1)],
+              "changing dates recalculates the collapsed league counts from that day's events")
     }
 
     // MARK: Intelligent playback, cycle 3
@@ -228,6 +249,11 @@ enum KyroSportsBroadcastRankingHostChecks {
         model.update(games: [event], now: now)
         await model.settle()
         check(model.canPlay(event), "a live event with current strong evidence can play")
+        let collapsed = KyroSportsScheduleLayout.disclosureRows(for: [event], order: [.nfl], expanded: [])
+        let open = KyroSportsScheduleLayout.disclosureRows(for: [event], order: [.nfl], expanded: [.nfl])
+        check(model.items.map(\.id) == [event.id] && collapsed == [.sportHeader(.nfl, gameCount: 1)]
+              && open == [.sportHeader(.nfl, gameCount: 1), .game(event)],
+              "a matched Live Now event is not a standalone schedule card, but remains in its league on demand")
         check(!model.canPlay(corrected), "an event with corrected metadata cannot reuse the old match")
         source.liveNowAvailability = .ready(.init(providerID: provider, catalogRevision: 2, guideGeneration: 1))
         model.update(games: [event], now: now)
@@ -249,9 +275,9 @@ enum KyroSportsBroadcastRankingHostChecks {
     }
 
     static func game(_ away: KyroSportsTeam, at home: KyroSportsTeam, broadcast: String? = nil,
-                     id: String = "g1", status: KyroGameStatus = .live) -> KyroSportsGame {
+                     id: String = "g1", status: KyroGameStatus = .live, start: Date? = nil) -> KyroSportsGame {
         KyroSportsGame(id: KyroGameID(provider: "espn", league: home.league, rawID: id), league: home.league,
-                       startTime: now, status: status, home: KyroGameTeam(team: home), away: KyroGameTeam(team: away),
+                       startTime: start ?? now, status: status, home: KyroGameTeam(team: home), away: KyroGameTeam(team: away),
                        broadcast: broadcast)
     }
 

@@ -684,7 +684,7 @@ struct KyroPodcastShowView: View {
         guard !refreshing, library.isSubscribed(show) else { return }
         refreshing = true
         defer { refreshing = false }
-        do { try await library.refresh(show); error = nil }
+        do { try await library.refresh(show, force: true); error = nil }
         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

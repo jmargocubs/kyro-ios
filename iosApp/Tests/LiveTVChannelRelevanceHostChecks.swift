@@ -44,6 +44,21 @@ enum LiveTVChannelRelevanceHostChecks {
 
     static func main() {
         let flood = espnFlood()
+        let asciiBoundaries = (UInt8(0)...127).flatMap { byte in
+            [String(decoding: [byte], as: UTF8.self), String(decoding: [65, byte, 90], as: UTF8.self)]
+        }
+        let mixedUnicode = ["Montréal", "ÉSPN+", "ＮＢＡ １", "L’été", "a\u{301}+b", "i\u{307}", "📺 Sports", "ß ＵＳ: A&B"]
+        for input in asciiBoundaries + mixedUnicode + names(flood) {
+            let reference = input.folding(options: [.caseInsensitive, .diacriticInsensitive],
+                                          locale: Locale(identifier: "en_US_POSIX"))
+                .replacingOccurrences(of: "+", with: " plus ")
+                .replacingOccurrences(of: "&", with: " and ")
+                .replacingOccurrences(of: "'", with: "")
+                .replacingOccurrences(of: "\u{2019}", with: "")
+                .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            check(LiveTVChannelRelevance.tokens(input) == reference,
+                  "token parity for \(input.debugDescription)")
+        }
 
         // ESPN: the linear network first (higher quality first), then its family, then
         // other ESPN-named channels, then event feeds, then category-only matches.

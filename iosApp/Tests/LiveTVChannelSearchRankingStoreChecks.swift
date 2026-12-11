@@ -67,6 +67,11 @@ enum LiveTVChannelSearchRankingStoreChecks {
         // Filters still apply before ranking.
         let sports = try await store.searchCandidates(providerID: provider, query: "ESPN", category: "US| Sports", limit: 100).unwrap()
         check(sports.count == 7, "category filter kept: \(sports.count)")
+        guard let favoriteNetwork = sports.first, let favoriteEvent = rows.first else { throw MissingValue() }
+        try await store.replaceFavorites([favoriteNetwork.id, favoriteEvent.id], providerID: provider)
+        let filtered = try await store.searchCandidates(providerID: provider, query: "ESPN", favoritesOnly: true,
+                                                         limit: 100, hiddenCategories: ["US| ESPN+ EVENTS"]).unwrap()
+        check(filtered.map(\.id) == [favoriteNetwork.id], "selective search applies favorites and visibility together")
         let none = await store.searchCandidates(providerID: provider, query: "  ", limit: 10)
         check(none == nil, "blank query is not a ranked search")
 

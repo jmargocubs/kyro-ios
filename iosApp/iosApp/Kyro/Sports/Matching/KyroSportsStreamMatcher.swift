@@ -197,7 +197,8 @@ enum KyroSportsStreamMatcher {
         request: KyroSportsStreamMatchRequest,
         index: KyroSportsChannelIndex,
         guide: EPGIndex?,
-        guideKeys: [String: [Int32]]?
+        guideKeys: [String: [Int32]]?,
+        preparedGuideRows: GuideRows? = nil
     ) -> KyroSportsStreamMatchResult {
         let started = DispatchTime.now().uptimeNanoseconds
         let game = request.game
@@ -222,7 +223,8 @@ enum KyroSportsStreamMatcher {
 
         // 1. Guide programmes around the event that may name a participant.
         if let guide, let guideKeys {
-            let read = guideRows(guide: guide, interval: interval, context: context)
+            // Prepared rows belong to this exact guide snapshot and request.
+            let read = preparedGuideRows ?? guideRows(guide: guide, interval: interval, context: context)
             if read.cancelled || Task.isCancelled { return finish(emptyResult(for: request, guide: guide, cancelled: true)) }
             let rows = read.rows
             diagnostics.guideRows = rows.count
@@ -301,7 +303,7 @@ enum KyroSportsStreamMatcher {
 
     // MARK: Guide retrieval
 
-    struct GuideRows {
+    struct GuideRows: Sendable {
         var rows: [(key: String, program: EPGProgram)] = []
         var strongRows = 0
         var weakRows = 0
@@ -1209,9 +1211,16 @@ enum KyroSportsStreamMatcher {
     /// Guide channel keys with a programme around the event that may name a participant. These
     /// are normalized guide IDs, so the indexed catalog can retrieve exactly the airing channels.
     static func guideCandidateKeys(guide: EPGIndex, request: KyroSportsStreamMatchRequest) -> [String] {
+        guideCandidateKeys(in: prepareGuideRows(guide: guide, request: request))
+    }
+
+    static func prepareGuideRows(guide: EPGIndex, request: KyroSportsStreamMatchRequest) -> GuideRows {
         let context = MatchContext(game: request.game)
-        guard context.isMatchable else { return [] }
-        let read = guideRows(guide: guide, interval: eventInterval(for: request.game, request: request), context: context)
+        guard context.isMatchable else { return GuideRows() }
+        return guideRows(guide: guide, interval: eventInterval(for: request.game, request: request), context: context)
+    }
+
+    static func guideCandidateKeys(in read: GuideRows) -> [String] {
         guard !read.cancelled else { return [] }
         var seen = Set<String>()
         return read.rows.compactMap { seen.insert($0.key).inserted ? $0.key : nil }

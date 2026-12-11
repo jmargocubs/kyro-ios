@@ -106,7 +106,7 @@ SwiftAssRenderer, SwiftLibass, and local ASS rendering
   SwiftLibass 1.4.0 (MIT)
   Source and rebuild script: https://github.com/mihai8804858/swift-libass/tree/6513c488e377a26c06db327fb2acfc2653a041d5
   Transitive Swift packages: Combine Schedulers 1.2.2, Concurrency Extras
-  1.4.1, and IssueReporting from xctest-dynamic-overlay 1.13.1, all MIT;
+  1.4.1, and Swift Issue Reporting 2.1.0, all MIT;
   their notices are included.
   libass 0.17.3: ISC
   Fontconfig 2.15.0: permissive notices in Fontconfig.txt
@@ -122,9 +122,17 @@ SwiftAssRenderer, SwiftLibass, and local ASS rendering
   records a builder revision and native source tags matching its documented
   versions; upstream does not publish byte-for-byte binary build provenance.
 
-  FriBidi is statically linked. App and library source, a revision
-  manifest, and instructions for rebuilding with a modified library are
-  published as Silo-source-<app-commit>.tar.gz at:
+  FriBidi is statically linked. For Kyro X iOS sideload releases, the complete
+  matching Corresponding Source archive — including the reviewed app snapshot,
+  patched AetherEngine, pinned FFmpegBuild recipe and upstream sources, and
+  SwiftLibass with pinned FriBidi 1.0.14 source and rebuild/relink scripts — is
+  published as Kyro-X-iOS-v<version>-Build<build>-Source.tar.gz alongside each
+  binary release at:
+  https://github.com/jmargocubs/feather-apps/releases
+  and is linked directly behind Settings > About > Source Code. Kyro X iOS
+  release binaries link an ios-arm64 libfribidi.a rebuilt directly from that
+  included FriBidi 1.0.14 source via scripts/build-ios-fribidi.sh. Upstream Silo
+  releases publish Silo-source-<app-commit>.tar.gz at:
   https://github.com/Silo-Server/silo-apple/releases
   Each TestFlight build places the archive on its vX.Y.Z-beta.<build>
   release (earlier builds used a source-<app-commit> release), and each

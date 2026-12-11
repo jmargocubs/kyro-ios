@@ -14,6 +14,9 @@ with TemporaryDirectory() as scratch:
     (app / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleIdentifier": "com.cubbiestream.kyro.rooms",
         "CFBundleExecutable": "Fixture",
+        "CFBundleShortVersionString": "1.0.166",
+        "CFBundleVersion": "22",
+        "MinimumOSVersion": "18.0",
     }))
     (app / "Fixture").write_bytes(b"fake executable")
     (app / "asset").write_bytes(b"legitimate resource")
@@ -24,6 +27,13 @@ with TemporaryDirectory() as scratch:
     with ZipFile(output) as archive:
         assert archive.read("Payload/Fixture.app/asset") == b"legitimate resource"
         assert not any("._asset" in name or ".DS_Store" in name for name in archive.namelist())
+    for version, build in [("1.0.167", "22"), ("1.0.166", "23")]:
+        try:
+            tool["verify_release"](output, version, build)
+        except ValueError as error:
+            assert "Unexpected Kyro version, build, or minimum iOS" in str(error)
+        else:
+            raise AssertionError("verified the wrong version or build")
     try:
         tool["package"](app, output)
     except FileExistsError:
@@ -57,6 +67,7 @@ with TemporaryDirectory() as scratch:
         subprocess.run(["/usr/bin/xcrun", "--sdk", "iphoneos", "clang", "-arch", "arm64",
                         "-miphoneos-version-min=18.0", "-dynamiclib", "-x", "c", "-", "-o", str(binary)],
                        input="int kyro_fixture(void) { return 15; }", text=True, check=True)
+        (app / "Fixture").write_bytes(binary.read_bytes())
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(framework)],
                        capture_output=True, check=True)
         unsigned = root / "normalized.zip"
@@ -83,7 +94,9 @@ with TemporaryDirectory() as scratch:
             pass
         else:
             raise AssertionError("accepted a stale seal without normalization")
-        tool["package"](app, unsigned, normalize_signatures=True)
+        evidence = tool["package"](app, unsigned, normalize_signatures=True, release=("1.0.166", "22"))
+        assert evidence["executables_verified"] == 2 and evidence["size_bytes"] == unsigned.stat().st_size
+        assert tool["verify_release"](unsigned, "1.0.166", "22") == evidence
         assert binary.read_bytes() == original and (framework / "_CodeSignature/CodeResources").is_file()
         prefix = f"Payload/Fixture.app/Frameworks/{framework.name}"
         with ZipFile(unsigned) as archive:

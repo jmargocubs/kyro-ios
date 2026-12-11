@@ -1,5 +1,10 @@
 # Kyro Development, Integration & Release Workflow
 
+> Historical workflow snapshot. The old branch/worktree layout and release
+> approval instructions below are not active. Use [AGENTS.md](../../AGENTS.md)
+> and the [current iOS roadmap](../../ROADMAP.md) for local `main`, private
+> owner builds and the separate public release workflow.
+
 **Last Updated:** 2026-11-17  
 **Tracking System Version:** 1.1.0
 

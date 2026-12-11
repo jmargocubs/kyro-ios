@@ -409,18 +409,17 @@ enum KyroSportsScheduleRow: Identifiable, Equatable, Sendable {
 }
 
 enum KyroSportsScheduleLayout {
-    /// Keep in-progress schedule cards visible even if Live Now has no verified stream.
-    /// Only the remaining games get league disclosure rows.
+    /// Live Now owns the carousel. Every schedule event, including live events without a
+    /// verified stream, belongs to its league. Collapsing that league hides all its game cards.
     static func disclosureRows(for schedule: [KyroSportsGame], order: [KyroSportLeague],
                                expanded: Set<KyroSportLeague>) -> [KyroSportsScheduleRow] {
         var visible: [KyroSportsScheduleRow] = []
-        var remaining: [KyroSportLeague: [KyroSportsGame]] = [:]
+        var byLeague: [KyroSportLeague: [KyroSportsGame]] = [:]
         for game in schedule {
-            if game.status.isLive { visible.append(.game(game)) }
-            else { remaining[game.league, default: []].append(game) }
+            byLeague[game.league, default: []].append(game)
         }
         for league in order {
-            guard let games = remaining.removeValue(forKey: league) else { continue }
+            guard let games = byLeague.removeValue(forKey: league) else { continue }
             visible.append(.sportHeader(league, gameCount: games.count))
             if expanded.contains(league) { visible.append(contentsOf: games.map(KyroSportsScheduleRow.game)) }
         }

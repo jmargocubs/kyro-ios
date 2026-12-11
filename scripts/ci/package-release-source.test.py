@@ -93,6 +93,87 @@ class ReleaseSourceTests(unittest.TestCase):
                 self.assertEqual(local, original.replace("\ncheckout\n", "\n"))
                 self.assertIn(prefix + "REBUILD.md", archive.getnames())
 
+    def test_kyro_subtitle_archive_has_dependency_only_ios_instructions(self):
+        pins = self.resolved["pins"] + [{
+            "identity": "swift-ass-renderer",
+            "location": "https://github.com/mihai8804858/swift-ass-renderer",
+            "state": {"revision": "a" * 40},
+        }]
+        resolved = json.dumps({"pins": pins})
+        read_text = Path.read_text
+        with tempfile.TemporaryDirectory() as scratch, patch.object(
+                Path, "read_text", autospec=True, side_effect=(
+                    lambda path: resolved if path == release_source.ROOT / release_source.RESOLVED
+                    else read_text(path)
+                )), patch.object(release_source, "urlopen", side_effect=self.source_response):
+            output = release_source.package_kyro_subtitle_sources(Path(scratch))
+            with tarfile.open(output) as archive:
+                prefix = "Kyro-subtitle-source/"
+                manifest = json.load(archive.extractfile(prefix + "revisions.json"))
+                self.assertNotIn("app_revision", manifest)
+                self.assertEqual(set(manifest["packages"]), {"swift-libass", "swift-ass-renderer"})
+                self.assertFalse(any(name.startswith(prefix + "app/") for name in archive.getnames()))
+                instructions = archive.extractfile(prefix + "REBUILD.md").read().decode()
+                for marker in ("dependency inputs only", "generic/platform=iOS", "preGenCommand",
+                               "LD_GENERATE_MAP_FILE=YES", "no exact build manifest"):
+                    self.assertIn(marker, instructions)
+
+    def test_kyro_ios_release_archive_unifies_sanitized_app_and_pinned_dependencies(self):
+        self.resolved["pins"].extend([
+            {"identity": "swift-ass-renderer", "location": "https://github.com/mihai8804858/swift-ass-renderer",
+             "state": {"revision": "a" * 40}},
+            {"identity": "ffmpegbuild", "location": "https://github.com/superuser404notfound/FFmpegBuild",
+             "state": {"revision": release_source.KYRO_MEDIA_BUILDER}},
+        ])
+        build_sh = b"#!/bin/sh\necho build\n"
+        patch_bytes = b"diff --git a/x b/x\n"
+        record = "\n".join([
+            *(f"{name} {ver} {rev}" for name, ver, _, rev in release_source.KYRO_MEDIA_INPUTS),
+            f"build.sh sha256 {release_source.hashlib.sha256(build_sh).hexdigest()}",
+            f"patches/fix.patch sha256 {release_source.hashlib.sha256(patch_bytes).hexdigest()}",
+        ]).encode()
+
+        def release_response(url, **kwargs):
+            if url.endswith("/" + release_source.KYRO_MEDIA_BUILDER):
+                buffer = io.BytesIO()
+                with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+                    for name, data in {"source/BUILD-INFO.txt": record,
+                                       "source/build.sh": build_sh,
+                                       "source/patches/fix.patch": patch_bytes}.items():
+                        member = tarfile.TarInfo(name)
+                        member.size = len(data)
+                        archive.addfile(member, io.BytesIO(data))
+                buffer.seek(0)
+                return buffer
+            return self.source_response(url, **kwargs)
+
+        original_run = release_source.subprocess.run
+        with tempfile.TemporaryDirectory() as scratch, patch.object(
+                release_source, "urlopen", side_effect=release_response), patch.object(
+                release_source.subprocess, "run") as run_mock:
+            def selective_run(cmd, *args, **kwargs):
+                if cmd[:2] == ["git", "apply"]:
+                    return None
+                return original_run(cmd, *args, **kwargs)
+
+            run_mock.side_effect = selective_run
+            output = release_source.package_kyro_ios_release(
+                release_source.ROOT, Path(scratch), "1.0.166", "23")
+            self.assertEqual(output.name, "Kyro-X-iOS-v1.0.166-Build23-Source.tar.gz")
+            with tarfile.open(output) as archive:
+                prefix = "Kyro-X-iOS-v1.0.166-Build23-Source/"
+                names = set(archive.getnames())
+                self.assertIn(prefix + "app/iosApp/project.yml", names)
+                self.assertNotIn(prefix + "app/AGENTS.md", names)
+                self.assertFalse(any(n.startswith(prefix + "app/docs/kyro-development/") for n in names))
+                self.assertIn(prefix + "REBUILD.md", names)
+                manifest = json.load(archive.extractfile(prefix + "revisions.json"))
+                self.assertEqual(manifest["release_tag"], "kyro-x-ios-v1.0.166-build23")
+                self.assertEqual(manifest["AetherEngine"]["revision"], release_source.KYRO_ENGINE)
+                self.assertEqual(len(manifest["AetherEngine"]["local_patches_in_order"]), 2)
+                self.assertEqual(set(manifest["media_upstream"]), {"FFmpeg", "dav1d", "zimg", "libzvbi"})
+                self.assertEqual(len(manifest["subtitle_libraries"]), 6)
+
     def test_revision_drift_blocks_publication_before_downloads(self):
         self.resolved["pins"][0]["state"]["revision"] = "0" * 40
         with tempfile.TemporaryDirectory() as scratch, patch.object(release_source, "urlopen") as fetch:

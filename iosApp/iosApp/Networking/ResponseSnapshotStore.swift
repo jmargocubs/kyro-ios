@@ -81,7 +81,7 @@ enum ResponseSnapshotStore {
                       let value = try? JSONDecoder().decode(type, from: data) else { return nil }
                 return (key, value)
             }
-            #if os(iOS)
+            #if os(iOS) || KYRO_ROOMS_PERFORMANCE_HOST_TESTS
             // A launch waits here with several megabytes to decode, so every core takes a share.
             var results = [(key: String, value: Any)?](repeating: nil, count: files.count)
             results.withUnsafeMutableBufferPointer { buffer in

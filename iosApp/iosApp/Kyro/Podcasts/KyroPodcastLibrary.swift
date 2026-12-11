@@ -296,16 +296,20 @@ final class KyroPodcastLibrary {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let progressWriter: PodcastProgressWriter
     @ObservationIgnored private let disk: PodcastCacheDisk
+    @ObservationIgnored private let feedService: PodcastFeedService
     @ObservationIgnored private var cache: [String: PodcastFeedCache] = [:]
     @ObservationIgnored private var automaticCursor = ""
-    @ObservationIgnored private var automaticChecked: [String: Date] = [:]
+    @ObservationIgnored private var automaticRetry = PodcastRefreshRetry()
+    @ObservationIgnored private var requestSerial = 0
+    @ObservationIgnored private var appliedRequest: [String: Int] = [:]
     @ObservationIgnored private var lastAutomaticPass: Date?
     /// Build 146: told when the listener marks an episode played or unplayed,
     /// so the player keeps that choice for the episode that is playing.
     @ObservationIgnored var onMark: ((PodcastEntry, Bool) -> Void)?
 
-    init(defaults: UserDefaults = .standard, base: URL? = nil) {
+    init(defaults: UserDefaults = .standard, base: URL? = nil, feedService: PodcastFeedService = .shared) {
         self.defaults = defaults
+        self.feedService = feedService
         let base = base ?? URL.applicationSupportDirectory.appendingPathComponent("KyroPodcasts", isDirectory: true)
         progressWriter = PodcastProgressWriter(defaults: defaults, key: Self.progressKey,
                                                recentFile: base.appendingPathComponent("positions.json"))
@@ -352,7 +356,7 @@ final class KyroPodcastLibrary {
         }
         let starter = PodcastShow(id: PodcastAddress.fingerprint(address.absoluteString), feed: address, title: "",
             portableFeed: fromDirectory && PodcastAddress.portable(address) ? address : nil)
-        let result = try await PodcastFeedService.shared.load(starter, cached: nil, maxAge: 0)
+        let result = try await feedService.load(starter, cached: nil, maxAge: 0)
         try Task.checkCancellation()
         if let existing = shows.first(where: {
             $0.feed == result.address || $0.feed == result.documentAddress ||
@@ -387,6 +391,9 @@ final class KyroPodcastLibrary {
         }
         episodes[show.id] = nil
         cache[show.id] = nil
+        automaticRetry.succeeded(show.id)
+        // Reject an in-flight request if this ID is subscribed again.
+        appliedRequest[show.id] = requestSerial
         Task { await disk.remove(show.id) }
         persist()
     }
@@ -489,17 +496,18 @@ final class KyroPodcastLibrary {
         saveRestoredMetadata()
     }
 
-    func refresh(_ show: PodcastShow, maxAge: TimeInterval = 0) async throws {
+    func refresh(_ show: PodcastShow, maxAge: TimeInterval = 0, force: Bool = false) async throws {
         guard isSubscribed(show) else { return }
         await restore(show)
         guard let current = shows.first(where: { $0.id == show.id }) else { return }
         let existing = cache[show.id]
-        if existing?.isUsable(for: current.feed, maxAge: maxAge) == true { return }
-        // Build 144: an outdated notes format is refetched once in full.
-        let notesCurrent = existing?.notesFormat == PodcastFeedCache.notesFormat
-        let result = try await PodcastFeedService.shared.load(current, cached: existing, maxAge: notesCurrent ? maxAge : 0)
+        if !force, existing?.isUsable(for: current.feed, maxAge: maxAge) == true { return }
+        requestSerial += 1
+        let serial = requestSerial
+        let result = try await feedService.load(current, cached: existing, maxAge: maxAge, force: force)
         try Task.checkCancellation()
-        guard isSubscribed(current) else { return }
+        guard shows.first(where: { $0.id == current.id })?.feed == current.feed,
+              serial > (appliedRequest[show.id] ?? 0) else { return }
         if let duplicate = shows.first(where: {
             $0.id != show.id && ($0.feed == result.address || $0.feed == result.documentAddress ||
                 result.documentAddress != nil && cache[$0.id]?.documentAddress == result.documentAddress)
@@ -511,6 +519,8 @@ final class KyroPodcastLibrary {
                 unsubscribe(duplicate)
             } else { return }
         }
+        appliedRequest[show.id] = serial
+        automaticRetry.succeeded(show.id)
         accept(result)
         if let index = shows.firstIndex(where: { $0.id == show.id }), shows[index] != result.show {
             shows[index] = result.show
@@ -537,29 +547,36 @@ final class KyroPodcastLibrary {
         let interval = automatic ? Double(preferences.refreshHours) * 3600 : 0
         let sorted = shows.sorted { $0.id < $1.id }
         let rotated = sorted.filter { $0.id > automaticCursor } + sorted.filter { $0.id <= automaticCursor }
+        let now = Date()
         let candidates = automatic ? Array(rotated.filter {
-            Date().timeIntervalSince(automaticChecked[$0.id] ?? .distantPast) >= interval
+            automaticRetry.isDue($0.id, now: now) && cache[$0.id]?.isUsable(for: $0.feed, maxAge: interval, now: now) != true
         }.prefix(8)) : sorted
         var failures: [String: String] = [:]
+        var attempted = 0
         // Small parallel batches, with a hard per-operation bound.
         for index in stride(from: 0, to: candidates.count, by: 3) {
             if Task.isCancelled { break }
             let batch = candidates[index..<min(index + 3, candidates.count)]
-            await withTaskGroup(of: (String, String?).self) { group in
+            await withTaskGroup(of: (String, String?, Bool).self) { group in
                 for show in batch {
                     group.addTask { @MainActor in
-                        do { try await self.refresh(show, maxAge: interval); return (show.id, nil) }
-                        catch { return (show.id, error.localizedDescription) }
+                        do { try await self.refresh(show, maxAge: interval, force: !automatic); return (show.id, nil, false) }
+                        catch { return (show.id, error.localizedDescription, Task.isCancelled || error is CancellationError) }
                     }
                 }
-                for await (id, failure) in group { if let failure { failures[id] = failure } }
+                for await (id, failure, cancelled) in group where !cancelled {
+                    attempted += 1
+                    if let failure {
+                        failures[id] = failure
+                        if shows.contains(where: { $0.id == id }) { automaticRetry.failed(id, at: Date()) }
+                    }
+                }
             }
             if automatic {
                 automaticCursor = batch.last?.id ?? automaticCursor
-                for show in batch { automaticChecked[show.id] = Date() }
             }
         }
-        return (candidates.count, failures)
+        return (attempted, failures)
     }
 
     /// Build 144: a cached feed parsed before notes kept their formatting.
