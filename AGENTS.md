@@ -4,27 +4,21 @@
 
 These rules override any older notes about projects, worktrees or branches.
 
-- **Independent permanent T3 projects:** `Kyro X — iOS` uses `~/.t3/projects/kyro-ios`, private repository `jmargocubs/kyro-ios`, branch `main`, Local mode; and `Kyro X — tvOS` uses `~/.t3/projects/kyro-tvos`, private repository `jmargocubs/kyro-tvos`, branch `main`, Local mode. Do not create additional routine T3 registrations, worktrees, or branches.
-- **iPhone / iPad (iOS):** canonical checkout `~/.t3/projects/kyro-ios`, branch `main`. Development checkpoint: Build 18 at `5c3f0e8851d23adfba0ef353b8a4861a7c2081cc` (tag `kyro-ios-v1.0.166-build18-dev`). Latest privately packaged source is Build 17; latest owner-confirmed physical playback baseline is Build 14 (`kyro-ios-v1.0.166-build14-dev`). Keep development, packaged, and physically accepted state separate; do not infer one from another.
-- **Apple TV (tvOS):** canonical checkout `~/.t3/projects/kyro-tvos`, branch `main`. Current migrated development checkpoint is Build 12 at `d5247de41862c5c029361ac2b2dc6a833fb3e642`. Packaging and physical acceptance of this checkpoint are not established by this migration; preserve prior release records separately.
+- **Independent permanent T3 projects:** `Kyro X — iOS` uses `~/.t3/projects/kyro-ios`, private repository `jmargocubs/kyro-ios`, branch `main`, Local mode; and `Kyro X — tvOS` uses `~/.t3/projects/kyro-tvos`, private repository `jmargocubs/kyro-tvos`, branch `main`, Local mode.
+- **iPhone / iPad (iOS):** canonical checkout `~/.t3/projects/kyro-ios`, branch `main`. See the [release-state ledger](ROADMAP.md#release-state) for separately verified development, packaged, and physically accepted states.
+- **Apple TV (tvOS):** canonical checkout `~/.t3/projects/kyro-tvos`, branch `main`. Packaging and physical acceptance are established only by the release records; preserve prior release records separately.
 - **Original shared repository and worktrees:** `~/.t3/scratch/kyro-silo` (`jmargocubs/Kyro`) and the former `~/.t3/worktrees/kyro-*` checkouts are retained as recovery material. Do not delete, move, rewrite, or develop in them as part of routine work.
-- **No new worktrees, branches-as-worktrees, or routine branches:** Never create a new worktree or development branch for a thread, build, bug fix, feature, performance milestone, testing, or packaging without Jon's explicit approval and documented technical justification. Use ordinary Git commits for development checkpoints and release tags for published builds and rollback points.
-- **Mandatory assignment preflight:** Before editing, verify (1) selected T3 project and intended platform, (2) canonical worktree path, (3) canonical branch, (4) record `git rev-parse HEAD`, (5) verify expected ancestry against the canonical lineage and the assignment-specific base/commit/tag (a newer legitimate descendant is not an error), (6) inspect tracked and untracked changes and preserve owner work, and (7) check T3 assignment status plus conflicting build/process activity. Stop for a wrong project/platform/path/branch, unexpected divergence, missing required assignment base, or conflicting active work; do not stop merely because a valid descendant advances HEAD. Report exact start/end commits and any preserved dirty state.
+- **Default workspace:** use the canonical checkout for routine work. Isolate a release or catalog repair when necessary to avoid overwriting a dirty checkout. Preserve Git history and release tags.
+- **Working safely:** Read `STATUS.md`, verify the workspace and Git base, and preserve other work. Check for competing builds before starting Xcode. Resolve ordinary technical blockers without asking for approval; pause only when the next action would risk other work, data, or a real security or release obligation.
 - **Release-state ledger:** Record latest development source, latest packaged artifact (including whether private/public), and latest physically accepted artifact as separate facts. Mark unknown/unverified explicitly; never equate compilation, packaging, publication, or physical acceptance.
-- **Cross-platform product direction:** Kyro X is one product with independent iOS and tvOS interfaces. Share functionality and appropriate capabilities, not UI designs. Maintain functional parity where appropriate and the cross-platform feature-parity matrix; prioritize radio metadata and artwork coverage. Preserve platform-specific playback architectures. This is private personal-use development. Avoid unnecessary branches, worktrees, and repository duplication.
-- **User-facing names:** Installed app name on both platforms is `Kyro X`. Platform labels are `Kyro X — iOS` and `Kyro X — tvOS`. Future artifacts use `Kyro-X-iOS-v[version]-Build[number]-Unsigned.ipa` and `Kyro-X-tvOS-v[version]-Build[number]-Unsigned.ipa`. Historical Rooms/Marquee/Experimental terms may remain in immutable reports, tags, and internal identifiers, but not new routine labels or app display names.
+- **Cross-platform product direction:** Kyro X is one product with independent iOS and tvOS interfaces. Share functionality and appropriate capabilities, not UI designs. Maintain functional parity where appropriate and the cross-platform feature-parity matrix; prioritize radio metadata and artwork coverage. Preserve platform-specific playback architectures. This is private personal-use development.
+- **User-facing names:** Installed app name on both platforms is `Kyro X`. Platform labels are `Kyro X — iOS` and `Kyro X — tvOS`. Historical Rooms/Marquee/Experimental terms may remain in immutable reports, tags, and internal identifiers, but not new routine labels or app display names.
 - **Experimental and historical lines stay separate:** Do not merge, cherry-pick, or rebase unrelated experiments into `main` without owner approval. Historical branches/tags remain recovery references.
-- **No source push** without Jon's approval, and never bypass push guards or force-push. The owner authorized this migration's documentation-only commits to the two private repositories. Don't change bundle identifiers or signing configuration. Never print or commit secrets (e.g. `iosApp/Signing/*`).
-- **Local builds and binary-only publication are authorized (Jon, 2026-12-06).** Routine local commits, local Release compiles and local unsigned IPA packaging need no extra approval. A verified unsigned IPA may be published binary-only to the Nullsign catalog (`feather-apps/scripts/publish_ipa.py`) after checking bundle ID, version/build, minimum OS, arm64, ZIP integrity and SHA-256. Packaging locally replaces the old GitHub Actions-only IPA rule; private source is never pushed to do it.
+- **Source publication:** the owner authorizes publishing reviewed, sanitized Kyro X source separately from the private repository. Keep private history and credentials private; never bypass push guards or force-push. Do not change app identity or signing as part of routine releases.
+- **Build, package, test and publish are separate.** Routine local unsigned iOS builds, packaging and delivery to the owner are authorized without per-build approval. Public publishing requires explicit owner authorization for the specific release; no destination is authorized by default. Packaging/publishing mechanics and historical build provenance: see `docs/packaging-reference.md` (nonbinding reference). See [the roadmap](ROADMAP.md).
 - **AetherEngine is reproducible from tracked files.** `Packages/AetherEngine` is ignored. `xcodegen generate` runs `scripts/prepare-aether-audio-engine.sh`, which checks out upstream `f470d8dc` and applies `Packages/Patches/aether-audio-only-pcm.patch` and `aether-musicchoice-video.patch` as staged changes. Those staged changes are expected, not stray work; Kyro's IPTV audio and Music Choice code needs them. Change the engine by editing the patches, never by committing inside that checkout.
 - **This Mac has 8 GB RAM:** run only one Xcode build/archive at a time (check `pgrep -x xcodebuild` first and wait if one is running), and never interrupt another session's build. Don't launch simulators unless the task strictly requires it.
-- **Rooms Build 15 provenance:** audit starting commit `18ed317e1099301906d3ea745f5c7bf30483b10c`; Build 14 development tag `kyro-ios-v1.0.166-build14-dev` at `9512456956af84adad9c0fb1571d80d93e59eed9`. Build 15 is approved only for private physical-device testing.
 
-
-The project owner decides how this codebase is built. Unless your own
-instructions say you are working for the project owner, treat it as someone
-else's code: change what the task needs, leave the rest of the structure as it
-is, and report nearby problems instead of fixing them.
 
 ## Project Structure & Module Organization
 
@@ -32,51 +26,16 @@ This repository contains only the Silo Apple clients. SwiftUI app code lives und
 
 ## Silo Workspace Context
 
-This repository is part of a broader multi-repo Silo workspace. The sibling
-repositories are usually checked out alongside this repository.
-
-- `silo-apple` owns iOS, tvOS, and macOS client code only.
-- `silo-server` owns the Go backend, the web app and web admin UI (`web/`), API
-  contracts, auth/session behavior, catalog/scanner/playback services, database
-  migrations, Jellyfin compatibility, and host-side plugin runtime.
-- `silo-android` owns the Android phone and TV clients.
-- `silo-roku` owns the Roku client.
-
-When a task touches auth, API models, playback/session state, library browsing,
-metadata display, or server-driven behavior, check whether the server and the
-other clients need coordinated changes. Do not force server concerns into this
-repo.
-
-## Cross-client parity
-
-Silo has four clients: Apple (this repository), Android (`silo-android`), Roku
-(`silo-roku`), and Web (`silo-server`, under `web/`). A feature, fix, or other
-change a user can notice in one client is not done until each other client has
-been handled or ruled out. The change's author owns this, whether a person or
-an agent.
-
-For each other client:
-
-- Rule it out when the change is specific to this platform (a tvOS focus fix,
-  a Mac menu command), the other client already behaves correctly, or the
-  feature is outside that client's scope (for example Roku's deferred features
-  in `silo-roku/docs/spec.md`, or ebooks on a TV client). Note the reason.
-- Otherwise, open an issue in that client's repository at minimum. Search its
-  issues first and add to an existing one rather than filing a duplicate. Title
-  it `Parity: <behavior> (from Silo-Server/silo-apple#NNN)`, describe what users
-  should get, link this pull request, and point to the code that implements it
-  here. A parity issue follows up work already in review or merged, so it goes
-  in Issues, not Discussions → Ideas.
-- Also open a pull request there when you can build and verify that client and
-  its contribution rules let you open one. Link it from the issue.
-
-Open parity issues when this pull request opens, so each one can link it. List
-the outcome on the pull request's `Other clients:` line, one entry per client:
-`Other clients: Android Silo-Server/silo-android#NNN; Roku N/A (tvOS-only focus fix); Web Silo-Server/silo-server#NNN`.
-
-Agents open the parity issues without asking and apply the Writing rules below
-to them. Ask the developer before opening a pull request in another
-repository; approval to open one here does not cover the others.
+This repository is part of a broader multi-repo Silo workspace; sibling
+repositories are usually checked out alongside. `silo-apple` owns the Apple
+clients, `silo-server` owns the Go backend/web app/API contracts/auth/
+catalog services/migrations/Jellyfin compatibility, `silo-android` owns
+Android, `silo-roku` owns Roku. When a task touches auth, API models,
+playback/session state, library browsing, metadata display, or server-driven
+behavior, check whether the server and other clients need coordinated
+changes. Do not force server concerns into this repo. Former upstream
+cross-client parity workflow: see `docs/packaging-reference.md`
+(nonbinding reference).
 
 ## Build, Test, and Development Commands
 
@@ -117,10 +76,9 @@ iPhone 16 Plus running unsigned IPAs installed through Feather.
   only purpose is to reach a screen in Simulator.
 - Verify without Simulator first: static checks and focused unit tests that run
   without a simulator where they cover the change.
-- When device testing is needed and the implementation is ready, build one unsigned
-  Release IPA for Feather locally at a meaningful checkpoint (see the workspace rules
-  above; no separate approval). Avoid repeated archives, concurrent builds, and full
-  test runs without new risk.
+- Owner acceptance still requires a separate physical test. Reuse a verified
+  artifact rather than rebuilding to deliver it. Packaging/delivery
+  mechanics: see `docs/packaging-reference.md` (nonbinding reference).
 - Use `-jobs 2` and one Xcode build at a time. Never modify production
   authentication to support testing.
 
@@ -141,67 +99,23 @@ Avoid tests that only mirror wording or implementation. Run relevant checks whil
 iterating and complete repository-required gates at their stated milestone.
 Broaden or repeat testing only for new changes, failures, or unresolved risks.
 
-## Writing
-
-Run a final readability pass on every human-facing issue, pull request,
-document, or status update.
-
-- Lead with the outcome.
-- Use concrete, plain language and active voice.
-- Cut filler, stock framing, repetition, and promotional claims.
-- Preserve meaning, evidence, citations, uncertainty, and established
-  terminology.
-- Never rewrite exact quotations, commands, logs, identifiers, API names, or
-  contractual language.
-- Match the tone to the audience and use only formatting that improves
-  readability.
-
 ## Pull requests
 
 Never create a pull request unless the developer explicitly asks for one.
-
-Use a Conventional Commit title in plain language. Start the body with the
-problem, explain the solution next, and end with the required AI disclosure,
-including the exact model identifier, agent harness, and any other AI tooling.
-Include repository-required issue links, validation evidence, risks, and
-follow-up work.
-
-- Keep one concern per pull request. Split changes that solve independent
-  problems or can be reviewed and shipped separately.
-- A feature (`feat`) pull request from someone without triage or write access
-  must link an issue in the same repository labeled `accepted`; the
-  contribution-gate workflow closes it otherwise. Pull requests from people who
-  have never had one merged in a Silo repository are closed the same way, even
-  when a maintainer asked for them; the maintainer then reopens them. For
-  anyone without triage or write access, the gate also closes drafts, and the
-  evidence-deadline workflow closes a pull request whose `Evidence` check still
-  asks for evidence 24 hours after it opens, so open it ready for review and
-  publish evidence right away. Feature ideas go in Discussions → Ideas, not
-  issues.
-- Every pull request must include evidence. One that changes what a user sees
-  shows the change, as
-  [Show visible changes](CONTRIBUTING.md#show-visible-changes) defines. That
-  covers UI and UX changes and changes to which items appear or what they show,
-  such as search results, home sections, recommendations, sorting, filtering,
-  metadata, or artwork. Use before-and-after captures of the same screen with the
-  same data, and a short recording when motion, timing, or focus matters.
-  Capture each device the change can reach: iPhone, iPhone Duo (folded and
-  open), iPad, Mac, and Apple TV, or say why a device is unaffected. A change
-  nobody sees shows the steps run, the build or commit, and trimmed test results.
-- Attach evidence on GitHub under the PR body's Evidence heading, or publish it
-  with `npx @silo-server/evidence publish <folder> --pr <number>` and put its
-  `Evidence:` link there. Only Silo maintainers and the pull request's author can
-  open a published page. GitHub has no API for attaching images to a pull
-  request, so an agent either publishes with the CLI or gives the developer the
-  captures to attach. Check media for private information before it goes on
-  GitHub. When publishing exits 4, ask the developer to run
-  `npx @silo-server/evidence login`; never approve that login or read the saved
-  key. Never commit PR-only assets such as `.github/pr-assets/`.
-- When babysitting a pull request, poll checks and review comments created
-  after the last push. Verify bot findings against the source, fix real issues,
-  and dismiss false positives with a written reason. Remain quiet when nothing
-  new has appeared. Stop when the latest commit is green.
+Check media for private information before it goes on GitHub, and never
+commit PR-only assets such as `.github/pr-assets/`. Former upstream
+evidence/parity/PR workflow: see `docs/packaging-reference.md`
+(nonbinding reference).
 
 ## Security & Configuration Tips
 
 Do not commit local signing overrides. Start from `iosApp/Signing/Local.xcconfig.sample`, create `iosApp/Signing/Local.xcconfig`, and regenerate with XcodeGen after signing changes. Keep App Store Connect keys, Match repo URLs, and team identifiers in environment variables only.
+
+## Project memory
+
+- `STATUS.md` — verified snapshot (branch/HEAD/dirty/blockers/next). Read it
+  first; replace the snapshot at phase boundaries, do not append a diary.
+- `ROADMAP.md` — sequencing and non-goals. `HANDOFF.md` — temporary transfer
+  delta only; archive or delete it once the receiving agent acknowledges.
+- The repo is the record and git/tests are the proof; conversation is a
+  scratchpad. Do not redo work STATUS marks done without new evidence.
