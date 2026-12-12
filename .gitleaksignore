@@ -22,7 +22,7 @@ iosApp/iosApp/Kyro/Notifications/KyroNotificationService.swift:generic-api-key:3
 iosApp/iosApp/Kyro/Podcasts/KyroPodcastSkipping.swift:generic-api-key:218
 iosApp/iosApp/Kyro/Settings/KyroAppAppearance.swift:generic-api-key:22
 iosApp/iosApp/Kyro/Shell/KyroGlobalNavigation.swift:generic-api-key:275
-iosApp/iosApp/LiveTV/LiveTVService.swift:generic-api-key:208
+iosApp/iosApp/LiveTV/LiveTVService.swift:generic-api-key:211
 iosApp/iosApp/Pairing/LiveTV/LiveTVPairingSession.swift:generic-api-key:29
 iosApp/iosApp/Shared/Diagnostics/DiagnosticsConsentStore.swift:generic-api-key:58
 iosApp/iosApp/Shared/Diagnostics/DiagnosticsDestination.swift:generic-api-key:22
