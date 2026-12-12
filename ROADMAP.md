@@ -12,6 +12,16 @@ keeps the existing repository private and records the blockers for a clean
 public snapshot. The [public roadmap draft](docs/kyro-development/PUBLIC-ROADMAP-DRAFT.md)
 has not been published.
 
+The owner authorized a focused Sports matching parity milestone. See
+[Sports Intelligence 2.0 for iOS](docs/kyro-development/SPORTS-INTELLIGENCE-V2-IOS.md)
+for the local baseline, remaining parity work and automatic-playback safety
+gates. This does not reopen general feature or UI redesign work.
+
+The owner has separately authorized a focused rolling 48-hour upcoming-event
+broadcast discovery and local Notify Me milestone. Keep it on the existing
+Sports/event-details and notification paths; iOS background refresh remains
+best-effort, and this authorization adds no server, push service or spend.
+
 Audit: 2026-12-10. Scope: canonical private `jmargocubs/kyro-ios`, local
 `main`, iPhone first. This is a source, fixture, release-record and catalog
 audit, not a new app or device test. Host test counts below come from the
@@ -21,10 +31,32 @@ linked checkpoints; no provider catalog, account, or production data was read.
 
 | State | Evidence |
 |---|---|
-| Latest release source | Build 24, `56d7f98505eac00272e383271899805c8aa90d19`, local tag `kyro-ios-v1.0.166-build24-dev`. Includes reliability batches through [Batch 07](docs/kyro-development/RELIABILITY-BATCH-07.md), Sports and podcast refresh fixes, and two neutral radio source glyphs. |
-| Packaged privately | Builds 22 and 23 were both verified and sent privately. Neither was publicly published. |
+| Latest development / reconciliation baseline | Published Build 24 source `56d7f98505eac00272e383271899805c8aa90d19`, local tag `kyro-ios-v1.0.166-build24-dev`, is the minimum reconciliation baseline. Canonical local `main` is its descendant at `358b1fe78f8c5cd9ba4c808ad189d3d8c7c6052f` (16 commits ahead of `origin/main`); its worktree has uncommitted Sports Intelligence 2.0 Batch 5, tests, and documentation. Build 25 is locally packaged from that dirty worktree; there is not yet an immutable Build 25 commit/tag or matching source archive. |
+| Historical Build 19 facts | The public Build 19 release is the older IPA published 2026-12-09 (catalog buildVersion 19; GitHub asset 61,647,983 bytes). Separately, the historical development tag `cc4849443c3a10fe407bd622a556537de9ec864c` was rebuilt locally on 2026-12-12 for owner testing (61,647,819 bytes, SHA-256 `6c32911fc478195d809d1c76b1bb8513af96956cbc36b2422266c760984a9807`). These are not byte-identical artifacts. Build 19 is an ancestor of published Build 24, not a source change after it. Builds 22 and 23 were privately packaged and are not the latest public release. |
 | Packaged and public | [Build 24 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build24), version 1.0.166, unsigned arm64, iOS 18.0+, 61,811,846 bytes. Remote IPA SHA-256 verified: `3bde156a9111412ce06571f0462df75b8dd7d5fa4e55689fa7d10e0064e3dce2`. Build 24 leads the [live Nullsign catalog](https://jmargocubs.github.io/feather-apps/source.json). Actual AetherEngine and FriBidi relink passed. |
 | Owner-tested | Build 20 layout was liked; Build 21 owner reported prior tested issues fixed except the duplicate ATP card. Neither is full playback acceptance. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the last recorded physically accepted playback baseline; Builds 15 and 16 were rejected. |
+
+The next unused forward `CFBundleVersion` is **25**: the live catalog tops out at
+24 and the inspected local release tags/artifacts contain no Build 25. The
+candidate must remain a descendant of Build 24; its `MARKETING_VERSION` and
+bundle identity remain unchanged. Compilation, packaging, publication, and
+physical acceptance remain separate milestones. The Live TV/Sports work already
+in Build 24 is part of that baseline; do not start another redesign until the
+owner physically accepts the reconciled candidate.
+
+### Catalog repository instruction proposal (not applied)
+
+No `AGENTS.md` was found in the feather-apps checkout, its local Git history,
+or GitHub main. Do not recreate it from assumptions or edit the dirty catalog
+checkout during iOS reconciliation. Proposed repository-specific rules for
+owner review: preserve dirty work and release tags; inspect `STATUS.md` and live
+catalog before changes; keep private source history and secrets private; make
+catalog metadata, IPA, source archive, checksums, and release tag agree exactly;
+preserve schema, validation, and Pages deployment gates; honor the standing
+owner authorization for each new verified iOS IPA while requiring the exact
+source/license review and all validation before publication; never force-push
+or bypass failed checks. AGPL/LGPL obligations should be recorded separately
+from internal controls such as clean-recipient rebuild/relink tests.
 
 ## Feature audit
 

@@ -210,6 +210,14 @@ final class KyroSportsHubStore {
     /// Only the selected sport's leagues keep refreshing, so Live Now follows the same filter.
     var liveGames: [KyroSportsGame] { schedule().live }
 
+    /// Rolling 48-hour discovery from schedule windows already loaded for the selected sports.
+    /// This is local filtering only: it does not trigger another schedule request or imply a
+    /// provider broadcast exists. An empty result can mean no loaded schedule evidence.
+    func upcomingDiscoveryGames(now: Date, horizon: TimeInterval = 48 * 60 * 60) -> [KyroSportsGame] {
+        let pools = selectedCategory.leagues.flatMap { leagueGames($0) }
+        return KyroSportsUpcomingDiscovery.events(in: KyroSportsReconciler.deduplicated(pools), now: now, horizon: horizon)
+    }
+
     /// The schedule as list rows: a header per sport in All Sports, games only for one sport.
     var scheduleRows: [KyroSportsScheduleRow] { schedule().rows }
 

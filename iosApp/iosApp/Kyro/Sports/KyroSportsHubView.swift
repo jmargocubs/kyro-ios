@@ -82,6 +82,7 @@ struct KyroSportsHubView: View {
     @State private var showsSportsSettings = false
     #if os(iOS)
     @State private var expandedScheduleLeagues: Set<KyroSportLeague> = []
+    @State private var upcomingDiscoveryExpanded = false
     #endif
     /// Build 164: a root under Kyro's shell header, whose page menu carries Sports Settings.
     private var isShellHosted: Bool { !isSecondaryDestination && shellHeader != nil }
@@ -117,6 +118,22 @@ struct KyroSportsHubView: View {
                                         catalogRevision: liveTV.channelCatalogRevision,
                                         guideGeneration: providerID.map { liveTV.guideGeneration(for: $0) } ?? 0)
     }
+
+    #if os(iOS)
+    private var upcomingWarmTargets: [KyroSportsGame] {
+        guard scenePhase == .active, isFeedVisible, dashboardSettings.value.showLive, !playback.isBusy else { return [] }
+        return KyroSportsUpcomingLookupCache<Void>.targets(
+            in: store.upcomingDiscoveryGames(now: store.clockNow).filter(dashboardSettings.value.includes),
+            now: store.clockNow)
+    }
+
+    private var upcomingWarmKey: [String] {
+        let games = upcomingWarmTargets
+        guard !games.isEmpty, case .ready(let scope) = liveTV.liveNowAvailability else { return [] }
+        return [scope.providerID.uuidString, String(scope.catalogRevision), String(scope.guideGeneration)]
+            + games.flatMap { [$0.id.description, KyroSportsPlaybackEligibility.signature(of: $0)] }
+    }
+    #endif
 
     /// The event the one-tap flow is working on, for the Live Now card's connecting state.
     private var activeGameID: KyroGameID? {
@@ -188,7 +205,7 @@ struct KyroSportsHubView: View {
             if let game = selectedWatchingGame, watchingTab != .feed {
                 KyroSportsWatchingContent(tab: watchingTab, game: game, detailStore: eventDetailStore,
                                           channelName: liveTV.presentation.activeChannel?.name,
-                                          hasOtherStreams: playback.context?.eventAlternatives.isEmpty == false,
+                                          hasOtherStreams: playback.context?.hasSwitchableFeeds == true,
                                           showOtherStreams: { isShowingOtherStreams = true },
                                           boxScoreSelection: $boxScoreSelection)
             }
@@ -241,6 +258,10 @@ struct KyroSportsHubView: View {
         }
         .onChange(of: liveNowTrigger) { _, _ in updateLiveNow() }
         #if os(iOS)
+        .task(id: upcomingWarmKey) {
+            guard !upcomingWarmKey.isEmpty else { return }
+            await liveTV.warmUpcomingSports(upcomingWarmTargets, now: store.clockNow)
+        }
         .onChange(of: store.selectedCategory) { expandedScheduleLeagues.removeAll() }
         .onChange(of: store.selectedDay) { expandedScheduleLeagues.removeAll() }
         #endif
@@ -308,6 +329,12 @@ struct KyroSportsHubView: View {
                 if playback.isBusy { liveTV.cancelSportsPlayback() }
             } else if phase == .active {
                 updateLiveNow()
+                #if os(iOS)
+                let targets = upcomingWarmTargets
+                if !targets.isEmpty {
+                    Task { await liveTV.warmUpcomingSports(targets, now: store.clockNow) }
+                }
+                #endif
             }
         }
         #if os(iOS)
@@ -411,6 +438,11 @@ struct KyroSportsHubView: View {
                     store.selectDay(day)
                 }
                 content
+                #if os(iOS)
+                if store.selectedCategory == .all {
+                    KyroSportsExtendedScheduleSection(now: store.clockNow)
+                }
+                #endif
             }
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
@@ -518,6 +550,59 @@ struct KyroSportsHubView: View {
         #endif
     }
 
+    #if os(iOS)
+    /// A collapsed shortcut to the next 48 hours across the schedules already in memory.
+    /// Opening it never fetches a provider schedule; each row enters the existing event details.
+    private var upcomingDiscoverySection: some View {
+        let games = Array(store.upcomingDiscoveryGames(now: store.clockNow)
+            .filter(dashboardSettings.value.includes).prefix(8))
+        return Group {
+            if !games.isEmpty {
+                DisclosureGroup(isExpanded: $upcomingDiscoveryExpanded) {
+                    VStack(spacing: 8) {
+                        ForEach(games) { game in
+                            Button { eventPreview = KyroSportsEventSelection(game: game) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: game.league.symbolName)
+                                        .foregroundStyle(game.league.accentColor)
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(game.away.team.shortName) at \(game.home.team.shortName)")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(KyroTheme.textPrimary)
+                                            .lineLimit(2)
+                                        if let start = game.startTime {
+                                            Text("\(game.league.shortName) · \(start.formatted(date: .abbreviated, time: .shortened)) · Find streams")
+                                                .font(.caption).foregroundStyle(KyroTheme.textSecondary)
+                                        }
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold)).foregroundStyle(KyroTheme.textSecondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+                                .contentShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens event details and unverified stream discovery")
+                            .accessibilityIdentifier("kyroSportsUpcomingDiscovery-\(game.id.rawID)")
+                        }
+                    }
+                    .padding(.top, 8)
+                } label: {
+                    Label("Find Streams · Next 48 Hours", systemImage: "antenna.radiowaves.left.and.right")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(KyroTheme.textPrimary)
+                }
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("kyroSportsUpcomingDiscovery")
+            }
+        }
+    }
+    #endif
+
     @ViewBuilder
     private var content: some View {
         switch store.phase {
@@ -543,6 +628,9 @@ struct KyroSportsHubView: View {
                 if let notice = store.refreshNotice {
                     KyroSportsRefreshBanner(notice: notice, retry: { Task { await store.refresh() } })
                 }
+                #if os(iOS)
+                upcomingDiscoverySection
+                #endif
                 switch store.scheduleCoverage {
                 case .games:
                     // One lazy row per header and per card, so scrolling builds and recycles one
@@ -847,13 +935,20 @@ private struct KyroSportsStreamMatchSheet: View {
                     let matches = result.matches.filter { service.isChannelVisible($0.channel) }
                     let overflow = result.overflowMatches.filter { service.isChannelVisible($0.channel) }
                     let broadcasters = result.possibleBroadcasters.filter { service.isChannelVisible($0.channel) }
+                    let shownIDs = Set((matches + overflow + broadcasters).map(\.channel.id))
+                    let additional = result.rankedManualCandidates.filter {
+                        !shownIDs.contains($0.channel.id) && service.isChannelVisible($0.channel)
+                    }
                     if matches.isEmpty {
                         Section {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("No channel is clearly showing this game.")
+                                Text(result.availability == .unavailable || result.indexWasCancelled
+                                     ? "Live TV catalog unavailable."
+                                     : (result.availability == .uncertain ? "Possible streams · not verified"
+                                        : "No channel is clearly showing this game."))
                                     .font(.subheadline.weight(.semibold))
                                 Text(result.guideWasStale
-                                     ? "Your guide is out of date. Refresh Live TV, or search your channels below."
+                                     ? "Guide data is missing or out of date. You can still choose a candidate or search below."
                                      : "Search your channels below if you know where it airs.")
                                     .font(.caption)
                                     .foregroundStyle(KyroTheme.textSecondary)
@@ -873,6 +968,15 @@ private struct KyroSportsStreamMatchSheet: View {
                                 .first(where: { $0.channel.id == channelID }) { choose(match) }
                         }
                     )
+                    if !additional.isEmpty {
+                        Section("Possible matches · manual only") {
+                            ForEach(additional) { match in
+                                Button { choose(match) } label: {
+                                    Label(match.channel.name, systemImage: "tv")
+                                }
+                            }
+                        }
+                    }
                     searchSection(result)
                     #if KYRO_INTERNAL_EPG_STORAGE_TOGGLE
                     KyroSportsMatchReportSlot(game: game)

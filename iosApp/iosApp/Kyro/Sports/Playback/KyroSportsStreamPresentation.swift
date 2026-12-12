@@ -105,19 +105,35 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
     }
 
     static func broadcastDetail(for match: KyroSportsStreamMatch) -> String? {
-        guard let broadcast = match.broadcast else { return nil }
         var parts: [String] = []
-        if match.source != .broadcaster { parts.append(broadcast.kind.label) }
-        if let quality = broadcast.qualityLabel { parts.append(quality) }
-        if let feed = broadcast.feed { parts.append(feed.label) }
-        if broadcast.isFailing {
+        if let broadcast = match.broadcast, match.source != .broadcaster { parts.append(broadcast.kind.label) }
+        if let quality = match.broadcast?.qualityLabel { parts.append(quality) }
+        parts.append(contentsOf: explicitFeedLabels(match.channel.name))
+        if match.broadcast?.isFailing == true {
             parts.append("Failed recently")
-        } else if broadcast.isUnstable {
+        } else if match.broadcast?.isUnstable == true {
             // This device's own history: two stalls within 2 h or two failures within 6 h, not yet
             // followed by two clean starts. It is why a higher-quality feed may sit lower.
             parts.append("Unstable recently")
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    static func explicitFeedLabels(_ name: String) -> [String] {
+        let words = KyroSportsStreamMatcher.phraseTokens(name)
+        let home = ["home feed", "home broadcast", "home stream"].contains {
+            KyroSportsStreamMatcher.contains($0.components(separatedBy: " "), in: words)
+        }
+        let away = ["away feed", "away broadcast", "away stream", "road feed"].contains {
+            KyroSportsStreamMatcher.contains($0.components(separatedBy: " "), in: words)
+        }
+        let languageNames = ["spanish": "Spanish", "espanol": "Spanish", "french": "French", "francais": "French",
+                             "english": "English", "portuguese": "Portuguese", "portugues": "Portuguese",
+                             "german": "German", "deutsch": "German", "italian": "Italian"]
+        let languages = Set(words.compactMap { languageNames[$0] })
+        var labels: [String] = home == away ? [] : [home ? "Home feed" : "Away feed"]
+        if languages.count == 1, let language = languages.first { labels.append("\(language) · listed") }
+        return labels
     }
 
     static func status(match: KyroSportsStreamMatch, playback: KyroSportsStreamStatus, isCurrent: Bool) -> Status {
@@ -138,7 +154,7 @@ struct KyroSportsStreamRowModel: Identifiable, Equatable {
     static func evidence(for match: KyroSportsStreamMatch) -> String {
         switch match.source {
         case .guide: match.isAutoPlayEligible ? "Guide lists this game" : "Guide may list this game"
-        case .channelName: "Channel name lists this game"
+        case .channelName: match.isAutoPlayEligible ? "Channel name lists this game" : "Channel name may list this game"
         case .manual: "Channel search; not matched to this game"
         case .broadcaster: "Network listed for this game"
         }

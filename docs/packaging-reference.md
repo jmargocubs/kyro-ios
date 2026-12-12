@@ -2,14 +2,13 @@
 
 Nonbinding reference documentation, preserved from earlier AGENTS.md
 prescriptive mandates during the 2026-12-11 simplification. This file
-is knowledge, not standing instructions: it does not mandate
-destinations, methods, cadence, or workflow, and it does not authorize
-any new publishing destination or public release. Standing
-authorization boundaries remain in AGENTS.md (routine unsigned local
-builds/packaging/delivery to the owner are authorized; public
-publishing requires explicit owner authorization for the specific
-release; never bypass push guards, never force-push, keep private
-history and credentials private).
+describes historical mechanics, not the current authorization boundary.
+The owner's 2026-12-12 standing direction in `AGENTS.md` authorizes prompt
+Nullsign publication of each new verified iOS IPA without per-release
+approval. It does not waive exact-source, licensing, privacy, or catalog
+validation gates; it does not authorize pushing or merging the private app
+repository; and it does not permit force-pushes or exposing private history or
+credentials.
 
 ## Packaging and publishing mechanics (as previously practiced)
 

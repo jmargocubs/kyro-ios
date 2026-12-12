@@ -9,6 +9,12 @@ struct KyroSportsStreamMatchRequest: Sendable {
     /// The viewer's quality preference and this device's playback history. Orders accepted
     /// matches; never decides whether a channel matches.
     var ranking: KyroSportsRankingInput
+    /// Preserve the frozen deterministic path for repeatable v1/v2 comparisons.
+    var useIntelligence = false
+    /// Keeps the Batch 1 policy reproducible in the reference corpus.
+    var useBatch2Evidence = true
+    var useBatch3Evidence = true
+    var useGuideIdentityAudit = true
 
     init(game: KyroSportsGame, now: Date = .now, eventWindow: TimeInterval = 2 * 60 * 60,
          ranking: KyroSportsRankingInput = .standard) {
@@ -100,6 +106,9 @@ struct KyroSportsStreamMatchResult: Equatable, Sendable {
     /// Channels of the listed broadcaster that no evidence ties to this event. Shown separately,
     /// never tried automatically.
     var possibleBroadcasters: [KyroSportsStreamMatch] = []
+    var rankedManualCandidates: [KyroSportsStreamMatch] = []
+    var associationRevision: KyroSportsLiveNowRevision?
+    var availability: KyroSportsMatchAvailability? = nil
     var diagnostics = KyroSportsStreamMatchDiagnostics()
     /// Filled after automatic playback ran: which streams were tried and how they did.
     var attemptStatuses: [String: KyroSportsStreamStatus] = [:]
@@ -208,6 +217,14 @@ enum KyroSportsStreamMatcher {
         var diagnostics = KyroSportsStreamMatchDiagnostics(catalogChannels: index.channels.count)
         func finish(_ result: KyroSportsStreamMatchResult) -> KyroSportsStreamMatchResult {
             var result = result
+            if request.useIntelligence, !result.indexWasCancelled {
+                KyroSportsIntelligence.rankManual(in: &result, context: context, index: index,
+                                                 excludeOffSchedule: request.useBatch2Evidence,
+                                                 rejectConflictingTimes: request.useBatch3Evidence)
+            }
+            if Task.isCancelled {
+                result = emptyResult(for: request, guide: guide, cancelled: true)
+            }
             diagnostics.matchDuration = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
             result.diagnostics = diagnostics
             return result
@@ -238,8 +255,27 @@ enum KyroSportsStreamMatcher {
                 guard let offsets = guideKeys[row.key] else { continue }
                 for offset in offsets {
                     let channel = index.channels[Int(offset)]
+                    if request.useIntelligence, request.useGuideIdentityAudit,
+                       let candidate = corroboratedGuideIdentity(program: row.program, channel: channel,
+                                                                 context: context, stale: stale, now: request.now) {
+                        offer(Int(offset), candidate)
+                        continue
+                    }
+                    if request.useIntelligence, request.useBatch3Evidence,
+                       let candidate = corroboratedTennisSummary(program: row.program, channel: channel, context: context,
+                                                                stale: stale, now: request.now) {
+                        offer(Int(offset), candidate)
+                        continue
+                    }
+                    if request.useIntelligence, request.useBatch2Evidence,
+                       let candidate = tennisGuideCandidate(program: row.program, channel: channel, context: context,
+                                                            stale: stale, now: request.now) {
+                        offer(Int(offset), candidate)
+                        continue
+                    }
                     guard let candidate = evaluate(program: row.program, channel: channel, context: context,
-                                                   stale: stale, now: request.now) else { continue }
+                                                   stale: stale, now: request.now,
+                                                   corroborateSummary: request.useIntelligence) else { continue }
                     offer(Int(offset), candidate)
                 }
             }
@@ -252,14 +288,55 @@ enum KyroSportsStreamMatcher {
             if number.isMultiple(of: 256), Task.isCancelled {
                 return finish(emptyResult(for: request, guide: guide, cancelled: true))
             }
-            if let candidate = evaluate(channelName: index.channels[offset], context: context, stale: stale) {
+            let channel = index.channels[offset]
+            if request.useIntelligence, request.useBatch2Evidence, game.league == .atp || game.league == .wta,
+               (game.isSingles ? tennisSlotIdentity(channel, game: game, now: request.now)
+                               : tennisDoublesSlotIdentity(channel, game: game, now: request.now)) == .confirmed {
+                offer(offset, KyroSportsStreamMatch(id: channel.id, channel: channel, program: nil,
+                    confidence: .medium, score: 68, reasons: ["Exact tennis sides, tournament and zoned start"],
+                    isStale: stale, source: .channelName, isAutoPlayEligible: true))
+            } else if let candidate = evaluate(channelName: channel, context: context, stale: stale) {
                 offer(offset, candidate)
             }
         }
 
-        let ordered = best.values.sorted(by: rankedBefore)
+        var sharedByGuideKey: [String: Bool] = [:]
+        let ordered = best.values.compactMap { match -> KyroSportsStreamMatch? in
+            guard request.useIntelligence else { return match }
+            if request.useBatch2Evidence, KyroSportsScheduleEvidence.isExplicitlyOffSchedule(
+                match.channel.name, game: game, rejectConflictingTimes: request.useBatch3Evidence) {
+                return nil
+            }
+            if !stale, let guide,
+               let current = guide.nowNext(guideID: match.channel.guideID, name: match.channel.name, at: request.now).current,
+               current != match.program {
+                let text = [current.title, current.subtitle, current.category].compactMap { $0 }.joined(separator: " | ")
+                if analyze(text, context: context).isRejected { return nil }
+            }
+            var candidate = match
+            let sharedListing: Bool
+            if candidate.isAutoPlayEligible, candidate.source == .guide,
+               let guide, let key = guide.channelKey(guideID: candidate.channel.guideID, name: candidate.channel.name),
+               let offsets = guideKeys?[key] {
+                if let cached = sharedByGuideKey[key] {
+                    sharedListing = cached
+                } else {
+                    sharedListing = KyroSportsIntelligence.listingIsShared(offsets.lazy.map { index.channels[Int($0)].name })
+                    sharedByGuideKey[key] = sharedListing
+                }
+            } else {
+                sharedListing = candidate.source == .guide
+            }
+            if candidate.isAutoPlayEligible &&
+                (sharedListing || !KyroSportsScheduleEvidence.permitsAutoPlay(
+                    candidate, game: game, now: request.now, exactTennis: request.useBatch2Evidence)) {
+                candidate.isAutoPlayEligible = false
+            }
+            return candidate
+        }.sorted(by: rankedBefore)
         let broadcasters = KyroSportsBroadcastRanking.annotate(
-            possibleBroadcasters(index: index, context: context, excluding: Set(best.keys), stale: stale),
+            possibleBroadcasters(index: index, context: context, excluding: Set(best.keys), stale: stale,
+                                 canonical: request.useIntelligence),
             context: context, input: request.ranking, now: request.now)
         if Task.isCancelled { return finish(emptyResult(for: request, guide: guide, cancelled: true)) }
         guard !ordered.isEmpty else {
@@ -435,8 +512,10 @@ enum KyroSportsStreamMatcher {
     /// Channels of the listed broadcaster ("ESPN", "NBC", "Universo") that nothing ties to
     /// this event. A lead for manual choice only: a network name is never event evidence.
     static func possibleBroadcasters(index: KyroSportsChannelIndex, context: MatchContext,
-                                     excluding matched: Set<Int>, stale: Bool) -> [KyroSportsStreamMatch] {
-        guard !context.networkPhrases.isEmpty else { return [] }
+                                     excluding matched: Set<Int>, stale: Bool, canonical: Bool = false) -> [KyroSportsStreamMatch] {
+        let registered = canonical ? KyroSportsCanonicalBroadcasters.searchPhrases(for: context.game.broadcast) : []
+        let phrases = registered.isEmpty ? context.networkPhrases : registered
+        guard !phrases.isEmpty else { return [] }
         struct Lead {
             let offset: Int
             let national: Bool
@@ -453,14 +532,15 @@ enum KyroSportsStreamMatcher {
         var top: [Lead] = []
         // Postings bound the search to network tokens. Keep only the best 64 rather than sorting
         // or retaining every affiliate in a large catalog.
-        let offsets = index.offsets(containingAny: context.networkPhrases.compactMap(\.first))
+        let offsets = index.offsets(containingAny: phrases.compactMap(\.first))
         for (number, offset) in offsets.enumerated() {
             if number.isMultiple(of: 256), Task.isCancelled { return [] }
             guard !matched.contains(offset) else { continue }
             let channel = index.channels[offset]
             let tokens = phraseTokens(channel.name)
-            guard context.networkPhrases.contains(where: { contains($0, in: tokens) }) else { continue }
-            let lead = Lead(offset: offset, national: isNationalNetworkVariant(tokens, phrases: context.networkPhrases),
+            guard registered.isEmpty ? phrases.contains(where: { contains($0, in: tokens) })
+                : KyroSportsCanonicalBroadcasters.matches(channelName: channel.name, broadcast: context.game.broadcast) else { continue }
+            let lead = Lead(offset: offset, national: isNationalNetworkVariant(tokens, phrases: phrases),
                             quality: listingQuality(tokens), length: channel.name.utf8.count, id: channel.id)
             if top.count == maximumBroadcasters, !precedes(lead, top[top.count - 1]) { continue }
             // Reject cheaply out-ranked affiliates before the more expensive conflict analysis.
@@ -651,9 +731,11 @@ enum KyroSportsStreamMatcher {
         channel: LiveTVChannel,
         context: MatchContext,
         stale: Bool,
-        now: Date
+        now: Date,
+        corroborateSummary: Bool = false
     ) -> KyroSportsStreamMatch? {
-        assess(program: program, channel: channel, context: context, stale: stale, now: now).match
+        assess(program: program, channel: channel, context: context, stale: stale, now: now,
+               corroborateSummary: corroborateSummary).match
     }
 
     static func assess(
@@ -661,11 +743,13 @@ enum KyroSportsStreamMatcher {
         channel: LiveTVChannel,
         context: MatchContext,
         stale: Bool,
-        now: Date
+        now: Date,
+        corroborateSummary: Bool = false
     ) -> Assessment {
         let headline = normalized([program.title, program.subtitle].compactMap { $0 }.joined(separator: " | "))
         var evidence = Evidence()
         var fromSummary = false
+        var strongSummaryMatchup = false
         let headlineMentions = context.mayMention(headline)
         func analyzeHeadline() {
             evidence = analyze(program.title, context: context)
@@ -686,6 +770,7 @@ enum KyroSportsStreamMatcher {
                 if summaryEvidence.bothSides, !summaryEvidence.isRejected {
                     evidence.merge(summaryEvidence)
                     fromSummary = true
+                    strongSummaryMatchup = summaryEvidence.strongSides == 2 && summaryEvidence.matchup
                 }
             }
         }
@@ -714,7 +799,11 @@ enum KyroSportsStreamMatcher {
                 ? "Both \(context.participantNoun) named in the programme description"
                 : "Both \(context.participantNoun) named in the guide title")
             let identified = evidence.strongSides >= 1 && (evidence.matchup || evidence.strongSides == 2)
-            confidence = identified && timing.isTight && !fromSummary ? .high : .medium
+            let summaryVerified = corroborateSummary && fromSummary && strongSummaryMatchup && !stale
+                && program.isAiring(at: now) && timing.isTight
+                && KyroSportsIntelligence.canCorroborateSummary(game: context.game, channelName: channel.name, now: now)
+            confidence = identified && timing.isTight && (!fromSummary || summaryVerified) ? .high : .medium
+            if summaryVerified { reasons.append("Listed broadcaster corroborates a current programme and kickoff") }
         } else {
             // One participant only. Plausible solely when the title is
             // clearly about this sport, starts on time, and names nobody else.
@@ -888,12 +977,13 @@ enum KyroSportsStreamMatcher {
 
     private static let nonEventTokens: Set<String> = [
         "replay", "replays", "rebroadcast", "encore", "highlights", "highlight", "recap", "preview",
-        "previews", "pregame", "postgame", "countdown", "rewind", "reair", "condensed", "analysis", "debate"
+        "previews", "pregame", "postgame", "countdown", "rewind", "reair", "condensed", "analysis", "debate",
+        "classics", "repeticion", "rediffusion"
     ]
 
     private static let nonEventPhrases: [[String]] = [
         ["pre", "game"], ["post", "game"], ["high", "school"], ["hs", "football"], ["in", "60"], ["all", "22"],
-        ["game", "of", "the", "week", "replay"], ["full", "game", "replay"]
+        ["game", "of", "the", "week", "replay"], ["full", "game", "replay"], ["classic", "games"], ["classic", "match"]
     ]
 
     // MARK: Phrase matching
@@ -994,7 +1084,8 @@ enum KyroSportsStreamMatcher {
             add(team.location, strong: false, guarded: false)
             add(team.abbreviation, strong: false, guarded: false)
         }
-        for key in [full, team.location].compactMap({ $0 }) {
+        let curatedKeys = league == .soccer ? [full] : [full, team.location].compactMap { $0 }
+        for key in curatedKeys {
             for extra in curatedAliases[phraseTokens(key).joined(separator: " ")] ?? [] {
                 add(extra, strong: true, guarded: false)
             }
@@ -1040,7 +1131,39 @@ enum KyroSportsStreamMatcher {
         "los angeles dodgers": ["la dodgers"], "los angeles angels": ["la angels"],
         "new york yankees": ["ny yankees"], "new york mets": ["ny mets"],
         "los angeles kings": ["la kings"], "new york rangers": ["ny rangers"],
-        "new york islanders": ["ny islanders"], "tampa bay buccaneers": ["bucs"]
+        "new york islanders": ["ny islanders"], "tampa bay buccaneers": ["bucs"],
+        "atletico madrid": ["atletico de madrid", "atleti"],
+        "manchester united": ["man utd", "man united"],
+        "manchester city": ["man city"],
+        "tottenham hotspur": ["spurs", "tottenham"],
+        "paris saint germain": ["psg", "paris sg"],
+        "borussia dortmund": ["bvb", "dortmund"],
+        "bayern munchen": ["bayern munich", "fc bayern"],
+        "bayern munich": ["bayern munchen", "fc bayern"],
+        "juventus": ["juve"],
+        "inter milan": ["internazionale"],
+        "fc barcelona": ["barca"],
+        "wolverhampton wanderers": ["wolves", "wolverhampton"],
+        "fc koln": ["fc cologne", "cologne", "koln"],
+        "crvena zvezda": ["red star belgrade", "red star"],
+        "sporting cp": ["sporting lisbon", "sporting clube de portugal"],
+        "ac milan": ["milan ac"],
+        "as roma": ["roma"],
+        "napoli": ["ssc napoli"],
+        "sevilla": ["sevilla fc"],
+        "real betis": ["betis"],
+        "athletic club": ["athletic bilbao", "bilbao"],
+        "olympique lyonnais": ["lyon", "ol lyon"],
+        "olympique de marseille": ["marseille", "om marseille"],
+        "psv eindhoven": ["psv"],
+        "ajax amsterdam": ["ajax"],
+        "feyenoord rotterdam": ["feyenoord"],
+        "sl benfica": ["benfica"],
+        "fc porto": ["porto"],
+        "boca juniors": ["boca"],
+        "river plate": ["river"],
+        "club america": ["aguilas", "america mx"],
+        "chivas guadalajara": ["chivas", "guadalajara"]
     ]
 
     static func leagueTokens(for league: KyroSportLeague) -> Set<String> {
@@ -1187,7 +1310,7 @@ enum KyroSportsStreamMatcher {
     /// Indexed candidate retrieval terms for the disk-backed Live TV catalog. Include provider
     /// abbreviations and alternate spellings because event channels often use only forms such as
     /// `SHSU @ JXST`; the full matcher still decides whether any retrieved row is a real match.
-    static func candidateSearchTerms(for game: KyroSportsGame) -> [String] {
+    static func candidateSearchTerms(for game: KyroSportsGame, canonical: Bool = false) -> [String] {
         var values: [String] = []
         func add(_ value: String?) {
             guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1195,12 +1318,22 @@ enum KyroSportsStreamMatcher {
             values.append(value)
         }
         for value in manualSuggestions(for: game) { add(value) }
+        if canonical {
+            for alias in KyroSportsCanonicalBroadcasters.searchPhrases(for: game.broadcast).prefix(6) {
+                add(alias.joined(separator: " "))
+            }
+        }
         for side in [game.away, game.home] {
             add(side.team.fullName)
             add(side.team.location)
             add(side.team.nickname)
             add(side.team.abbreviation)
             for alternate in side.team.alternateNames { add(alternate) }
+            if canonical, !game.isSingles, game.league == .atp || game.league == .wta {
+                for partner in tennisDoublesPartners(side.team.fullName) ?? [] {
+                    if let surname = partner.last, surname.count >= 3 { add(surname) }
+                }
+            }
             let participant = participant(for: side.team, league: game.league)
             for alias in participant.aliases { add(alias.tokens.joined(separator: " ")) }
             for anchor in participant.anchors { add(anchor) }
@@ -1249,6 +1382,86 @@ enum KyroSportsStreamMatcher {
     }
 }
 
+extension KyroSportsStreamMatcher {
+    /// Narrow recoveries from the frozen rejection audit. This path consumes a current
+    /// guide plus independent schedule/league evidence, not rank, quality or watch history.
+    /// Normal shared-listing, current-programme, live window and game-number gates still run.
+    static func corroboratedGuideIdentity(program: EPGProgram, channel: LiveTVChannel,
+                                          context: MatchContext, stale: Bool, now: Date) -> KyroSportsStreamMatch? {
+        let game = context.game
+        guard !stale, game.status.isLive, !game.isStartTimeTBD, let kickoff = game.startTime,
+              program.isAiring(at: now), abs(program.start.timeIntervalSince(kickoff)) <= 15 * 60,
+              program.title.utf8.count <= 200 else { return nil }
+        let title = program.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let informedTitle: String
+        enum Identity { case professionalCodes, localizedSoccer, reversedTennis }
+        let identity: Identity
+        if game.league == .soccer, title.lowercased().hasPrefix("football:") {
+            informedTitle = String(title.dropFirst("football:".count))
+            identity = .localizedSoccer
+        } else if (game.league == .atp || game.league == .wta), game.isSingles, title.contains(",") {
+            informedTitle = title.replacingOccurrences(of: ",", with: " ")
+            identity = .reversedTennis
+        } else if [.nfl, .nba, .nhl, .mlb].contains(game.league),
+                  title.split(whereSeparator: \.isWhitespace).count == 3 {
+            informedTitle = title
+            identity = .professionalCodes
+        } else { return nil }
+
+        // Match the entire two-sided phrase: no sponsor, programming banner, third
+        // participant, extra segment, or tournament label can be treated as identity.
+        guard let separator = informedTitle.range(of: #"\s+(?:vs\.?|v\.?|versus|at)\s+"#,
+                                                    options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let left = phraseTokens(String(informedTitle[..<separator.lowerBound]))
+        let right = phraseTokens(String(informedTitle[separator.upperBound...]))
+        let home = game.home.team
+        let away = game.away.team
+        let supportingFields = [channel.name, channel.category, program.subtitle, program.category, program.summary]
+            .compactMap { $0 }
+        guard !supportingFields.contains(where: { analyze(String($0.prefix(280)), context: context).isRejected }) else { return nil }
+        let corroborated: Bool
+        let reason: String
+        switch identity {
+        case .professionalCodes:
+            let metadata = [program.category, channel.category].compactMap { $0 }
+            guard metadata.contains(where: { phraseTokens($0).contains(game.league.rawValue) }),
+                  !supportingFields.contains(where: { field in
+                      let words = phraseTokens(field)
+                      return context.otherLeaguePhrases.contains(where: { contains($0, in: words) })
+                  }) else { return nil }
+            func scheduleCode(_ team: KyroSportsTeam) -> [String] {
+                let tokens = phraseTokens(team.abbreviation)
+                guard tokens.count == 1, let token = tokens.first, (3...4).contains(token.count),
+                      token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return [] }
+                return tokens
+            }
+            let h = scheduleCode(home), a = scheduleCode(away)
+            corroborated = !h.isEmpty && !a.isEmpty && h != a && ((left == h && right == a) || (left == a && right == h))
+            reason = "Exact scheduled team codes in a current, league-tagged guide"
+        case .localizedSoccer:
+            let h = phraseTokens(home.fullName), a = phraseTokens(away.fullName)
+            guard [channel.category, program.category ?? ""].contains(where: {
+                !Set(phraseTokens($0)).isDisjoint(with: ["soccer", "futbol"])
+            }) else { return nil }
+            corroborated = !h.isEmpty && !a.isEmpty && h != a && ((left == h && right == a) || (left == a && right == h))
+            reason = "Exact clubs in a current soccer guide with a localized headline"
+        case .reversedTennis:
+            let h = phraseTokens(home.fullName), a = phraseTokens(away.fullName)
+            // Season guide format "Surname, Given vs Given Surname". Require all full
+            // name tokens and distinct surnames; never promote initials or a third name.
+            guard h.count >= 2, a.count >= 2, h.last != a.last else { return nil }
+            func full(_ tokens: [String], _ name: [String]) -> Bool {
+                tokens == name || tokens == [name[name.count - 1]] + name.dropLast()
+            }
+            corroborated = (full(left, h) && full(right, a)) != (full(left, a) && full(right, h))
+            reason = "Both complete player names in a current guide, including surname-first form"
+        }
+        guard corroborated, !analyze(informedTitle, context: context).isRejected else { return nil }
+        return .init(id: "\(channel.id)|\(program.id)", channel: channel, program: program, confidence: .high,
+                     score: 86, reasons: [reason], isStale: false, source: .guide, isAutoPlayEligible: true)
+    }
+}
+
 private extension KyroSportsStreamMatcher.MatchContext {
     var participantNoun: String {
         game.league == .atp || game.league == .wta ? "players" : "teams"
@@ -1261,5 +1474,477 @@ private func max(_ lhs: KyroSportsStreamMatcher.Strength?, _ rhs: KyroSportsStre
     case let (left?, nil): return left
     case let (nil, right?): return right
     case (nil, nil): return nil
+    }
+}
+
+// MARK: - Platform-neutral Sports Intelligence 2.0 primitives
+// Aliases and single-edit retrieval adapted from tvOS 4711e920. This layer knows no
+// SQLite, UI, provider credentials or playback policy.
+enum KyroSportsCanonicalBroadcasters {
+    private struct Alias {
+        let id: String
+        let words: [String]
+    }
+
+    private static let aliases: [Alias] = {
+        let raw: [(String, String, [String])] = [
+            ("espn", "ESPN", ["espn", "espn hd", "espn fhd", "espn 4k", "espn uhd"]),
+            ("espn2", "ESPN2", ["espn2", "espn 2"]),
+            ("espnu", "ESPNU", ["espnu", "espn u"]),
+            ("espnews", "ESPNews", ["espnews", "espn news"]),
+            ("espn_plus", "ESPN+", ["espn+", "espn plus", "espnplus"]),
+            ("espn_deportes", "ESPN Deportes", ["espn deportes"]),
+            ("abc", "ABC", ["abc"]),
+            ("cbs", "CBS", ["cbs"]),
+            ("cbssn", "CBS Sports Network", ["cbssn", "cbs sports network", "cbs sports net", "cbs sports"]),
+            ("nbc", "NBC", ["nbc", "nbc4k", "nbcuhd", "nbcfhd", "nbchd"]),
+            ("nbcsn", "NBC Sports", ["nbc sports", "nbcsn"]),
+            ("peacock", "Peacock", ["peacock"]),
+            ("fox", "FOX", ["fox"]),
+            ("fs1", "FS1", ["fs1", "fox sports 1"]),
+            ("fs2", "FS2", ["fs2", "fox sports 2"]),
+            ("fox_deportes", "FOX Deportes", ["fox deportes"]),
+            ("tnt", "TNT", ["tnt"]),
+            ("tbs", "TBS", ["tbs"]),
+            ("trutv", "truTV", ["trutv", "tru tv"]),
+            ("nfl_network", "NFL Network", ["nfl network", "nfl net", "nfln"]),
+            ("nfl_redzone", "NFL RedZone", ["nfl redzone", "redzone"]),
+            ("nba_tv", "NBA TV", ["nba tv", "nbatv"]),
+            ("nhl_network", "NHL Network", ["nhl network", "nhl net", "nhln"]),
+            ("mlb_network", "MLB Network", ["mlb network", "mlb net", "mlbn"]),
+            ("sec_network", "SEC Network", ["sec network", "secn"]),
+            ("acc_network", "ACC Network", ["acc network", "accn"]),
+            ("btn", "Big Ten Network", ["big ten network", "btn"]),
+            ("tennis_channel", "Tennis Channel", ["tennis channel", "tc plus", "tennis channel plus"]),
+            ("yes", "YES Network", ["yes network", "yes"]),
+            ("nesn", "NESN", ["nesn"]),
+            ("sny", "SNY", ["sny"]),
+            ("msg", "MSG", ["msg", "msg network"]),
+            ("masn", "MASN", ["masn"]),
+            ("marquee", "Marquee Sports", ["marquee sports", "marquee"]),
+            ("fanduel_sports", "FanDuel Sports Network", ["fanduel sports", "bally sports"]),
+            ("spectrum_sportsnet", "Spectrum SportsNet", ["spectrum sportsnet", "sportsnet la"]),
+            ("prime_video", "Prime Video", ["prime video", "amazon prime", "tnf prime"]),
+            ("apple_tv", "Apple TV+", ["apple tv", "mls season pass"]),
+            ("paramount_plus", "Paramount+", ["paramount+", "paramount plus"]),
+            ("universo", "Universo", ["universo", "universo4k", "universohd"]),
+            ("telemundo", "Telemundo", ["telemundo"]),
+            ("tudn", "TUDN", ["tudn", "univision"]),
+            ("sky_sports", "Sky Sports", ["sky sports", "sky sport", "sky sports f1", "sky f1"]),
+            ("tnt_sports_uk", "TNT Sports", ["tnt sports", "bt sport"]),
+            ("dazn", "DAZN", ["dazn"]),
+            ("bein_sports", "beIN Sports", ["bein sports", "bein sport", "bein"]),
+            ("eurosport", "Eurosport", ["eurosport"]),
+            ("canal_plus", "Canal+", ["canal+", "canal plus"]),
+            ("movistar", "Movistar", ["movistar", "m+ laliga", "laliga tv"]),
+            ("tsn", "TSN", ["tsn"]),
+            ("sportsnet", "Sportsnet", ["sportsnet", "sn1", "sn360"]),
+            ("supersport", "SuperSport", ["supersport"]),
+            ("viaplay", "Viaplay", ["viaplay"]),
+            ("usa_network", "USA Network", ["usa network", "usa net"]),
+            ("ppv", "PPV", ["ppv", "ufc ppv", "boxing ppv"])
+        ]
+        var result: [Alias] = []
+        for (id, _, phrases) in raw {
+            for phrase in phrases { result.append(Alias(id: id, words: words(phrase))) }
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.words.count != rhs.words.count { return lhs.words.count > rhs.words.count }
+            if lhs.id != rhs.id { return lhs.id < rhs.id }
+            return lhs.words.lexicographicallyPrecedes(rhs.words)
+        }
+    }()
+    private static let aliasesByFirstWord = Dictionary(grouping: aliases, by: { $0.words.first ?? "" })
+
+    private static func words(_ value: String) -> [String] {
+        KyroSportsStreamMatcher.phraseTokens(value.replacingOccurrences(of: "+", with: " plus "))
+    }
+
+    static func ids(in text: String?) -> Set<String> {
+        guard let text else { return [] }
+        let tokens = words(text)
+        var position = 0
+        var found = Set<String>()
+        // Consume the longest matching phrase at each position so ESPN+ is not
+        // ESPN, TNT Sports is not TNT, and CBS Sports is not a CBS affiliate.
+        while position < tokens.count {
+            if let alias = aliasesByFirstWord[tokens[position]]?.first(where: { tokens.dropFirst(position).starts(with: $0.words) }) {
+                found.insert(alias.id)
+                position += alias.words.count
+            } else {
+                position += 1
+            }
+        }
+        return found
+    }
+
+    static func searchPhrases(for broadcast: String?) -> [[String]] {
+        let desired = ids(in: broadcast)
+        guard !desired.isEmpty else { return [] }
+        var seen = Set<[String]>()
+        return aliases.compactMap { desired.contains($0.id) && seen.insert($0.words).inserted ? $0.words : nil }
+    }
+
+    static func matches(channelName: String, broadcast: String?) -> Bool {
+        // A package/category can say ESPN even when the individual channel is ESPN2.
+        // Require the identity in the station name, not the category.
+        !ids(in: broadcast).isDisjoint(with: ids(in: channelName))
+    }
+}
+
+extension KyroSportsStreamMatcher {
+    static func oneEdit(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs), b = Array(rhs)
+        guard abs(a.count - b.count) <= 1 else { return false }
+        if a.count != b.count {
+            let (short, long) = a.count < b.count ? (a, b) : (b, a)
+            let first = zip(short, long).prefix(while: { $0 == $1 }).count
+            return short.dropFirst(first).elementsEqual(long.dropFirst(first + 1))
+        }
+        let diffs = a.indices.filter { a[$0] != b[$0] }
+        if diffs.count == 1 { return true }
+        guard diffs.count == 2, diffs[1] == diffs[0] + 1 else { return false }
+        return a[diffs[0]] == b[diffs[1]] && a[diffs[1]] == b[diffs[0]]
+    }
+
+    /// Advisory-only approximate spelling retrieval for manual selection whether or not a verified feed exists. Never eligible for automatic playback.
+    static func advisoryFuzzyLeads(
+        context: MatchContext,
+        index: KyroSportsChannelIndex,
+        excluding matchedIDs: Set<String>,
+        stale: Bool,
+        limit: Int = 5
+    ) -> [KyroSportsStreamMatch] {
+        let game = context.game
+        guard context.isMatchable else { return [] }
+        #if KYRO_SPORTS_LEGACY_INDEX
+        let offsets: [Int] = []
+        #else
+        let offsets = index.fuzzyOffsets(nearStrongAnchors: context.strongAnchors, oneEdit: oneEdit)
+        #endif
+        struct ScoredLead {
+            let channel: LiveTVChannel
+            let exactSides: Int
+            let leagueEvidence: Bool
+            let dateMatches: Bool
+        }
+        func hits(_ side: Participant, in tokens: [String]) -> [(offset: Int, exact: Bool)] {
+            tokens.enumerated().compactMap { offset, token in
+                if side.strongAnchors.contains(token) { return (offset, true) }
+                return side.strongAnchors.contains(where: { $0.count >= 5 && oneEdit($0, token) })
+                    ? (offset, false) : nil
+            }
+        }
+        var leads: [ScoredLead] = []
+        for offset in offsets {
+            if Task.isCancelled { return [] }
+            let channel = index.channels[offset]
+            guard !matchedIDs.contains(channel.id) else { continue }
+            let evidence = analyze(channel.name, context: context)
+            let group = analyze(channel.category, context: context)
+            guard !evidence.nonEvent, !evidence.leagueConflict, !group.nonEvent, !group.leagueConflict else { continue }
+            let date = KyroSportsEventNameDate.check(channel.name, event: game.isStartTimeTBD ? nil : game.startTime)
+            guard date != .conflicts else { continue }
+            let tokens = phraseTokens(channel.name)
+            let homeHits = hits(context.home, in: tokens)
+            let awayHits = hits(context.away, in: tokens)
+            guard !homeHits.isEmpty, !awayHits.isEmpty else { continue }
+            var bestExact = -1
+            for lhs in homeHits {
+                for rhs in awayHits where lhs.offset != rhs.offset && (!lhs.exact || !rhs.exact) {
+                    let exact = (lhs.exact ? 1 : 0) + (rhs.exact ? 1 : 0)
+                    if exact > bestExact { bestExact = exact }
+                }
+            }
+            guard bestExact >= 0 else { continue }
+            leads.append(ScoredLead(
+                channel: channel,
+                exactSides: bestExact,
+                leagueEvidence: evidence.mentionsLeague || group.mentionsLeague,
+                dateMatches: date == .matches
+            ))
+        }
+        leads.sort { lhs, rhs in
+            if lhs.exactSides != rhs.exactSides { return lhs.exactSides > rhs.exactSides }
+            if lhs.leagueEvidence != rhs.leagueEvidence { return lhs.leagueEvidence }
+            if lhs.dateMatches != rhs.dateMatches { return lhs.dateMatches }
+            return lhs.channel.id < rhs.channel.id
+        }
+        return leads.prefix(limit).map { lead in
+            KyroSportsStreamMatch(
+                id: "fuzzy|\(lead.channel.id)",
+                channel: lead.channel,
+                program: nil,
+                confidence: .low,
+                score: 20 + lead.exactSides * 5 + (lead.leagueEvidence ? 3 : 0) + (lead.dateMatches ? 2 : 0),
+                reasons: ["Likely match (approximate spelling) · manual only"],
+                isStale: stale,
+                source: .channelName,
+                isAutoPlayEligible: false
+            )
+        }
+    }
+}
+
+enum KyroSportsMatchAvailability: Equatable, Sendable {
+    case verified, uncertain, noCandidate, unavailable
+}
+
+/// Pure evidence and advisory ranking shared by the foreground tap and Live Now worker.
+/// Neither the ranking nor the broadcaster registry is an autoplay authority.
+enum KyroSportsIntelligence {
+    // Station identity follows the tvOS guard: strip quality/packaging variants, but
+    // preserve affiliate call signs and regions. Only the visible projection is known.
+    private static let stationVariantTokens: Set<String> = [
+        "hd", "fhd", "uhd", "sd", "4k", "8k", "hevc", "h265", "h264", "1080p", "1080i", "720p", "2160p",
+        "50fps", "60fps", "backup", "alt", "raw", "vip", "us", "usa", "uk", "ca", "en", "eng", "live",
+    ]
+
+    static func listingIsShared(_ names: some Sequence<String>) -> Bool {
+        var first: [String]?
+        for name in names {
+            let identity = KyroSportsStreamMatcher.phraseTokens(name).filter { !stationVariantTokens.contains($0) }
+            guard !identity.isEmpty else { continue }
+            if let first, identity != first { return true }
+            first = identity
+        }
+        return false
+    }
+
+    static func canCorroborateSummary(game: KyroSportsGame, channelName: String, now: Date) -> Bool {
+        guard game.status.isLive, !game.isStartTimeTBD, let start = game.startTime,
+              (-15 * 60...6 * 3_600).contains(now.timeIntervalSince(start)),
+              game.league != .atp, game.league != .wta else { return false }
+        return KyroSportsCanonicalBroadcasters.matches(channelName: channelName, broadcast: game.broadcast)
+    }
+
+    static func rankManual(in result: inout KyroSportsStreamMatchResult, context: KyroSportsStreamMatcher.MatchContext,
+                           index: KyroSportsChannelIndex, excludeOffSchedule: Bool, rejectConflictingTimes: Bool) {
+        let game = context.game
+        let deterministic = result.matches + result.overflowMatches
+        let verified = deterministic.filter(\.isAutoPlayEligible)
+        let existing = Set((deterministic + result.possibleBroadcasters).map(\.channel.id))
+        let fuzzy = KyroSportsStreamMatcher.advisoryFuzzyLeads(context: context, index: index,
+                                                             excluding: existing, stale: result.guideWasStale)
+        var urls = Set(verified.map(\.channel.streamURL))
+        var ids = Set(verified.map(\.channel.id))
+        let pool = (deterministic + fuzzy + result.possibleBroadcasters).filter {
+            !$0.isAutoPlayEligible
+                && (!excludeOffSchedule || !KyroSportsScheduleEvidence.isExplicitlyOffSchedule(
+                    $0.channel.name, game: game, rejectConflictingTimes: rejectConflictingTimes))
+                && ids.insert($0.channel.id).inserted && urls.insert($0.channel.streamURL).inserted
+        }
+        let query = trigrams(game.home.team.fullName + " " + game.away.team.fullName)
+        var ranked: [(lead: KyroSportsStreamMatch, score: Double)] = []
+        for lead in pool {
+            let channelGrams = trigrams(String((lead.channel.name + " " + (lead.program?.title ?? "")).prefix(240)))
+            let denominator = query.count + channelGrams.count
+            let overlap = Double(query.intersection(channelGrams).count)
+            let similarity: Double = denominator > 0 ? 2.0 * overlap / Double(denominator) : 0.0
+            let broadcast = KyroSportsCanonicalBroadcasters.matches(channelName: lead.channel.name, broadcast: game.broadcast)
+            let networkWeight: Double = broadcast ? 12 : 0
+            ranked.append((lead, Double(lead.score) + networkWeight + 25.0 * similarity))
+        }
+        ranked.sort { lhs, rhs in
+            lhs.score == rhs.score ? lhs.lead.channel.id < rhs.lead.channel.id : lhs.score > rhs.score
+        }
+        result.rankedManualCandidates = ranked.prefix(10).map { $0.lead }
+        result.availability = !verified.isEmpty ? .verified : !ranked.isEmpty ? .uncertain : .noCandidate
+    }
+
+    /// Dice similarity primitive from the tvOS local ranker, with bounded caller inputs.
+    static func trigrams(_ value: String) -> Set<String> {
+        let letters = Array(" " + KyroSportsStreamMatcher.phraseTokens(value).joined(separator: " ") + " ")
+        guard letters.count > 2 else { return [] }
+        return Set((0..<(letters.count - 2)).map { String(letters[$0...($0 + 2)]) })
+    }
+}
+
+// Explicit timing annotations are corroboration or vetoes, never a match on their own.
+enum KyroSportsScheduleEvidence {
+    /// An explicitly different date/time vetoes a feed; a missing or ambiguous annotation
+    /// is not proof of a different event and remains eligible for manual discovery.
+    static func isExplicitlyOffSchedule(_ name: String, game: KyroSportsGame, rejectConflictingTimes: Bool) -> Bool {
+        guard !game.isStartTimeTBD, let start = game.startTime else { return false }
+        // A display/slot colon without a clock is the common case; avoid regex work.
+        guard name.utf8.indices.contains(where: { offset in
+            guard name.utf8[offset] == 58, offset > name.utf8.startIndex else { return false }
+            let next = name.utf8.index(after: offset)
+            return next < name.utf8.endIndex
+                && (48...57).contains(name.utf8[name.utf8.index(before: offset)])
+                && (48...57).contains(name.utf8[next])
+        }) else { return false }
+        if let delta = zonedKickoffDelta(name, from: start) { return delta > 30 * 60 }
+        guard rejectConflictingTimes else { return false }
+        // Multiple readable annotations are meaningful only if *all* are understood.
+        // An unparsable fragment or equivalent clocks cannot veto a manual lead.
+        let segments = name.components(separatedBy: " / ")
+        guard (2...3).contains(segments.count) else { return false }
+        let times = segments.compactMap { zonedKickoffDelta($0, from: start) }
+        return times.count == segments.count && times.contains { $0 > 30 * 60 }
+    }
+
+    /// The participant suffix and kickoff must point to the same string. Never split
+    /// on the colon in a clock (or use an unrelated time elsewhere in the name).
+    static func tennisKickoff(_ name: String, at kickoff: Date) -> (agrees: Bool, prefix: String) {
+        guard let delta = zonedKickoffDelta(name, from: kickoff), delta <= 60,
+              let range = name.range(of: #"\d{4}-\d{2}-\d{2}T|\b\d{1,2}/\d{1,2}\s+@?\s*\d{1,2}:|\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:\s+20\d{2})?\s+@?\s*\d{1,2}:"#,
+                                     options: [.regularExpression, .caseInsensitive])
+        else { return (false, "") }
+        let rest = name[range.lowerBound...]
+        guard zonedKickoffDelta(String(rest), from: kickoff) == delta else { return (false, "") }
+        return (true, String(name[..<range.lowerBound]))
+    }
+
+    private static let kickoffZoneIdentifiers: [String: String] = [
+        "ET": "America/New_York", "CT": "America/Chicago", "MT": "America/Denver", "PT": "America/Los_Angeles",
+        "UTC": "UTC", "GMT": "UTC"
+    ]
+
+    private static let kickoffFixedZoneOffsets: [String: Int] = [
+        "EST": -5 * 3_600, "EDT": -4 * 3_600, "CST": -6 * 3_600, "CDT": -5 * 3_600,
+        "MST": -7 * 3_600, "MDT": -6 * 3_600, "PST": -8 * 3_600, "PDT": -7 * 3_600,
+        "BST": 1 * 3_600, "CET": 1 * 3_600, "CEST": 2 * 3_600
+    ]
+
+    private static func kickoffTimeZone(_ abbreviation: String) -> TimeZone? {
+        if let id = kickoffZoneIdentifiers[abbreviation] { return TimeZone(identifier: id) }
+        if let seconds = kickoffFixedZoneOffsets[abbreviation] { return TimeZone(secondsFromGMT: seconds) }
+        return nil
+    }
+
+    /// Counts every explicit zoned timestamp annotation in `text` (ISO-8601, 12-hour zoned, or
+    /// 24-hour zoned). Any string with more than one annotation is contradictory and fails closed.
+    private static func kickoffAnnotationCount(in uppercased: String) -> Int {
+        let iso = uppercased.matches(of: #/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})/#).count
+        let clock12 = uppercased.matches(of:
+            #/\b\d{1,2}:\d{2}\s*(?:AM|PM)\s+(?:ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#).count
+        let clock24 = uppercased.matches(of:
+            #/\b(?:[01]?\d|2[0-3]):[0-5]\d\s+(?:ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#).count
+        return iso + clock12 + clock24
+    }
+
+    /// Extracts an explicit doubleheader game number ("Game 1", "Gm 2", "G1") when present.
+    static func doubleheaderNumbers(in text: String) -> Set<Int> {
+        let upper = text.uppercased()
+        let matches = upper.matches(of: #/\b(?:GAME|GM\.?|G)\s*([12])\b/#)
+        let numbers = Set(matches.compactMap { Int($0.output.1) })
+        return numbers
+    }
+
+    /// Parses a single explicit zoned timestamp in `name` and returns its absolute delta in seconds
+    /// from `kickoff`, or `nil` if unzoned, malformed, or containing multiple timestamps.
+    static func zonedKickoffDelta(_ name: String, from kickoff: Date) -> TimeInterval? {
+        let upper = name.uppercased()
+        guard kickoffAnnotationCount(in: upper) == 1 else { return nil }
+        let formatter = ISO8601DateFormatter()
+        let iso = name.matches(of: #/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})/#)
+            .compactMap { formatter.date(from: String($0.output)) }
+        if iso.count == 1, let ts = iso.first { return abs(ts.timeIntervalSince(kickoff)) }
+        guard iso.isEmpty else { return nil }
+        func delta(year: Int?, month: Int, day: Int, hour: Int, minute: Int, zone: TimeZone) -> TimeInterval? {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let expected = calendar.dateComponents([.year], from: kickoff)
+            var comps = DateComponents()
+            comps.year = year ?? expected.year
+            comps.month = month; comps.day = day; comps.hour = hour; comps.minute = minute; comps.timeZone = zone
+            guard let parsed = calendar.date(from: comps) else { return nil }
+            let actual = calendar.dateComponents([.month, .day, .hour, .minute], from: parsed)
+            guard actual.month == month, actual.day == day, actual.hour == hour, actual.minute == minute else { return nil }
+            return abs(parsed.timeIntervalSince(kickoff))
+        }
+        let m12 = upper.matches(of:
+            #/\b(\d{1,2})\/(\d{1,2})\s+@?\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s+(ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#)
+        if m12.count == 1, let g = m12.first?.output,
+           let mo = Int(g.1), let dy = Int(g.2), let hr = Int(g.3), (1...12).contains(hr),
+           let mn = Int(g.4), (0...59).contains(mn), let z = kickoffTimeZone(String(g.6)) {
+            return delta(year: nil, month: mo, day: dy, hour: hr % 12 + (g.5 == "PM" ? 12 : 0), minute: mn, zone: z)
+        }
+        let m24 = upper.matches(of:
+            #/\b(\d{1,2})\/(\d{1,2})\s+@?\s*([01]?\d|2[0-3]):([0-5]\d)\s+(ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#)
+        if m24.count == 1, let g = m24.first?.output,
+           let mo = Int(g.1), let dy = Int(g.2), let hr = Int(g.3),
+           let mn = Int(g.4), let z = kickoffTimeZone(String(g.5)) {
+            return delta(year: nil, month: mo, day: dy, hour: hr, minute: mn, zone: z)
+        }
+        let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+        let n12 = upper.matches(of:
+            #/\b(\d{1,2})\s+(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:TEMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?(?:\s+(20\d{2}))?\s+@?\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s+(ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#)
+        if n12.count == 1, let g = n12.first?.output,
+           let dy = Int(g.1), let mo = months.firstIndex(of: String(g.2.prefix(3))),
+           let hr = Int(g.4), (1...12).contains(hr), let mn = Int(g.5), (0...59).contains(mn),
+           let z = kickoffTimeZone(String(g.7)) {
+            return delta(year: g.3.flatMap { Int($0) }, month: mo + 1, day: dy,
+                         hour: hr % 12 + (g.6 == "PM" ? 12 : 0), minute: mn, zone: z)
+        }
+        let n24 = upper.matches(of:
+            #/\b(\d{1,2})\s+(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:TEMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\.?(?:\s+(20\d{2}))?\s+@?\s*([01]?\d|2[0-3]):([0-5]\d)\s+(ET|CT|MT|PT|EST|EDT|CST|CDT|MST|MDT|PST|PDT|UTC|GMT|BST|CET|CEST)\b/#)
+        if n24.count == 1, let g = n24.first?.output,
+           let dy = Int(g.1), let mo = months.firstIndex(of: String(g.2.prefix(3))),
+           let hr = Int(g.4), let mn = Int(g.5), let z = kickoffTimeZone(String(g.6)) {
+            return delta(year: g.3.flatMap { Int($0) }, month: mo + 1, day: dy, hour: hr, minute: mn, zone: z)
+        }
+        return nil
+    }
+
+    static func permitsAutoPlay(_ match: KyroSportsStreamMatch, game: KyroSportsGame, now: Date, exactTennis: Bool = true) -> Bool {
+        guard game.status.isLive, !game.isStartTimeTBD, let kickoff = game.startTime,
+              (-15 * 60...6 * 3600).contains(now.timeIntervalSince(kickoff)) else { return false }
+        switch match.source {
+        case .guide:
+            guard !match.isStale, let program = match.program, program.isAiring(at: now) else { return false }
+            if game.league == .atp || game.league == .wta {
+                // Until exact doubles and same-surname identities are ported, keep those
+                // candidates manual rather than promoting ambiguous participant matches.
+                let home = KyroSportsStreamMatcher.phraseTokens(game.home.team.fullName)
+                let away = KyroSportsStreamMatcher.phraseTokens(game.away.team.fullName)
+                if !exactTennis {
+                    guard game.isSingles, home.last != away.last else { return false }
+                } else if !game.isSingles {
+                    guard KyroSportsStreamMatcher.hasConfirmedDoublesSides(in: program.title, game: game),
+                          abs(program.start.timeIntervalSince(kickoff)) <= 30 * 60 else { return false }
+                } else if home.last == away.last {
+                    let tokens = KyroSportsStreamMatcher.phraseTokens(program.title)
+                    guard let surname = home.last, home != away, home.count > 1, away.count > 1,
+                          tokens.filter({ $0 == surname }).count >= 2,
+                          KyroSportsStreamMatcher.hasFullTennisName(home, in: tokens),
+                          KyroSportsStreamMatcher.hasFullTennisName(away, in: tokens) else { return false }
+                }
+                let words = KyroSportsStreamMatcher.phraseTokens(program.title)
+                guard !words.contains(game.isSingles ? "doubles" : "singles") else { return false }
+            }
+        case .channelName:
+            if game.league == .atp || game.league == .wta {
+                guard exactTennis else { return false }
+                let identity = game.isSingles
+                    ? KyroSportsStreamMatcher.tennisSlotIdentity(match.channel, game: game, now: now)
+                    : KyroSportsStreamMatcher.tennisDoublesSlotIdentity(match.channel, game: game, now: now)
+                return identity == .confirmed
+            }
+            // Dedicated slots can be reused for rematches. Undated or unzoned slots
+            // remain manual candidates, even with two exact team names.
+            guard let delta = zonedKickoffDelta(match.channel.name, from: kickoff), delta <= 30 * 60
+            else { return false }
+            let context = KyroSportsStreamMatcher.MatchContext(game: game)
+            let name = KyroSportsStreamMatcher.analyze(match.channel.name, context: context)
+            let group = KyroSportsStreamMatcher.analyze(match.channel.category, context: context)
+            guard name.bothSides, name.strongSides == 2, name.mentionsLeague || group.mentionsLeague else { return false }
+        case .manual, .broadcaster:
+            return false
+        }
+        if game.league == .mlb {
+            let expected = doubleheaderNumbers(in: game.note ?? "")
+            let stated = doubleheaderNumbers(in: [match.channel.name, match.program?.title, match.program?.subtitle]
+                .compactMap { $0 }.joined(separator: " "))
+            // If either side specifies a game number, require agreement. A missing or conflicting
+            // number is not enough to auto-tune a doubleheader.
+            if expected.count > 1 || stated.count > 1 || expected != stated { return false }
+        }
+        let name = match.channel.name
+        if kickoffAnnotationCount(in: name.uppercased()) != 0 {
+            guard let delta = zonedKickoffDelta(name, from: kickoff), delta <= 30 * 60 else { return false }
+        }
+        return true
     }
 }

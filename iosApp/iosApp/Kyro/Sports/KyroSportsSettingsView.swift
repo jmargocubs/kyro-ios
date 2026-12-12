@@ -10,6 +10,7 @@ struct KyroSportsSettingsView: View {
     @AppStorage(KyroSportsBroadcastPreference.defaultsKey) private var broadcastQuality = KyroSportsBroadcastPreference.bestAvailable.rawValue
     @AppStorage(KyroSportsOtherFeedsLimit.defaultsKey) private var otherFeedsLimit = KyroSportsOtherFeedsLimit.standard.rawValue
     @State private var categoryPreferences = LiveTVCategoryPreferences.load(providerID: nil)
+    @State private var clearMatchFeedback = false
     var body: some View {
         Group {
             if presentedAsSheet {
@@ -25,6 +26,11 @@ struct KyroSportsSettingsView: View {
         .preferredColorScheme(.dark)
         .onAppear { host.refreshScope(); settings.reload() }
         .onChange(of: categoryPreferences) { _, prefs in prefs.save(providerID: nil) }
+        .confirmationDialog("Clear saved match feedback?", isPresented: $clearMatchFeedback) {
+            Button("Clear feedback", role: .destructive) { LiveTVService.shared.sportsManualLearning.clear() }
+        } message: {
+            Text("This removes local match confirmations and their evidence notes. It does not change playback history.")
+        }
     }
 
     private var settingsForm: some View {
@@ -83,6 +89,13 @@ struct KyroSportsSettingsView: View {
                     Text("Playback & Channels")
                 } footer: {
                     Text("\((KyroSportsBroadcastPreference(rawValue: broadcastQuality) ?? .bestAvailable).summary) A channel that clearly carries the game always comes before a better-quality channel that might not. Quality marked “listed” comes from the channel name; “measured” comes from earlier playback on this device. Your own choice in an event’s stream chooser always plays. Other feeds lists that many other streams of the same event in the player; channels are listed separately. Scores and directories do not require a provider.")
+                }
+                Section {
+                    Button("Clear saved match feedback", role: .destructive) { clearMatchFeedback = true }
+                } header: {
+                    Text("Match feedback")
+                } footer: {
+                    Text("Explicit feedback stays on this device and only orders possible feeds for the same event and provider. It never enables automatic playback.")
                 }
             }
             .navigationTitle("Sports Settings")

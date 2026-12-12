@@ -35,6 +35,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV_HOST_TESTS -D KYRO_CHANNEL_
   "$LIVE"/EPG/*.swift "$LIVE"/LiveTVChannelSearchIndex.swift \
   "$SPORTS"/Playback/KyroSports{PlaybackCoordinator,StreamPresentation}.swift \
   "$SPORTS"/Matching/KyroSports{StreamMatcher,ChannelIndex,BroadcastRanking}.swift \
+  "$SPORTS/Matching/KyroSportsTennisIdentity.swift" \
   "$SPORTS"/Models/KyroSports{Models,DateBrowsing}.swift \
   "$SPORTS"/LiveNow/KyroSportsLiveNow.swift iosApp/iosApp/Kyro/Sports/Providers/KyroSportsProvider.swift \
   iosApp/iosApp/Shared/AetherAudioSessionOwnership.swift \

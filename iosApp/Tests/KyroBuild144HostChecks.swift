@@ -334,7 +334,17 @@ enum KyroBuild144HostChecks {
         let views = try source("Kyro/Podcasts/KyroPodcastSettingsHub.swift")
         check(service.components(separatedBy: "requestAuthorization").count == 2
               && views.contains("await KyroPodcastNotifications.requestPermission()"), "permission is asked only when enabling")
-        check(service.contains("if let task { await task.value; return }"), "refreshes are coalesced")
+        // The coordinator was extracted from the library into its own service
+        // and now keeps the work reason alongside the task. Verify the current
+        // contract rather than a retired spelling: overlapping calls await the
+        // same work, while a manual request arriving during an automatic pass
+        // gets a manual pass afterwards instead of being silently coalesced.
+        check(service.contains("if let active = task")
+              && service.contains("await active.work.value")
+              && service.contains("if reason == .manual, active.reason != .manual")
+              && service.contains("task = (reason, work)")
+              && service.contains("await work.value"),
+              "refreshes coalesce and manual refresh is not lost")
         let library = try source("Kyro/Podcasts/KyroPodcastLibrary.swift")
         check(library.contains(".prefix(8)") && library.contains("by: 3"), "automatic refresh stays in small bounded batches")
 

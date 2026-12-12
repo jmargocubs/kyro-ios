@@ -129,7 +129,9 @@ final class KyroNotifications {
     /// Asks iOS only when permission was never requested. Returns whether Kyro may notify.
     func requestPermissionIfNeeded() async -> Bool {
         await refreshAuthorization()
-        if authorization == .notDetermined {
+        let decision = KyroNotificationPermissionDecision.resolve(isAuthorized: isAuthorized,
+                                                                   isUndetermined: authorization == .notDetermined)
+        if decision == .request {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await refreshAuthorization()
         }

@@ -9,6 +9,7 @@ protocol KyroSportsPlaybackDriving: AnyObject {
     /// The one Live TV session's state and the channel it is tuned to.
     var sportsPlaybackState: LiveTVPlaybackState { get }
     var sportsPlaybackChannelID: String? { get }
+    var sportsAssociationRevision: KyroSportsLiveNowRevision? { get }
     /// The session failed for a reason another channel cannot fix (another app video owns
     /// Picture in Picture). Trying more streams would only fail the same way.
     var sportsPlaybackFailureIsTerminal: Bool { get }
@@ -30,6 +31,7 @@ protocol KyroSportsPlaybackDriving: AnyObject {
 }
 
 extension KyroSportsPlaybackDriving {
+    var sportsAssociationRevision: KyroSportsLiveNowRevision? { nil }
     var sportsPlaybackFailureIsUnavailableAtSource: Bool { false }
     var sportsPlaybackVideoFacts: KyroSportsVideoFacts? { nil }
 }
@@ -67,20 +69,25 @@ struct KyroSportsPlaybackContext: Equatable, Sendable {
     let overflow: [KyroSportsStreamMatch]
     /// Listed-broadcaster channels with no event evidence. Offered, never tried automatically.
     let broadcasters: [KyroSportsStreamMatch]
+    private let rankedManualCandidates: [KyroSportsStreamMatch]
+    let associationRevision: KyroSportsLiveNowRevision?
     private(set) var statuses: [String: KyroSportsStreamStatus] = [:]
     /// Failed streams the provider reported as not found. Cleared when one later plays.
     private(set) var unavailableAtSource: Set<String> = []
     var currentChannelID: String?
 
     init(game: KyroSportsGame, alternatives: [KyroSportsStreamMatch], overflow: [KyroSportsStreamMatch] = [],
-         broadcasters: [KyroSportsStreamMatch]) {
+         broadcasters: [KyroSportsStreamMatch], rankedManualCandidates: [KyroSportsStreamMatch] = [],
+         associationRevision: KyroSportsLiveNowRevision? = nil) {
         id = UUID()
         self.game = game
+        self.associationRevision = associationRevision
         var seen = Set<String>()
         self.alternatives = alternatives.filter { seen.insert($0.channel.id).inserted }
         self.overflow = overflow.prefix(KyroSportsStreamMatcher.maximumOverflowMatches)
             .filter { seen.insert($0.channel.id).inserted }
         self.broadcasters = broadcasters.filter { seen.insert($0.channel.id).inserted }
+        self.rankedManualCandidates = Array(rankedManualCandidates.prefix(10))
     }
 
     func status(of channelID: String) -> KyroSportsStreamStatus { statuses[channelID] ?? .untested }
@@ -122,6 +129,19 @@ struct KyroSportsPlaybackContext: Equatable, Sendable {
         let current = currentChannelID.flatMap { match(for: $0) }
         return current.map { [$0] + eventAlternatives } ?? eventAlternatives
     }
+
+    /// Already-computed leads, never a reason to retune automatically. Listed networks
+    /// without event evidence stay in discovery rather than the in-player switcher.
+    var manualSwitchRows: [KyroSportsStreamMatch] {
+        var seen = Set(eventSwitchRows.map(\.channel.id))
+        return rankedManualCandidates.filter {
+            $0.channel.id != currentChannelID && !$0.isAutoPlayEligible
+                && ($0.source == .guide || $0.source == .channelName)
+                && seen.insert($0.channel.id).inserted
+        }
+    }
+
+    var hasSwitchableFeeds: Bool { !eventAlternatives.isEmpty || !manualSwitchRows.isEmpty }
 }
 
 /// One-tap Sports Hub playback.
@@ -230,7 +250,9 @@ final class KyroSportsPlaybackCoordinator {
         chosenChannelID = nil
         context = KyroSportsPlaybackContext(game: game, alternatives: result.matches,
                                             overflow: result.overflowMatches,
-                                            broadcasters: result.possibleBroadcasters)
+                                            broadcasters: result.possibleBroadcasters,
+                                            rankedManualCandidates: result.rankedManualCandidates,
+                                            associationRevision: result.associationRevision)
         queue = allowsAutomaticPlayback ? Array(result.autoPlayCandidates.prefix(KyroSportsStreamMatcher.maximumAutoPlayCandidates)) : []
         attemptNumber = 0
         attemptTotal = queue.count
@@ -288,7 +310,9 @@ final class KyroSportsPlaybackCoordinator {
         if context?.game.id != game.id {
             context = KyroSportsPlaybackContext(game: game, alternatives: result.matches,
                                                 overflow: result.overflowMatches,
-                                                broadcasters: result.possibleBroadcasters)
+                                                broadcasters: result.possibleBroadcasters,
+                                                rankedManualCandidates: result.rankedManualCandidates,
+                                                associationRevision: result.associationRevision)
         }
         context?.include(match)
         chosenChannelID = match.channel.id
@@ -386,6 +410,8 @@ final class KyroSportsPlaybackCoordinator {
     @discardableResult
     func switchTo(_ match: KyroSportsStreamMatch) -> Bool {
         guard phase == .presented, var context, let driver,
+              !(context.associationRevision != nil && context.associationRevision != driver.sportsAssociationRevision
+                && context.manualSwitchRows.contains(where: { $0.channel.id == match.channel.id })),
               let channel = driver.sportsResolve(match.channel) else { return false }
         context.include(match)
         guard driver.sportsRetunePresentedPlayer(channel) else { return false }

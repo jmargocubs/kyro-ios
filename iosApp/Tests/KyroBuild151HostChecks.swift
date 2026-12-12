@@ -38,6 +38,12 @@ enum KyroBuild151HostChecks {
         check(decoded == round, "preferences round-trip")
         var off = round; off.enabled = false
         check(!off.isOn(.liveTVReminders), "master switch overrides categories")
+        check(KyroNotificationPermissionDecision.resolve(isAuthorized: true, isUndetermined: false) == .allow,
+              "authorized notifications allow explicit reminders")
+        check(KyroNotificationPermissionDecision.resolve(isAuthorized: false, isUndetermined: true) == .request,
+              "undetermined notification permission is requested only on explicit reminder action")
+        check(KyroNotificationPermissionDecision.resolve(isAuthorized: false, isUndetermined: false) == .deny,
+              "denied notification permission does not schedule or silently re-prompt")
 
         // Per-content opt in / out.
         var teams = fresh

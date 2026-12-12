@@ -189,6 +189,9 @@ final class LiveTVService {
     /// Sports Hub Live Now: live events with strong local stream evidence. Metadata only; it
     /// never starts a stream. One per process so its match cache outlives a tab switch.
     @ObservationIgnored private(set) lazy var sportsLiveNow = KyroSportsLiveNowModel(source: self)
+    @ObservationIgnored private var sportsAssociations = KyroSportsAssociationCache()
+    @ObservationIgnored private(set) lazy var sportsManualLearning = KyroSportsManualLearning()
+    @ObservationIgnored private var upcomingSportsLookups = KyroSportsUpcomingLookupCache<SportsCandidateLookup>()
     /// Build 165: catch-up capability, listings and verification. Created on first use.
     @ObservationIgnored private(set) lazy var archive = LiveTVArchiveCenter(service: self)
     @ObservationIgnored private var sportsPrepare: (token: UUID, finished: Bool)?
@@ -1715,11 +1718,18 @@ final class LiveTVService {
     /// programmes around the event; nothing here touches the network except the due-only
     /// playlist refresh that makes cached channels playable.
     func sportsStreamMatches(for game: KyroSportsGame, now: Date = .now) async -> KyroSportsStreamMatchResult {
-        let request = KyroSportsStreamMatchRequest(game: game, now: now, ranking: sportsRankingInput())
+        var request = KyroSportsStreamMatchRequest(game: game, now: now, ranking: sportsRankingInput())
+        request.useIntelligence = true
         guard let providerID = selectedProviderID else {
-            return KyroSportsStreamMatcher.emptyResult(for: request, guide: nil, cancelled: false)
+            var missing = KyroSportsStreamMatcher.emptyResult(for: request, guide: nil, cancelled: false)
+            missing.availability = .unavailable
+            return missing
         }
         await awaitPlayableCatalog(providerID)
+        if !Task.isCancelled, case .ready(let revision) = liveNowAvailability, revision.providerID == providerID,
+           let warmed = sportsAssociations.read(game, scope: revision, ranking: request.ranking, now: now) {
+            return warmed
+        }
         guard !Task.isCancelled, selectedProviderID == providerID,
               let lookup = await sportsChannelIndex(for: providerID, request: request), !Task.isCancelled else {
             return KyroSportsStreamMatcher.emptyResult(for: request, guide: nil, cancelled: true)
@@ -1732,11 +1742,38 @@ final class LiveTVService {
               channelCatalogRevision == lookup.index.catalogRevision else {
             return KyroSportsStreamMatcher.emptyResult(for: request, guide: guide, cancelled: true)
         }
-        let match = Task.detached(priority: .userInitiated) {
+        let match = Task.detached(priority: .userInitiated) { [request] in
             KyroSportsStreamMatcher.match(request: request, index: lookup.index, guide: guide, guideKeys: keys,
                                          preparedGuideRows: rows)
         }
-        return await withTaskCancellationHandler { await match.value } onCancel: { match.cancel() }
+        var result = await withTaskCancellationHandler { await match.value } onCancel: { match.cancel() }
+        guard !Task.isCancelled, selectedProviderID == providerID, channelCatalogRevision == lookup.index.catalogRevision,
+              guideGenerations.generation(for: providerID) == generation else {
+            return KyroSportsStreamMatcher.emptyResult(for: request, guide: guide, cancelled: true)
+        }
+        result.associationRevision = .init(providerID: providerID, catalogRevision: lookup.index.catalogRevision,
+                                           guideGeneration: generation)
+        return result
+    }
+
+    /// Called only from the explicit feedback action, not on a switch, successful play or cache hit.
+    func confirmSportsLead(_ match: KyroSportsStreamMatch, context: KyroSportsPlaybackContext,
+                           programme: EPGProgram?, now: Date = .now) {
+        guard sportsPlayback.phase == .presented, sportsPlayback.context?.id == context.id,
+              case .ready(let revision) = liveNowAvailability, context.associationRevision == revision,
+              !match.isAutoPlayEligible, match.source == .guide || match.source == .channelName,
+              sportsResolve(match.channel) != nil else { return }
+        let watchedCurrent = context.currentChannelID == match.channel.id
+            && context.status(of: match.channel.id) == .verified && context.match(for: match.channel.id) == match
+        guard context.manualSwitchRows.contains(match) || watchedCurrent else { return }
+        let evidence = KyroSportsStreamMatcher.MatchContext(game: context.game)
+        let programmeText = [programme?.title, programme?.subtitle, programme?.category]
+            .compactMap { $0 }.joined(separator: " | ")
+        guard !KyroSportsStreamMatcher.channelContextEvidence(match.channel, context: evidence).isRejected,
+              !KyroSportsStreamMatcher.analyze(programmeText, context: evidence).isRejected else { return }
+        let gap: KyroSportsManualLearning.EvidenceGap = programme == nil ? .missingGuide
+            : match.isStale ? .staleGuide : .insufficientEventEvidence
+        sportsManualLearning.confirm(match, game: context.game, provider: revision.providerID, gap: gap, now: now)
     }
 
     /// The viewer's broadcast-quality preference and this device's Sports playback history.
@@ -1773,16 +1810,39 @@ final class LiveTVService {
         }
     }
 
-    private func sportsChannelIndex(for providerID: UUID, request: KyroSportsStreamMatchRequest) async -> SportsCandidateLookup? {
+    /// Invoked only by the visible Sports Hub task. Sequential utility reads of the
+    /// already-ready SQLite generation; no playlist/guide refresh or player work.
+    func warmUpcomingSports(_ games: [KyroSportsGame], now: Date) async {
+        guard case .ready(let revision) = liveNowAvailability,
+              channelStoreFreshProviderIDs.contains(revision.providerID), !sportsPlayback.isBusy else { return }
+        for game in KyroSportsUpcomingLookupCache<SportsCandidateLookup>.targets(in: games, now: now) {
+            guard !Task.isCancelled, !sportsPlayback.isBusy,
+                  case .ready(let current) = liveNowAvailability, current == revision else { return }
+            if upcomingSportsLookups.value(for: game, revision: revision, now: now) != nil { continue }
+            var request = KyroSportsStreamMatchRequest(game: game, now: now)
+            request.useIntelligence = true
+            guard let lookup = await sportsChannelIndex(for: revision.providerID, request: request, priority: .utility),
+                  !Task.isCancelled, case .ready(let latest) = liveNowAvailability, latest == revision else { return }
+            upcomingSportsLookups.store(lookup, for: game, revision: revision, now: now)
+        }
+    }
+
+    private func sportsChannelIndex(for providerID: UUID, request: KyroSportsStreamMatchRequest,
+                                    priority: TaskPriority = .userInitiated) async -> SportsCandidateLookup? {
         let revision = channelCatalogRevision
         let isLive = hasSportsMatchableCatalog(providerID) && providers.contains(where: { $0.id == providerID })
         guard isLive else { return nil }
+        if (request.game.status.isLive || request.game.status.isScheduled), request.useIntelligence,
+           case .ready(let current) = liveNowAvailability, current.providerID == providerID,
+           let warmed = upcomingSportsLookups.value(for: request.game, revision: current, now: request.now) {
+            return warmed
+        }
         var candidates: [LiveTVChannel] = []
         var guideRead: (generation: Int, rows: KyroSportsStreamMatcher.GuideRows)?
         #if os(iOS)
         if channelStoreFreshProviderIDs.contains(providerID) {
             var seen = Set<String>()
-            let phrases = KyroSportsStreamMatcher.candidateSearchTerms(for: request.game)
+            let phrases = KyroSportsStreamMatcher.candidateSearchTerms(for: request.game, canonical: request.useIntelligence)
             for phrase in phrases where !phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 guard !Task.isCancelled else { return nil }
                 let page = await channelPage(providerID: providerID, query: phrase, limit: 200, sportsNameSearch: true)
@@ -1793,7 +1853,7 @@ final class LiveTVService {
             // Channels the guide says are airing the event (generic networks carry no team name).
             if let store = await channelStore(), let guide = guideIndexes[providerID] {
                 let generation = guideGenerations.generation(for: providerID)
-                let work = Task.detached(priority: .userInitiated) {
+                let work = Task.detached(priority: priority) {
                     let rows = KyroSportsStreamMatcher.prepareGuideRows(guide: guide, request: request)
                     return (rows, KyroSportsStreamMatcher.guideCandidateKeys(in: rows))
                 }
@@ -1810,7 +1870,7 @@ final class LiveTVService {
         #else
         candidates = channelCatalogs[providerID] ?? []
         #endif
-        let task = Task.detached(priority: .userInitiated) { () -> KyroSportsChannelIndex? in
+        let task = Task.detached(priority: priority) { () -> KyroSportsChannelIndex? in
             let playable = candidates.filter { ["http", "https"].contains($0.streamURL.scheme?.lowercased() ?? "") }
             return KyroSportsChannelIndex.build(channels: playable, providerID: providerID,
                                                 catalogRevision: revision)
@@ -2574,6 +2634,10 @@ private extension String {
 // MARK: - Sports Hub playback driver
 
 extension LiveTVService: KyroSportsPlaybackDriving {
+    var sportsAssociationRevision: KyroSportsLiveNowRevision? {
+        if case .ready(let revision) = liveNowAvailability { return revision }
+        return nil
+    }
     /// Whether a Sports Hub event owns the current or pending playback.
     var sportsPlaybackIsActive: Bool {
         sportsPlayback.isBusy || sportsPlayback.context != nil
@@ -2650,7 +2714,8 @@ extension LiveTVService: KyroSportsLiveNowSource {
     func liveNowMatches(for game: KyroSportsGame, now: Date) async -> KyroSportsStreamMatchResult? {
         let started = KyroPerformanceClock.now()
         defer { KyroPerformanceDiagnostics.record(.sportsEventMatch, milliseconds: (KyroPerformanceClock.now() - started) * 1000) }
-        let discoveryRequest = KyroSportsStreamMatchRequest(game: game, now: now)
+        var discoveryRequest = KyroSportsStreamMatchRequest(game: game, now: now)
+        discoveryRequest.useIntelligence = true
         guard case .ready(let revision) = liveNowAvailability,
               let lookup = await sportsChannelIndex(for: revision.providerID, request: discoveryRequest), !Task.isCancelled,
               lookup.index.catalogRevision == revision.catalogRevision else { return nil }
@@ -2659,13 +2724,18 @@ extension LiveTVService: KyroSportsLiveNowSource {
         let rows = lookup.rows(forGuideGeneration: generation)
         let keys = await guide.asyncFlatMap { await self.sportsGuideKeys(index: lookup.index, guide: $0, providerID: revision.providerID) }
         guard !Task.isCancelled, guide == nil || keys != nil else { return nil }
-        let request = KyroSportsStreamMatchRequest(game: game, now: now, ranking: sportsRankingInput())
-        let work = Task.detached(priority: .utility) {
+        var request = discoveryRequest
+        request.ranking = sportsRankingInput()
+        let work = Task.detached(priority: .utility) { [request] in
             KyroSportsStreamMatcher.match(request: request, index: lookup.index, guide: guide, guideKeys: keys,
                                          preparedGuideRows: rows)
         }
-        let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-        return Task.isCancelled || result.indexWasCancelled ? nil : result
+        var result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        guard !Task.isCancelled, !result.indexWasCancelled,
+              case .ready(let current) = liveNowAvailability, current == revision else { return nil }
+        result.associationRevision = revision
+        sportsAssociations.store(result, game: game, scope: revision, ranking: request.ranking, now: now)
+        return result
     }
 }
 

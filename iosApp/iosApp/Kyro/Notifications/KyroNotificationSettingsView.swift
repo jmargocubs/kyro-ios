@@ -838,7 +838,8 @@ struct KyroSportsAlertMenu: View {
         let existing = center.reminder(game: game.id.stringValue)
         Menu {
             if game.status == .scheduled, !game.isStartTimeTBD, let start = game.startTime, start > Date() {
-                Menu(existing == nil ? "Remind Me" : "Change Reminder", systemImage: "bell") {
+                Menu(existing == nil ? "Notify Me" : "Change Reminder", systemImage: "bell") {
+                    Text("One-time local reminder. Schedule updates refresh when Kyro runs; background timing is best-effort.")
                     ForEach([0, 15, 30, 60], id: \.self) { lead in
                         Button(KyroNotificationAreaSections.lead(lead)) {
                             Task {

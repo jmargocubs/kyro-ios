@@ -20,7 +20,7 @@ case ${1:-} in
     git show "kyro-ios-v1.0.166-build21-dev:$INDEX" > "$OUTPUT/KyroSportsChannelIndex.swift"
     INDEX="$OUTPUT/KyroSportsChannelIndex.swift"
     ;;
-  --sqlite|--sqlite-baseline|--sqlite-name|--sqlite-category|--sqlite-resource)
+  --sqlite|--sqlite-baseline|--sqlite-name|--sqlite-category|--sqlite-resource|--sqlite-intelligence)
     MODE=-O; RUN_ARGS+=("$1" "$OUTPUT")
     STORE="$LIVE/LiveTVChannelCatalogStore.swift"
     if [[ $1 == --sqlite-baseline ]]; then
@@ -31,7 +31,7 @@ case ${1:-} in
       iosApp/Tests/KyroSportsSQLiteHostBenchmarks.swift)
     if [[ $1 == --sqlite-resource ]]; then SQLITE_SOURCES+=("$LIVE/LiveTVChannelSearchIndex.swift"); fi
     ;;
-  *) echo "Usage: $0 [--benchmark|--baseline|--sqlite|--sqlite-baseline|--sqlite-name|--sqlite-category|--sqlite-resource]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--benchmark|--baseline|--sqlite|--sqlite-baseline|--sqlite-name|--sqlite-category|--sqlite-resource|--sqlite-intelligence]" >&2; exit 2 ;;
 esac
 # LiveTVModels.swift without the AetherEngine-bound playback controller and session.
 awk '
@@ -49,8 +49,9 @@ done
 FLAGS=()
 grep -q "enum KyroSportsSourceFailure" "$SPORTS/Playback/KyroSportsPlaybackCoordinator.swift" && FLAGS+=(-D KYRO_SPORTS_SOURCE_404)
 if [[ ${1:-} == --sqlite* ]]; then FLAGS+=(-D KYRO_SPORTS_SQLITE_HOST_TESTS); fi
+if [[ ${1:-} == --baseline ]]; then FLAGS+=(-D KYRO_SPORTS_LEGACY_INDEX); fi
 case ${1:-} in
-  --sqlite-name|--sqlite-category|--sqlite-resource) FLAGS+=(-D KYRO_SPORTS_SQLITE_NAME_PLAN_TESTS) ;;
+  --sqlite-name|--sqlite-category|--sqlite-resource|--sqlite-intelligence) FLAGS+=(-D KYRO_SPORTS_SQLITE_NAME_PLAN_TESTS) ;;
 esac
 case ${1:-} in
   --sqlite-category|--sqlite-resource) FLAGS+=(-D KYRO_SPORTS_SQLITE_CATEGORY_TESTS) ;;
@@ -60,12 +61,18 @@ xcrun swiftc ${FLAGS[@]+"${FLAGS[@]}"} -D KYRO_STANDALONE_TESTS -D KYRO_SPORTS_R
   -parse-as-library "$MODE" -o "$OUTPUT/ranking" \
   iosApp/Tests/KyroSportsBroadcastRankingHostChecks.swift \
   iosApp/Tests/KyroSportsReliabilityHostBenchmarks.swift \
+  iosApp/Tests/KyroSportsReferenceCorpus.swift \
   ${SQLITE_SOURCES[@]+"${SQLITE_SOURCES[@]}"} \
   "$OUTPUT/LiveTVModels.swift" "${EXTRA[@]}" \
   "$LIVE"/EPG/*.swift \
   "$SPORTS"/Playback/KyroSports{PlaybackCoordinator,StreamPresentation}.swift \
   "$SPORTS"/Matching/KyroSports{StreamMatcher,BroadcastRanking}.swift "$INDEX" \
+  "$SPORTS/Matching/KyroSportsTennisIdentity.swift" \
+  "$SPORTS/Matching/KyroSportsExtendedIdentity.swift" \
+  iosApp/Tests/KyroSportsIdentityBatch2HostChecks.swift \
+  iosApp/Tests/KyroSportsBatch3HostChecks.swift \
   "$SPORTS"/Models/KyroSports{Models,DateBrowsing}.swift \
+  "$SPORTS/Models/KyroSportsExtendedSchedule.swift" \
   "$SPORTS"/Providers/KyroSportsProvider.swift "$SPORTS"/LiveNow/KyroSportsLiveNow.swift
 if [[ ${1:-} == --sqlite-name || ${1:-} == --sqlite-category ]]; then
   mkdir "$OUTPUT/before" "$OUTPUT/after"

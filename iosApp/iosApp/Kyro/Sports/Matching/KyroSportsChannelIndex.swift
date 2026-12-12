@@ -14,6 +14,7 @@ struct KyroSportsChannelIndex: Sendable {
     /// Whole-word tokens of each channel's name and category, to channel offsets (ascending).
     private let postings: [String: [Int32]]
     private let offsetsByID: [String: Int32]
+    private let fuzzyTokensByLength: [Int: [String]]
     /// Seconds spent building, for diagnostics and benchmarks.
     let buildDuration: TimeInterval
 
@@ -34,9 +35,16 @@ struct KyroSportsChannelIndex: Sendable {
                 postings[token, default: []].append(Int32(offset))
             }
         }
+        // Ported from the tvOS length-bucket index. Numeric slot IDs are not identities.
+        var buckets: [Int: [String]] = [:]
+        for token in postings.keys where token.count >= 4 && token.contains(where: \.isLetter) {
+            buckets[token.count, default: []].append(token)
+        }
+        for length in buckets.keys.sorted() { buckets[length]?.sort() }
         let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
         return KyroSportsChannelIndex(providerID: providerID, catalogRevision: catalogRevision, channels: channels,
-                                      postings: postings, offsetsByID: offsetsByID, buildDuration: elapsed)
+                                      postings: postings, offsetsByID: offsetsByID,
+                                      fuzzyTokensByLength: buckets, buildDuration: elapsed)
     }
 
     func channel(id: String) -> LiveTVChannel? {
@@ -51,6 +59,27 @@ struct KyroSportsChannelIndex: Sendable {
             result.formUnion(list)
         }
         return result.map(Int.init).sorted()
+    }
+
+    /// Advisory lookup only. Refuse the fuzzy pass rather than return an arbitrary partial ranking
+    /// on unusually dense or cancelled inputs. The deterministic candidates are unaffected.
+    func fuzzyOffsets(nearStrongAnchors anchors: [String], oneEdit: (String, String) -> Bool) -> [Int] {
+        let targets = Set(anchors.filter { (5...40).contains($0.count) }).sorted()
+        let lengths = Set(targets.flatMap { [$0.count - 1, $0.count, $0.count + 1] }).sorted()
+        var offsets = Set<Int32>()
+        var comparisons = 0
+        for length in lengths {
+            let nearby = targets.filter { abs($0.count - length) <= 1 }
+            for token in fuzzyTokensByLength[length] ?? [] {
+                comparisons += nearby.count
+                guard comparisons <= 150_000, !Task.isCancelled else { return [] }
+                if nearby.contains(where: { $0 == token || oneEdit($0, token) }), let list = postings[token] {
+                    offsets.formUnion(list)
+                    if offsets.count > Self.maximumCandidateChannels { return [] }
+                }
+            }
+        }
+        return offsets.sorted().map(Int.init)
     }
 
     /// Playlist channels for each guide channel key of `guide`. Channels that share a guide ID

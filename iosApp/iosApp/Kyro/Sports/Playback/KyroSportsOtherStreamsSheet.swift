@@ -49,11 +49,15 @@ struct KyroSportsOtherStreamsSheet: View {
                                 currentProgrammes: currentProgrammes,
                                 unavailableAtSource: context.unavailableAtSource)),
                             limit: (KyroSportsOtherFeedsLimit(rawValue: otherFeedsLimit) ?? .standard).count),
-                        showsEvidence: false,
+                        showsEvidence: true,
                         select: { channelID in
                             if let match = context.match(for: channelID) { select(match) }
                         }
                     )
+                    #if os(iOS)
+                    KyroSportsAdvisoryFeedSection(context: context, rows: visibleRows(context.manualSwitchRows),
+                                                 programmes: currentProgrammes, service: .shared, select: select)
+                    #endif
                     #if os(iOS) && KYRO_INTERNAL_EPG_STORAGE_TOGGLE
                     KyroSportsMatchReportSlot(game: context.game)
                     #endif
@@ -70,9 +74,9 @@ struct KyroSportsOtherStreamsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: dismiss) } }
-            .task {
+            .task(id: coordinator.context?.id) {
                 guard let context = coordinator.context else { return }
-                let channels = visibleRows(context.eventSwitchRows)
+                let channels = visibleRows(context.eventSwitchRows + context.manualSwitchRows)
                     .filter { $0.program == nil }.map(\.channel)
                 currentProgrammes = await LiveTVService.shared.sportsCurrentProgrammes(for: channels)
             }
@@ -87,6 +91,72 @@ struct KyroSportsOtherStreamsSheet: View {
         .accessibilityIdentifier("kyroSportsOtherStreams")
     }
 }
+
+#if os(iOS)
+private struct KyroSportsAdvisoryFeedSection: View {
+    let context: KyroSportsPlaybackContext
+    let rows: [KyroSportsStreamMatch]
+    let programmes: [String: EPGProgram]
+    let service: LiveTVService
+    let select: (KyroSportsStreamMatch) -> Void
+
+    var body: some View {
+        if let revision = context.associationRevision, case .ready(let active) = service.liveNowAvailability,
+           active == revision {
+            let learning = service.sportsManualLearning
+            if let channelID = context.currentChannelID, let match = context.match(for: channelID),
+               !match.isAutoPlayEligible, match.source == .guide || match.source == .channelName,
+               context.status(of: channelID) == .verified, service.isChannelVisible(match.channel) {
+                let confirmed = learning.isConfirmed(match, game: context.game, provider: revision.providerID)
+                Section {
+                    Button(confirmed ? "Forget match for current feed" : "Confirm match for current feed") {
+                        if confirmed { learning.forget(match, game: context.game, provider: revision.providerID) }
+                        else { service.confirmSportsLead(match, context: context, programme: programmes[channelID] ?? match.program) }
+                    }
+                } footer: {
+                    Text("Confirm only after checking the video. This does not verify the feed for automatic playback.")
+                }
+            }
+            let evidence = KyroSportsStreamMatcher.MatchContext(game: context.game)
+            let currentRows = rows.filter { match in
+                guard let programme = programmes[match.channel.id] ?? match.program,
+                      programme.isAiring(at: .now) else { return true }
+                let text = [programme.title, programme.subtitle, programme.category].compactMap { $0 }.joined(separator: " | ")
+                return !KyroSportsStreamMatcher.analyze(text, context: evidence).isRejected
+            }
+            if !currentRows.isEmpty { Section {
+                ForEach(learning.rank(currentRows, game: context.game, provider: revision.providerID)) { match in
+                    let confirmed = learning.isConfirmed(match, game: context.game, provider: revision.providerID)
+                    let programme = programmes[match.channel.id] ?? match.program
+                    VStack(alignment: .leading, spacing: 2) {
+                        KyroSportsStreamRow(model: .init(match: match, status: context.status(of: match.channel.id),
+                                                         isCurrent: false, currentProgramme: programme)) { select(match) }
+                        if confirmed {
+                            Text("Marked by you · manual only").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                        .accessibilityValue(confirmed ? "Marked by you. Manual only." : "Manual only")
+                        .swipeActions(allowsFullSwipe: false) {
+                            if confirmed {
+                                Button("Forget match") { learning.forget(match, game: context.game, provider: revision.providerID) }
+                            } else {
+                                Button("Confirm match") { service.confirmSportsLead(match, context: context, programme: programme) }
+                            }
+                        }
+                        .accessibilityAction(named: Text(confirmed ? "Forget match" : "Confirm match")) {
+                            if confirmed { learning.forget(match, game: context.game, provider: revision.providerID) }
+                            else { service.confirmSportsLead(match, context: context, programme: programme) }
+                        }
+                }
+            } header: {
+                Text("Possible feeds · manual only")
+            } footer: {
+                Text("Playing a feed does not confirm it. Confirm only if you checked that it shows this event.")
+            } }
+        }
+    }
+}
+#endif
 
 /// The event a stream list belongs to: matchup, league and live state, kept short.
 struct KyroSportsStreamEventHeader: View {

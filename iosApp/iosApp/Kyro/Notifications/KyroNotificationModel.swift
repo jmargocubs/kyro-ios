@@ -133,6 +133,17 @@ enum KyroAlertPreview: String, Codable, CaseIterable, Sendable {
     var title: String { self == .full ? "Show Titles" : "Hide Titles" }
 }
 
+/// Pure decision for the explicit reminder permission gate. The caller may ask only when
+/// authorization is undetermined; a denied status never schedules or silently re-prompts.
+enum KyroNotificationPermissionDecision: Equatable {
+    case allow, request, deny
+
+    static func resolve(isAuthorized: Bool, isUndetermined: Bool) -> Self {
+        if isAuthorized { return .allow }
+        return isUndetermined ? .request : .deny
+    }
+}
+
 // MARK: - Quiet hours
 
 /// Quiet hours are a fixed local wall-clock range. An end before the start

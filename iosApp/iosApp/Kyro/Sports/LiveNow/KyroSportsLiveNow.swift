@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import CryptoKit
 
 // Build 39 (Phase S9): Live Now is where Sports Hub plays sports.
 //
@@ -14,6 +15,249 @@ struct KyroSportsLiveNowRevision: Hashable, Sendable {
     let providerID: UUID
     let catalogRevision: Int
     let guideGeneration: Int
+}
+
+/// Local, explicit confirmations only. These are preferences among advisory rows, never
+/// playback evidence. Persistent bytes contain only a salted digest, date and reason code.
+@MainActor
+@Observable
+final class KyroSportsManualLearning {
+    enum EvidenceGap: String, Codable { case missingGuide, staleGuide, insufficientEventEvidence }
+    private struct Entry: Codable {
+        let date: Date
+        let gap: EvidenceGap
+    }
+
+    static let lifetime: TimeInterval = 6 * 3_600
+    static let capacity = 48
+    static let defaultsKey = "kyro.ios.sportsManualLearning.v1"
+    private static let saltKey = "kyro.ios.sportsManualLearning.salt.v1"
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let salt: UUID
+    private var entries: [String: Entry]
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let salt = defaults.string(forKey: Self.saltKey).flatMap(UUID.init(uuidString:)) ?? UUID()
+        self.salt = salt
+        defaults.set(salt.uuidString, forKey: Self.saltKey)
+        entries = [:]
+        if let data = defaults.data(forKey: Self.defaultsKey), data.count <= 32_768,
+           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data), decoded.count <= Self.capacity {
+            entries = decoded.filter { (0..<Self.lifetime).contains(Date().timeIntervalSince($0.value.date)) }
+            persist()
+        }
+    }
+
+    private func key(_ match: KyroSportsStreamMatch, game: KyroSportsGame, provider: UUID) -> String {
+        let parts = [salt.uuidString, provider.uuidString, game.id.description,
+                     KyroSportsPlaybackEligibility.signature(of: game), match.channel.id]
+        let payload = parts.map { "\($0.utf8.count):\($0)" }.joined()
+        return SHA256.hash(data: Data(payload.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func isAdvisory(_ match: KyroSportsStreamMatch) -> Bool {
+        !match.isAutoPlayEligible && (match.source == .guide || match.source == .channelName)
+    }
+
+    func isConfirmed(_ match: KyroSportsStreamMatch, game: KyroSportsGame, provider: UUID, now: Date = .now) -> Bool {
+        guard isAdvisory(match), let entry = entries[key(match, game: game, provider: provider)] else { return false }
+        return (0..<Self.lifetime).contains(now.timeIntervalSince(entry.date))
+    }
+
+    func confirm(_ match: KyroSportsStreamMatch, game: KyroSportsGame, provider: UUID,
+                 gap: EvidenceGap, now: Date = .now) {
+        guard game.status.isLive, isAdvisory(match) else { return }
+        let digest = key(match, game: game, provider: provider)
+        entries = entries.filter { (0..<Self.lifetime).contains(now.timeIntervalSince($0.value.date)) }
+        if entries[digest] == nil, entries.count >= Self.capacity,
+           let oldest = entries.min(by: { ($0.value.date, $0.key) < ($1.value.date, $1.key) })?.key {
+            entries.removeValue(forKey: oldest)
+        }
+        entries[digest] = Entry(date: now, gap: gap)
+        persist()
+    }
+
+    func forget(_ match: KyroSportsStreamMatch, game: KyroSportsGame, provider: UUID) {
+        entries.removeValue(forKey: key(match, game: game, provider: provider))
+        persist()
+    }
+
+    func clear() { entries.removeAll(); persist() }
+
+    func counts(now: Date = .now) -> [EvidenceGap: Int] {
+        entries.values.reduce(into: [:]) { counts, entry in
+            if (0..<Self.lifetime).contains(now.timeIntervalSince(entry.date)) { counts[entry.gap, default: 0] += 1 }
+        }
+    }
+
+    func rank(_ rows: [KyroSportsStreamMatch], game: KyroSportsGame, provider: UUID, now: Date = .now) -> [KyroSportsStreamMatch] {
+        let partition = rows.reduce(into: (confirmed: [KyroSportsStreamMatch](), other: [KyroSportsStreamMatch]())) {
+            if isConfirmed($1, game: game, provider: provider, now: now) { $0.confirmed.append($1) }
+            else { $0.other.append($1) }
+        }
+        return partition.confirmed + partition.other
+    }
+
+    private func persist() {
+        if entries.isEmpty { defaults.removeObject(forKey: Self.defaultsKey) }
+        else if let bytes = try? JSONEncoder().encode(entries) { defaults.set(bytes, forKey: Self.defaultsKey) }
+    }
+}
+
+/// Caches lookup inputs, not ranked matches. A scheduled event can never supply a
+/// playback decision; a live tap still runs all current evidence/ranking gates.
+struct KyroSportsUpcomingLookupCache<Value> {
+    static var maximumTargets: Int { 6 }
+    static var horizon: TimeInterval { 48 * 60 * 60 }
+    private struct Entry {
+        let signature: String
+        let warmedAt: Date
+        let start: Date
+        let value: Value
+    }
+    private var revision: KyroSportsLiveNowRevision?
+    private var entries: [KyroGameID: Entry] = [:]
+
+    static func targets(in games: [KyroSportsGame], now: Date) -> [KyroSportsGame] {
+        games.filter {
+            guard $0.status.isScheduled, !$0.isStartTimeTBD, let start = $0.startTime else { return false }
+            return (0...horizon).contains(start.timeIntervalSince(now))
+        }.sorted {
+            ($0.startTime ?? .distantFuture, $0.id.description) < ($1.startTime ?? .distantFuture, $1.id.description)
+        }.prefix(maximumTargets).map { $0 }
+    }
+
+    mutating func value(for game: KyroSportsGame, revision: KyroSportsLiveNowRevision,
+                        now: Date) -> Value? {
+        synchronize(revision)
+        guard game.status.isScheduled || game.status.isLive,
+              let entry = entries[game.id], Self.isFresh(entry, now: now),
+              entry.signature == KyroSportsPlaybackEligibility.signature(of: game) else { return nil }
+        return entry.value
+    }
+
+    mutating func store(_ value: Value, for game: KyroSportsGame, revision: KyroSportsLiveNowRevision, now: Date) {
+        synchronize(revision)
+        guard !Self.targets(in: [game], now: now).isEmpty else { return }
+        entries = entries.filter { Self.isFresh($0.value, now: now) }
+        if entries[game.id] == nil, entries.count >= Self.maximumTargets,
+           let oldest = entries.min(by: { $0.value.warmedAt < $1.value.warmedAt })?.key {
+            entries.removeValue(forKey: oldest)
+        }
+        guard let start = game.startTime else { return }
+        entries[game.id] = Entry(signature: KyroSportsPlaybackEligibility.signature(of: game), warmedAt: now,
+                                 start: start, value: value)
+    }
+
+    private static func isFresh(_ entry: Entry, now: Date) -> Bool {
+        guard entry.warmedAt <= now else { return false }
+        let untilStart = entry.start.timeIntervalSince(now)
+        let lifetime: TimeInterval = untilStart <= 15 * 60 ? 60 : untilStart <= 2 * 3600 ? 5 * 60 : 30 * 60
+        return now.timeIntervalSince(entry.warmedAt) < lifetime
+    }
+
+    private mutating func synchronize(_ current: KyroSportsLiveNowRevision) {
+        guard revision != current else { return }
+        revision = current
+        entries.removeAll(keepingCapacity: true)
+    }
+}
+
+/// Provider-independent projection used by the 48-hour entry point. It only includes
+/// timestamped scheduled events; stale, unknown and time-TBD rows stay in their normal schedule.
+enum KyroSportsUpcomingDiscovery {
+    static let horizon: TimeInterval = 48 * 60 * 60
+    static let visibleLimit = 8
+
+    static func events(in games: [KyroSportsGame], now: Date,
+                       horizon: TimeInterval = KyroSportsUpcomingDiscovery.horizon) -> [KyroSportsGame] {
+        var seen = Set<KyroGameID>()
+        return games.filter { game in
+            guard game.status == .scheduled, !game.isStartTimeTBD,
+                  let start = game.startTime, start > now, start.timeIntervalSince(now) <= horizon,
+                  seen.insert(game.id).inserted else { return false }
+            return true
+        }.sorted {
+            ($0.startTime ?? .distantFuture, $0.id.description) < ($1.startTime ?? .distantFuture, $1.id.description)
+        }
+    }
+}
+
+/// Upcoming discovery is presentation evidence, not playback authority. Only a fresh,
+/// event-specific guide entry with the matcher's strict event gates is called expected.
+struct KyroSportsUpcomingBroadcastRow: Identifiable, Sendable {
+    enum Evidence: Equatable, Sendable { case expectedInGuide, unconfirmed }
+    let match: KyroSportsStreamMatch
+    let evidence: Evidence
+    var id: String { match.id }
+}
+
+enum KyroSportsUpcomingBroadcastPolicy {
+    static let maximumRows = 12
+
+    static func rows(from result: KyroSportsStreamMatchResult) -> [KyroSportsUpcomingBroadcastRow] {
+        let exact = result.matches + result.overflowMatches
+        let expected = exact.filter {
+            guard case .guide = $0.source else { return false }
+            return $0.program != nil && !$0.isStale && $0.isAutoPlayEligible
+        }
+        var seen = Set(expected.map(\.id))
+        let tentative = (result.rankedManualCandidates + exact + result.possibleBroadcasters).filter { match in
+            guard seen.insert(match.id).inserted else { return false }
+            if case .manual = match.source { return false }
+            return true
+        }.prefix(maximumRows)
+        return expected.prefix(maximumRows).map {
+            KyroSportsUpcomingBroadcastRow(match: $0, evidence: .expectedInGuide)
+        } + tentative.map {
+            KyroSportsUpcomingBroadcastRow(match: $0, evidence: .unconfirmed)
+        }
+    }
+}
+
+/// Process-local association cache. Shorter lived than the UI's discovery badges because it
+/// supplies a tap's playback queue. Holds only bounded results, never writes provider data.
+struct KyroSportsAssociationCache {
+    static let capacity = 48
+    static let lifetime: TimeInterval = 30
+    private struct Entry {
+        let signature: String
+        let ranking: KyroSportsRankingInput
+        let stored: Date
+        let expires: Date
+        let result: KyroSportsStreamMatchResult
+    }
+    private var scope: KyroSportsLiveNowRevision?
+    private var entries: [KyroGameID: Entry] = [:]
+
+    mutating func read(_ game: KyroSportsGame, scope: KyroSportsLiveNowRevision,
+                       ranking: KyroSportsRankingInput, now: Date) -> KyroSportsStreamMatchResult? {
+        resetIfNeeded(scope)
+        guard game.status.isLive, let entry = entries[game.id], entry.stored <= now, now < entry.expires,
+              entry.signature == KyroSportsPlaybackEligibility.signature(of: game), entry.ranking == ranking else { return nil }
+        return entry.result
+    }
+
+    mutating func store(_ result: KyroSportsStreamMatchResult, game: KyroSportsGame,
+                        scope: KyroSportsLiveNowRevision, ranking: KyroSportsRankingInput, now: Date) {
+        resetIfNeeded(scope)
+        guard game.status.isLive, !result.indexWasCancelled else { return }
+        let programmeEnd = result.autoPlayCandidates.compactMap { $0.program?.end }.min()
+        let expires = min(now.addingTimeInterval(Self.lifetime), programmeEnd ?? .distantFuture)
+        guard now < expires else { return }
+        entries = entries.filter { $0.value.expires > now }
+        if entries[game.id] == nil, entries.count >= Self.capacity,
+           let oldest = entries.min(by: { $0.value.stored < $1.value.stored })?.key { entries.removeValue(forKey: oldest) }
+        entries[game.id] = Entry(signature: KyroSportsPlaybackEligibility.signature(of: game), ranking: ranking,
+                                stored: now, expires: expires, result: result)
+    }
+
+    private mutating func resetIfNeeded(_ newScope: KyroSportsLiveNowRevision) {
+        guard scope != newScope else { return }
+        entries.removeAll(keepingCapacity: true)
+        scope = newScope
+    }
 }
 
 /// Whether Live Now can look for streams right now.
@@ -75,7 +319,10 @@ enum KyroSportsPlaybackEligibility {
     static func signature(of game: KyroSportsGame) -> String {
         [game.home.team.id, game.away.team.id, game.home.team.fullName, game.away.team.fullName,
          game.startTime.map { String(Int($0.timeIntervalSince1970)) } ?? "-",
-         game.isStartTimeTBD ? "tbd" : "", game.broadcast ?? ""].joined(separator: "|")
+         game.isStartTimeTBD ? "tbd" : "", game.broadcast ?? "", game.league.rawValue,
+         game.competitionKey ?? "", game.tournament ?? "", game.isSingles ? "singles" : "",
+         game.note ?? "", game.home.team.abbreviation, game.away.team.abbreviation, game.home.team.alternateNames.joined(separator: ";"),
+         game.away.team.alternateNames.joined(separator: ";")].map { "\($0.utf8.count):\($0)" }.joined()
     }
 }
 

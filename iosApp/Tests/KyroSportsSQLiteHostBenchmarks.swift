@@ -10,9 +10,10 @@ enum KyroSportsSQLiteHostBenchmarks {
     private static let other = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     private static let hidden: Set<String> = ["Hidden ' Local", "Hidden Sports"]
     private static let now = ISO8601DateFormatter().date(from: "2026-12-10T20:00:00Z")!
+    private static let useIntelligence = CommandLine.arguments.contains("--sqlite-intelligence")
     private static let useSelectivePlan = CommandLine.arguments.contains("--sqlite-name-after")
         || CommandLine.arguments.contains(where: { $0.hasPrefix("--sqlite-category-") })
-        || CommandLine.arguments.contains("--sqlite-resource")
+        || CommandLine.arguments.contains("--sqlite-resource") || useIntelligence
     private struct Scenario {
         let name: String
         let game: KyroSportsGame
@@ -129,7 +130,7 @@ enum KyroSportsSQLiteHostBenchmarks {
                                                fingerprint: fingerprint, destination: guideURL)
         let guide = EPGIndex(sqlite: build.index, statistics: build.statistics)
         let cases = scenarios()
-        let request = KyroSportsStreamMatchRequest(game: cases[0].game, now: now)
+        let request = benchmarkRequest(cases[0].game)
         let lookupKeys = KyroSportsStreamMatcher.guideCandidateKeys(guide: guide, request: request)
         Test.check(guide.isSQLiteBacked && (201...300).contains(lookupKeys.count),
                    "must exercise the SQLite guide and three chunks: got \(lookupKeys.count) keys")
@@ -142,7 +143,7 @@ enum KyroSportsSQLiteHostBenchmarks {
         var candidateHits = 0, matched = 0, autoMatched = 0, offered = 0, autoOffered = 0, positive = 0
         var positiveEvents = 0, coveredEvents = 0, autoCoveredEvents = 0, falseOffers = 0
         for item in cases {
-            let request = KyroSportsStreamMatchRequest(game: item.game, now: now)
+            let request = benchmarkRequest(item.game)
             let result = await matches(store, guide: guide, request: request)
             let ids = Set(Test.ids(result.ranked).map(label))
             let auto = Set(result.ranked.autoPlayCandidates.map { label($0.channel.id) })
@@ -161,7 +162,8 @@ enum KyroSportsSQLiteHostBenchmarks {
             let excluded: Set<String> = ["regional-hidden", "nfl-hidden", "nhl-hidden", "mlb-hidden", "foreign", "staged"]
             Test.check(retrieved.isDisjoint(with: excluded), "provider, generation or visibility leak")
             Test.check(hits == item.expected, "\(item.name): retrieve every labeled positive")
-            Test.check(ids == item.expected && auto.isSubset(of: item.expected),
+            Test.check((useIntelligence ? item.expected.isSubset(of: ids) : ids == item.expected)
+                       && auto.isSubset(of: item.expected),
                        "\(item.name) expected \(item.expected.sorted()), got \(ids.sorted()), auto \(auto.sorted())")
             candidateHits += hits.count
             matched += ids.intersection(item.expected).count
@@ -327,12 +329,18 @@ enum KyroSportsSQLiteHostBenchmarks {
 
     // Mirror the iOS service's store calls, bounds, dedup and off-main ranking; no SwiftUI,
     // favorites sync, real provider readiness, network, playback, or service-state machinery.
+    private static func benchmarkRequest(_ game: KyroSportsGame) -> KyroSportsStreamMatchRequest {
+        var request = KyroSportsStreamMatchRequest(game: game, now: now)
+        request.useIntelligence = useIntelligence
+        return request
+    }
+
     private static func namePages(_ store: LiveTVChannelCatalogStore, request: KyroSportsStreamMatchRequest) async -> [LiveTVChannel] {
         var seen = Set<String>()
         var result: [LiveTVChannel] = []
         let bound = KyroSportsChannelIndex.maximumCandidateChannels
-        for query in KyroSportsStreamMatcher.candidateSearchTerms(for: request.game) {
-            guard await store.count(providerID: provider) > 0 else { break }
+        for query in KyroSportsStreamMatcher.candidateSearchTerms(for: request.game, canonical: useIntelligence) {
+            if !useIntelligence, await store.count(providerID: provider) == 0 { break }
             let rows = await namePage(store, query: query)
             for row in rows where seen.insert(row.id).inserted { result.append(row) }
             if result.count >= bound { break }
@@ -528,7 +536,7 @@ enum KyroSportsSQLiteHostBenchmarks {
         var ids = Set(candidates.map(\.id))
         let (keys, prepared) = await Task.detached { () -> ([String], KyroSportsStreamMatcher.GuideRows?) in
             let rows = KyroSportsStreamMatcher.prepareGuideRows(guide: guide, request: request)
-            return (KyroSportsStreamMatcher.guideCandidateKeys(in: rows), reuseGuide ? rows : nil)
+            return (KyroSportsStreamMatcher.guideCandidateKeys(in: rows), reuseGuide || useIntelligence ? rows : nil)
         }.value
         let rows = await store.channels(providerID: provider, guideKeys: keys, hiddenCategories: hidden)
         candidates += rows.filter { ids.insert($0.id).inserted }

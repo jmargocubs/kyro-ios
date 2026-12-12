@@ -1092,7 +1092,7 @@ struct LiveTVPlayerView: View {
     private var sportsPlayback: KyroSportsPlaybackCoordinator? {
         guard let service, service.sportsPlayback.phase == .presented,
               let context = service.sportsPlayback.context,
-              !context.eventAlternatives.isEmpty else { return nil }
+              context.hasSwitchableFeeds else { return nil }
         return service.sportsPlayback
     }
     #endif

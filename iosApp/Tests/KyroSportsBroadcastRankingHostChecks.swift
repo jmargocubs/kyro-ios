@@ -27,6 +27,7 @@ enum KyroSportsBroadcastRankingHostChecks {
         dedicatedBeatsLocalAffiliates()
         dedicatedFHDBeatsGenericAndNationalNetworks()
         simultaneousGamesAndWrongTeams()
+        currentScheduleGuideSlates()
         abbreviationsReplaysAndMissingGuide()
         homeAwayRegionalAndInternational()
         qualityPreferences()
@@ -39,11 +40,367 @@ enum KyroSportsBroadcastRankingHostChecks {
         exactOtherFeeds()
         await liveNowRefreshEvidence()
         scheduleDisclosures()
+        #if !KYRO_SPORTS_LEGACY_INDEX
+        intelligenceParity(measure: CommandLine.arguments.contains("--benchmark"))
+        KyroSportsReferenceCorpus.compare()
+        KyroSportsIdentityBatch2HostChecks.run()
+        KyroSportsBatch3HostChecks.run()
+        scopedManualLearning()
+        #endif
         KyroSportsReliabilityHostBenchmarks.run(measure: CommandLine.arguments.contains("--benchmark"),
                                                 baseline: CommandLine.arguments.contains("--baseline"))
         print("Sports broadcast ranking: \(count) checks passed.")
         print("Ranking digest: \(digest.joined(separator: ";").hashValueStable)")
         #endif
+    }
+
+#if false // Retained only as an offline prototype; authenticated provider access is intentionally disabled.
+    /// Runs the production matcher over a one-shot in-memory snapshot. Input comes from a local
+    /// authenticated query pipeline; only aggregate, non-identifying metrics leave this process.
+    static func liveProviderAudit() {
+        struct Input {
+            let root: [String: Any]
+            let now: Date
+            let channels: [LiveTVChannel]
+            let guide: EPGIndex
+            let events: [[String: Any]]
+            let labels: [String: [String: Set<String>]]
+        }
+        func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
+        let raw = FileHandle.standardInput.readDataToEndOfFile()
+        guard let root = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any],
+              let nowSeconds = number(root["now"]),
+              let channelRows = root["channels"] as? [[String: Any]],
+              let eventRows = root["events"] as? [[String: Any]],
+              let programRows = root["programs"] as? [[String: Any]] else {
+            print("live_provider_audit invalid_bounded_input")
+            return
+        }
+        let now = Date(timeIntervalSince1970: nowSeconds)
+        let channels: [LiveTVChannel] = channelRows.compactMap { row in
+            guard let id = row["id"] as? String, let name = row["name"] as? String,
+                  let category = row["category"] as? String else { return nil }
+            return LiveTVChannel(id: id, guideID: row["guideID"] as? String, name: name,
+                                 streamURL: URL(string: "https://audit.invalid/\(id)")!,
+                                 logoURL: nil, category: category)
+        }
+        var guideChannels: [EPGChannel] = []
+        var seenGuideIDs = Set<String>()
+        let programs: [EPGProgram] = programRows.compactMap { row in
+            guard let channelID = row["channelID"] as? String,
+                  let start = number(row["start"]), let end = number(row["end"]),
+                  let title = row["title"] as? String, start < end else { return nil }
+            if seenGuideIDs.insert(channelID).inserted {
+                guideChannels.append(EPGChannel(id: channelID, displayNames: [channelID]))
+            }
+            return EPGProgram(channelID: channelID, start: Date(timeIntervalSince1970: start),
+                              end: Date(timeIntervalSince1970: end), title: title,
+                              subtitle: row["subtitle"] as? String, summary: row["summary"] as? String,
+                              category: row["programCategory"] as? String)
+        }
+        let document = EPGDocument(channels: guideChannels, programs: programs)
+        guard let guide = try? EPGIndex(document: document, fetchedAt: now, now: now, limits: EPGLimits()),
+              let index = KyroSportsChannelIndex.build(channels: channels),
+              let guideKeys = index.guideKeyMap(for: guide) else {
+            print("live_provider_audit snapshot_index_failed")
+            return
+        }
+        var labels: [String: [String: Set<String>]] = [:]
+        if let rawLabels = root["labels"] as? [String: [String: [String]]] {
+            for (eventID, categories) in rawLabels {
+                labels[eventID] = categories.mapValues(Set.init)
+            }
+        }
+        var positiveEvents = 0, livePositiveEvents = 0, upcomingPositiveEvents = 0
+        var top1 = 0, top3 = 0, top1Live = 0, top3Live = 0, top1Upcoming = 0, top3Upcoming = 0
+        var correctLiveAuto = 0, explicitNegativeAuto = 0, explicitNegativeLabels = 0
+        var unverifiedLiveAuto = 0, scheduledAuto = 0, retrievalMiss = 0, gatedManual = 0
+        var noLabelEvents = 0, catalogNamedEvents = 0
+        var positiveLabelFeeds = 0, fullReturnedPositiveFeeds = 0
+        var isolatedRecoveredFeeds = 0, baselineRecoveredFeeds = 0, matcherLabelDisagreements = 0
+        var matcherMS: [Double] = []
+        var channelMetrics: [String: [String: Any]] = [:]
+        if let rows = root["candidateMetrics"] as? [String: [String: Any]] { channelMetrics = rows }
+        for row in eventRows {
+            guard let eventID = row["id"] as? String,
+                  let leagueRaw = row["league"] as? String, let league = KyroSportLeague(rawValue: leagueRaw),
+                  let start = number(row["start"]), let statusRaw = row["status"] as? String,
+                  let homeRow = row["home"] as? [String: Any], let awayRow = row["away"] as? [String: Any] else { continue }
+            func team(_ value: [String: Any], side: String) -> KyroSportsTeam? {
+                guard let abbreviation = value["abbreviation"] as? String,
+                      let nickname = value["nickname"] as? String else { return nil }
+                return KyroSportsTeam(id: "public-schedule.\(eventID).\(side)", league: league,
+                                      abbreviation: abbreviation, nickname: nickname,
+                                      location: value["location"] as? String,
+                                      alternateNames: value["alternateNames"] as? [String] ?? [])
+            }
+            guard let home = team(homeRow, side: "home"), let away = team(awayRow, side: "away") else { continue }
+            let gameStatus: KyroGameStatus = statusRaw == "in" ? .live : .scheduled
+            let game = KyroSportsGame(id: KyroGameID(provider: "public-schedule", league: league, rawID: eventID),
+                                      league: league, startTime: Date(timeIntervalSince1970: start), status: gameStatus,
+                                      home: KyroGameTeam(team: home), away: KyroGameTeam(team: away),
+                                      broadcast: row["broadcast"] as? String,
+                                      note: row["note"] as? String,
+                                      tournament: row["tournament"] as? String,
+                                      round: row["round"] as? String,
+                                      isSingles: row["isSingles"] as? Bool ?? false,
+                                      competitionKey: row["competitionKey"] as? String)
+            var request = KyroSportsStreamMatchRequest(game: game, now: now, ranking: .standard)
+            request.useIntelligence = true
+            let result = KyroSportsStreamMatcher.match(request: request, index: index, guide: guide,
+                                                       guideKeys: guideKeys)
+            matcherMS.append(result.diagnostics.matchDuration * 1_000)
+            let eventLabels = labels[eventID] ?? [:]
+            let positives = eventLabels["positive"] ?? []
+            let negatives = eventLabels["negative"] ?? []
+            positiveLabelFeeds += positives.count
+            let rankedIDs = (result.matches + result.overflowMatches).map { $0.channel.id }
+            fullReturnedPositiveFeeds += rankedIDs.filter(positives.contains).count
+            if statusRaw == "in" { explicitNegativeLabels += negatives.count }
+            if positives.isEmpty { noLabelEvents += 1 } else {
+                positiveEvents += 1
+                if statusRaw == "in" { livePositiveEvents += 1 } else { upcomingPositiveEvents += 1 }
+                let ranked = rankedIDs
+                if ranked.first.map(positives.contains) == true {
+                    top1 += 1
+                    if statusRaw == "in" { top1Live += 1 } else { top1Upcoming += 1 }
+                }
+                if ranked.prefix(3).contains(where: positives.contains) {
+                    top3 += 1
+                    if statusRaw == "in" { top3Live += 1 } else { top3Upcoming += 1 }
+                }
+                if !ranked.contains(where: positives.contains) { retrievalMiss += 1 }
+                for positiveID in positives where !ranked.contains(positiveID) {
+                    guard let positiveChannel = index.channel(id: positiveID),
+                          let isolatedIndex = KyroSportsChannelIndex.build(channels: [positiveChannel]),
+                          let isolatedKeys = isolatedIndex.guideKeyMap(for: guide) else { continue }
+                    let isolated = KyroSportsStreamMatcher.match(request: request, index: isolatedIndex,
+                                                                  guide: guide, guideKeys: isolatedKeys)
+                    let isolatedFound = (isolated.matches + isolated.overflowMatches).contains { $0.channel.id == positiveID }
+                    if isolatedFound { isolatedRecoveredFeeds += 1 } else { matcherLabelDisagreements += 1 }
+                    var legacyRequest = request
+                    legacyRequest.useIntelligence = false
+                    let legacy = KyroSportsStreamMatcher.match(request: legacyRequest, index: isolatedIndex,
+                                                                guide: guide, guideKeys: isolatedKeys)
+                    if (legacy.matches + legacy.overflowMatches).contains(where: { $0.channel.id == positiveID }) {
+                        baselineRecoveredFeeds += 1
+                    }
+                }
+                let automatic = result.autoPlayCandidates.map { $0.channel.id }
+                if statusRaw == "in" {
+                    if automatic.contains(where: positives.contains) { correctLiveAuto += 1 }
+                    if ranked.contains(where: positives.contains) && !automatic.contains(where: positives.contains) { gatedManual += 1 }
+                } else if !automatic.isEmpty {
+                    scheduledAuto += automatic.count
+                }
+            }
+            for automatic in result.autoPlayCandidates.map({ $0.channel.id }) {
+                if statusRaw == "in" {
+                    if negatives.contains(automatic) { explicitNegativeAuto += 1 }
+                    else if !positives.contains(automatic) { unverifiedLiveAuto += 1 }
+                } else if negatives.contains(automatic) {
+                    explicitNegativeAuto += 1
+                }
+            }
+            let metrics = channelMetrics[eventID] ?? [:]
+            let namedCandidates = Int(number(metrics["namedCandidates"]) ?? 0)
+            let queryableGuides = Int(number(metrics["queryableGuides"]) ?? 0)
+            let categoryGuides = Int(number(metrics["categoryGuides"]) ?? 0)
+            let queriedGuides = Int(number(metrics["queriedGuides"]) ?? 0)
+            let unqueriedGuides = Int(number(metrics["unqueriedGuides"]) ?? 0)
+            let unqueriedCategoryGuides = Int(number(metrics["unqueriedCategoryGuides"]) ?? 0)
+            if namedCandidates > 0 { catalogNamedEvents += 1 }
+            let evidenceClass: String
+            if !positives.isEmpty { evidenceClass = "labeled_event_feed" }
+            else if unqueriedGuides > 0 { evidenceClass = "candidate_not_queried" }
+            else if queryableGuides > 0 { evidenceClass = "event_candidates_queried_no_positive_guide" }
+            else if categoryGuides > 0 && unqueriedCategoryGuides > 0 { evidenceClass = "broad_category_sample_incomplete" }
+            else if categoryGuides > 0 { evidenceClass = "category_candidates_no_positive_guide" }
+            else { evidenceClass = "no_catalog_candidate_from_observed_names" }
+            print("event \(eventID) status=\(statusRaw) evidence=\(evidenceClass) named_candidates=\(namedCandidates) event_guide_candidates=\(queryableGuides) category_guide_candidates=\(categoryGuides) queried_guides=\(queriedGuides) unqueried_event_guides=\(unqueriedGuides) unqueried_category_guides=\(unqueriedCategoryGuides) labeled_feeds=\(positives.count) explicit_negatives=\(negatives.count) guide_rows=\(result.diagnostics.guideRows) name_candidates=\(result.diagnostics.nameCandidates) accepted=\(result.diagnostics.acceptedMatches) ranked=\(result.matches.count + result.overflowMatches.count) auto=\(result.autoPlayCandidates.count) truncated=\(result.diagnostics.guideRowsTruncated) duration_ms=\(String(format: "%.3f", result.diagnostics.matchDuration * 1_000))")
+        }
+        matcherMS.sort()
+        let p50 = matcherMS.isEmpty ? 0 : matcherMS[matcherMS.count / 2]
+        let p95 = matcherMS.isEmpty ? 0 : matcherMS[min(matcherMS.count - 1, Int(Double(matcherMS.count - 1) * 0.95))]
+        let timing = root["timing"] as? [String: Any] ?? [:]
+        let catalogMs = number(timing["catalogMs"]) ?? 0
+        let scheduleMs = number(timing["scheduleMs"]) ?? 0
+        let epgMs = number(timing["epgMs"]) ?? 0
+        let epgOK = Int(number(timing["epgQueriesSuccessful"]) ?? 0)
+        let epgFailed = Int(number(timing["epgQueriesFailed"]) ?? 0)
+        print("live_provider_audit catalog=\(channels.count) indexed_candidates=\(index.channels.count) guide_rows=\(guide.programCount) events=\(eventRows.count) metadata_positive_events=\(positiveEvents) positive_live_events=\(livePositiveEvents) positive_upcoming_events=\(upcomingPositiveEvents) positive_feed_labels=\(positiveLabelFeeds) full_matcher_positive_feeds=\(fullReturnedPositiveFeeds) isolated_recovered_after_full_miss=\(isolatedRecoveredFeeds) legacy_recovered_after_intelligence_miss=\(baselineRecoveredFeeds) label_vs_isolated_matcher_disagreement=\(matcherLabelDisagreements) no_positive_label_events=\(noLabelEvents) catalog_named_events=\(catalogNamedEvents) top1=\(top1)/\(positiveEvents) top3=\(top3)/\(positiveEvents) top1_live=\(top1Live)/\(livePositiveEvents) top3_live=\(top3Live)/\(livePositiveEvents) top1_upcoming=\(top1Upcoming)/\(upcomingPositiveEvents) top3_upcoming=\(top3Upcoming)/\(upcomingPositiveEvents) live_correct_auto=\(correctLiveAuto)/\(livePositiveEvents) live_false_auto=\(explicitNegativeAuto)/\(explicitNegativeLabels) live_unverified_auto=\(unverifiedLiveAuto) scheduled_auto_candidates=\(scheduledAuto) retrieval_miss=\(retrievalMiss) live_ranked_positive_blocked_by_gate=\(gatedManual) index_build_ms=\(String(format: "%.3f", index.buildDuration * 1_000)) matcher_p50_ms=\(String(format: "%.3f", p50)) matcher_p95_ms=\(String(format: "%.3f", p95)) catalog_fetch_ms=\(String(format: "%.1f", catalogMs)) schedule_fetch_ms=\(String(format: "%.1f", scheduleMs)) epg_fetch_ms=\(String(format: "%.1f", epgMs)) epg_requests_ok=\(epgOK) epg_requests_failed=\(epgFailed)")
+    }
+#endif
+
+    static func scopedManualLearning() {
+        let suite = "kyro.sports-learning.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let instant = Date.now
+        let learning = KyroSportsManualLearning(defaults: defaults)
+        let provider = UUID()
+        let event = game(broncos, at: chiefs)
+        let other = game(broncos, at: chiefs, id: "different")
+        let updated = game(broncos, at: chiefs, start: now + 3600)
+        let first = KyroSportsStreamMatch(id: "first", channel: channel("first", "first source"), program: nil,
+                                          confidence: .low, score: 30, reasons: [], isStale: true, source: .channelName)
+        let selected = KyroSportsStreamMatch(id: "secret-channel-label", channel: channel("private-id", "private hostname"),
+                                             program: nil, confidence: .low, score: 10, reasons: [], isStale: true,
+                                             source: .channelName)
+        var verified = first
+        verified.isAutoPlayEligible = true
+        var result = KyroSportsStreamMatchResult(confidence: .high, matches: [verified], manualSearchQuery: "",
+                                                 guideWasStale: true, indexWasCancelled: false)
+        result.autoPlayCandidates = [verified]
+        result.rankedManualCandidates = [first, selected]
+        let revision = KyroSportsLiveNowRevision(providerID: provider, catalogRevision: 1, guideGeneration: 1)
+        result.associationRevision = revision
+        let driver = RankingDriver()
+        driver.sportsAssociationRevision = revision
+        let coordinator = KyroSportsPlaybackCoordinator(scheduler: RankingScheduler())
+        coordinator.driver = driver
+        let token = coordinator.beginSearching(event)
+        coordinator.start(result, for: event, token: token, allowsAutomaticPlayback: true)
+        driver.state = .playing
+        coordinator.sessionDidChange()
+        check(coordinator.phase == .presented, "a verified feed opens the existing player")
+        driver.sportsAssociationRevision = .init(providerID: provider, catalogRevision: 1, guideGeneration: 2)
+        check(!coordinator.switchTo(selected) && driver.channelID == first.channel.id, "a stale advisory selection cannot retune")
+        driver.sportsAssociationRevision = revision
+        check(coordinator.switchTo(selected) && driver.channelID == selected.channel.id, "manual selection uses the existing retune")
+        check(learning.counts(now: instant).isEmpty, "retuning does not confirm or record feedback")
+        learning.confirm(verified, game: event, provider: provider, gap: .missingGuide, now: instant)
+        check(learning.counts(now: instant).isEmpty, "verified rows are not learned")
+        learning.confirm(selected, game: event, provider: provider, gap: .missingGuide, now: instant)
+        check(learning.rank([first, selected], game: event, provider: provider, now: instant) == [selected, first],
+              "explicit feedback reorders existing manual leads only")
+        check(!learning.isConfirmed(selected, game: other, provider: provider, now: instant)
+              && !learning.isConfirmed(selected, game: updated, provider: provider, now: instant)
+              && !learning.isConfirmed(selected, game: event, provider: UUID(), now: instant),
+              "event, schedule signature and provider are independently scoped")
+        check(!learning.isConfirmed(selected, game: event, provider: provider, now: instant + KyroSportsManualLearning.lifetime),
+              "confirmation expires at its privacy boundary")
+        let persisted = defaults.string(forKey: KyroSportsManualLearning.defaultsKey) ??
+            defaults.data(forKey: KyroSportsManualLearning.defaultsKey).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        check(persisted.contains("missingGuide") && !["private", "https", "Broncos", provider.uuidString].contains { persisted.contains($0) },
+              "only salted digest and a structural evidence code persist")
+        let reloaded = KyroSportsManualLearning(defaults: defaults)
+        check(reloaded.isConfirmed(selected, game: event, provider: provider, now: instant + 1), "reload preserves scoped feedback")
+        reloaded.forget(selected, game: event, provider: provider)
+        check(reloaded.counts(now: instant + 1).isEmpty, "forget reverses feedback and its evidence bit")
+        for idx in 0...KyroSportsManualLearning.capacity {
+            let next = game(broncos, at: chiefs, id: "cap-\(idx)")
+            reloaded.confirm(selected, game: next, provider: provider, gap: .staleGuide, now: instant + Double(idx))
+        }
+        check(reloaded.counts(now: instant + 60)[.staleGuide] == KyroSportsManualLearning.capacity, "feedback persistence is capped")
+        reloaded.clear()
+        check(defaults.data(forKey: KyroSportsManualLearning.defaultsKey) == nil, "clear erases confirmation and telemetry bytes")
+        check(KyroSportsStreamRowModel.explicitFeedLabels("US Boston Regional").isEmpty
+              && KyroSportsStreamRowModel.explicitFeedLabels("Home Feed Español") == ["Home feed", "Spanish · listed"],
+              "feed labels require explicit listing evidence")
+    }
+
+    static func intelligenceParity(measure: Bool) {
+        check(KyroSportsCanonicalBroadcasters.ids(in: "ESPN+ / TNT Sports") == ["espn_plus", "tnt_sports_uk"],
+              "streaming and international aliases do not inherit the shorter network identity")
+        check(!KyroSportsCanonicalBroadcasters.matches(channelName: "CBS Sports Network HD", broadcast: "CBS"),
+              "a network affiliate variant is not the main channel for corroboration")
+        let event = game(broncos, at: chiefs, broadcast: "ESPN+")
+        let verified = channel("proper", "ESPN Plus HD", guide: "proper")
+        let wrongNetwork = channel("wrong", "ESPN HD", guide: "wrong", group: "ESPN Plus")
+        let uncertain = channel("spelling", "NFL Broncso vs Chifes")
+        let classic = channel("classic", "NFL Classics: Broncos vs Chiefs", guide: "classic")
+        func guideData(summary: String = "Denver Broncos vs Kansas City Chiefs", old: Bool = false,
+                       conflict: Bool = false) -> EPGIndex {
+            let programmes = ["proper", "wrong", "classic"].map { id in
+                EPGProgram(channelID: id, start: now - 300, end: now + 7_200,
+                           title: id == "classic" ? "NFL Classics" : "NFL Football",
+                           subtitle: conflict ? "Denver Broncos vs Buffalo Bills" : nil, summary: summary)
+            }
+            return try! EPGIndex(document: EPGDocument(channels: programmes.map { .init(id: $0.channelID, displayNames: []) },
+                                                       programs: programmes), fetchedAt: old ? now - 172_800 : now,
+                                 now: now, limits: EPGLimits())
+        }
+        func request(_ on: Bool) -> KyroSportsStreamMatchRequest {
+            var value = KyroSportsStreamMatchRequest(game: event, now: now)
+            value.useIntelligence = on
+            return value
+        }
+        let feeds = [wrongNetwork, verified, uncertain, classic]
+        let baseline = KyroSportsStreamMatcher.matchSynchronously(request: request(false), channels: feeds, guide: guideData())
+        let updated = KyroSportsStreamMatcher.matchSynchronously(request: request(true), channels: feeds, guide: guideData())
+        check(baseline.autoPlayCandidates.isEmpty, "v1 does not autoplay a description-only match")
+        check(updated.autoPlayCandidates.map(\.channel.id) == ["proper"],
+              "only the accurate fresh description plus exact broadcaster enters the unchanged playback queue")
+        check(updated.availability == .verified && updated.rankedManualCandidates.contains { $0.channel.id == "spelling" },
+              "verified feeds do not hide advisory spelling leads")
+        check(updated.rankedManualCandidates.allSatisfy { !$0.isAutoPlayEligible }, "rank never creates autoplay")
+        var inPlayer = KyroSportsPlaybackContext(game: event, alternatives: updated.matches,
+                                                 broadcasters: updated.possibleBroadcasters,
+                                                 rankedManualCandidates: updated.rankedManualCandidates)
+        inPlayer.currentChannelID = "proper"
+        check(inPlayer.manualSwitchRows.contains { $0.channel.id == "spelling" } &&
+              inPlayer.manualSwitchRows.allSatisfy { !$0.isAutoPlayEligible && $0.source != .broadcaster },
+              "the player separates cached uncertain feeds from confirmed alternatives and broadcaster-only leads")
+        inPlayer.currentChannelID = "spelling"
+        check(!inPlayer.manualSwitchRows.contains { $0.channel.id == "spelling" }, "a selected manual feed stops being an alternate")
+        let alias = channel("hd", "USA | ESPN Plus FHD", guide: "proper")
+        let affiliate = channel("affiliate", "ESPN Plus Milwaukee", guide: "proper")
+        let variants = KyroSportsStreamMatcher.matchSynchronously(
+            request: request(true), channels: [verified, alias], guide: guideData())
+        check(!variants.autoPlayCandidates.isEmpty, "quality variants of one station may use the same listing")
+        let shared = KyroSportsStreamMatcher.matchSynchronously(
+            request: request(true), channels: [verified, affiliate], guide: guideData())
+        check(shared.autoPlayCandidates.isEmpty && shared.matches.count == 2,
+              "a listing shared with a different station supports manual selection only")
+        for source in [guideData(old: true), guideData(conflict: true), guideData(summary: "Denver Broncos vs Buffalo Bills")] {
+            let result = KyroSportsStreamMatcher.matchSynchronously(request: request(true), channels: feeds, guide: source)
+            check(result.autoPlayCandidates.isEmpty, "stale guide or conflicting opponent cannot be corroborated")
+        }
+        let noGuide = KyroSportsStreamMatcher.matchSynchronously(request: request(true), channels: [uncertain, verified], guide: nil)
+        check(noGuide.availability == .uncertain && noGuide.autoPlayCandidates.isEmpty,
+              "missing guide keeps candidates visible without inferring autoplay")
+        let noCandidate = KyroSportsStreamMatcher.matchSynchronously(request: request(true),
+                                                                     channels: [channel("unrelated", "News International")], guide: nil)
+        check(noCandidate.availability == .noCandidate, "empty candidate set is not a catalog outage")
+
+        var cache = KyroSportsAssociationCache()
+        let provider = UUID()
+        let scope = KyroSportsLiveNowRevision(providerID: provider, catalogRevision: 3, guideGeneration: 8)
+        cache.store(updated, game: event, scope: scope, ranking: .standard, now: now)
+        check(cache.read(event, scope: scope, ranking: .standard, now: now + 1) == updated, "proactive association read")
+        check(cache.read(event, scope: scope, ranking: .standard, now: now + 30) == nil, "queue cache expires")
+        let revised = game(broncos, at: chiefs, broadcast: "ESPN+", start: now + 3_600)
+        check(cache.read(revised, scope: scope, ranking: .standard, now: now + 1) == nil, "corrected kickoff invalidates cache")
+        let newGuide = KyroSportsLiveNowRevision(providerID: provider, catalogRevision: 3, guideGeneration: 9)
+        check(cache.read(event, scope: newGuide, ranking: .standard, now: now + 1) == nil, "fresh guide generation invalidates cache")
+
+        guard measure else { return }
+        let guide = guideData()
+        for size in [5_000, 10_000, 20_000, 40_000] {
+            let catalogue = feeds + (0..<(size - feeds.count)).map {
+                channel("noise-\($0)", "US News Group \($0) \(["Prairie", "Bayview", "Lakeside", "Pioneer", "Windsor"][$0 % 5])")
+            }
+            let index = KyroSportsChannelIndex.build(channels: catalogue)!
+            let guideKeys = index.guideKeyMap(for: guide)
+            var before = request(true)
+            before.useGuideIdentityAudit = false
+            let after = request(true)
+            func sample(_ policy: KyroSportsStreamMatchRequest) -> Double {
+                let start = DispatchTime.now().uptimeNanoseconds
+                let result = KyroSportsStreamMatcher.match(request: policy, index: index, guide: guide, guideKeys: guideKeys)
+                precondition(result.autoPlayCandidates.count == 1)
+                return Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+            }
+            var one: [Double] = [], two: [Double] = []
+            for iteration in 0..<40 {
+                if iteration.isMultiple(of: 2) { one.append(sample(before)); two.append(sample(after)) }
+                else { two.append(sample(after)); one.append(sample(before)) }
+            }
+            one.sort(); two.sort()
+            print(String(format: "Sports v2 %d channels: index %.2f ms; warm p50/p95 Batch4 %.3f/%.3f ms, audited %.3f/%.3f ms",
+                         size, index.buildDuration * 1_000, one[19], one[37], two[19], two[37]))
+        }
     }
 
     static func scheduleDisclosures() {
@@ -446,6 +803,38 @@ enum KyroSportsBroadcastRankingHostChecks {
         check(ids(wrong) == ["nfl-09"], "a different league's Giants is rejected")
     }
 
+    /// Sanitized fixtures based on independently listed current pro matchups. No provider IDs,
+    /// channel labels, or raw account guide titles are retained in the test corpus.
+    static func currentScheduleGuideSlates() {
+        let flames = team("Flames", "Calgary", "CGY", .nhl)
+        let flyers = team("Flyers", "Philadelphia", "PHI", .nhl)
+        let hockey = game(flames, at: flyers, id: "schedule-nhl")
+        let hockeyChannels = [
+            channel("guide-good", "Regional Sports HD", guide: "guide-good", group: "Hockey"),
+            channel("guide-wrong", "Sports Network HD", guide: "guide-wrong", group: "Hockey"),
+            channel("guide-replay", "League Replay HD", guide: "guide-replay", group: "Hockey"),
+            channel("guide-generic", "League Channel HD", guide: "guide-generic", group: "Hockey")
+        ]
+        let hockeyGuide = guide([
+            ("guide-good", "NHL Hockey: Calgary Flames at Philadelphia Flyers"),
+            ("guide-wrong", "NHL Hockey: Calgary Flames at Los Angeles Kings"),
+            ("guide-replay", "NHL Hockey: Calgary Flames at Philadelphia Flyers (Replay)"),
+            ("guide-generic", "NHL Tonight")
+        ])
+        let hockeyResult = rank(hockey, hockeyChannels, hockeyGuide)
+        check(ids(hockeyResult) == ["guide-good"] && hockeyResult.autoPlayCandidates.map(\.channel.id) == ["guide-good"],
+              "current NHL event title is offered while wrong-opponent, replay and generic guide rows remain excluded")
+
+        let spurs = team("Spurs", "San Antonio", "SAS", .nba)
+        let celtics = team("Celtics", "Boston", "BOS", .nba)
+        let basketball = game(spurs, at: celtics, id: "schedule-nba")
+        let basketballResult = rank(basketball,
+                                    [channel("guide-nba", "National Sports HD", guide: "guide-nba", group: "Basketball")],
+                                    guide([("guide-nba", "NBA: San Antonio Spurs vs Boston Celtics")]))
+        check(ids(basketballResult) == ["guide-nba"] && basketballResult.autoPlayCandidates.count == 1,
+              "current NBA full-name event title is recognized without relying on a provider channel label")
+    }
+
     static func abbreviationsReplaysAndMissingGuide() {
         let game = game(broncos, at: chiefs)
         let channels = [
@@ -765,6 +1154,7 @@ private final class RankingScheduler: LiveTVScheduling {
 
 @MainActor
 private final class RankingDriver: KyroSportsPlaybackDriving {
+    var sportsAssociationRevision: KyroSportsLiveNowRevision?
     var state: LiveTVPlaybackState = .stopped
     var channelID: String?
     var failing: Set<String> = []
