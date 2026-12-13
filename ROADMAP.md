@@ -36,21 +36,23 @@ linked checkpoints; no provider catalog, account, or production data was read.
 
 | State | Evidence |
 |---|---|
-| Latest development source | Build 26 Radio diagnostics candidate is committed at `e3788540`, a descendant of Build 25's exact public source `370ea3467ddcb1ec9edc6b3ecb29dfae74656c10`. It is not yet archived, compiled or published. Canonical `main` is 19 commits ahead of `origin/main`; the private app branch was not pushed or merged. |
+| Latest development source | Build 26 Radio diagnostics is committed at `e3788540` (release snapshot `b354a0da4b824c0a26780dc3fb41c206ab2a8efe`), a descendant of Build 25's exact public source `370ea3467ddcb1ec9edc6b3ecb29dfae74656c10`. Canonical `main` is 20 commits ahead of `origin/main`; the private app branch was not pushed or merged. |
 | Historical Build 19 facts | The public Build 19 release is the older IPA published 2026-12-09 (catalog buildVersion 19; GitHub asset 61,647,983 bytes). Separately, the historical development tag `cc4849443c3a10fe407bd622a556537de9ec864c` was rebuilt locally on 2026-12-12 for owner testing (61,647,819 bytes, SHA-256 `6c32911fc478195d809d1c76b1bb8513af96956cbc36b2422266c760984a9807`). These are not byte-identical artifacts. Build 19 is an ancestor of published Build 24, not a source change after it. Builds 22 and 23 were privately packaged and are not the latest public release. |
-| Packaged and public | [Build 25 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build25), version 1.0.166, unsigned arm64, iOS 18.0+, 62,087,026 bytes. IPA SHA-256 `47a6e6909161cb311555394528f9782eabdeda92faf58cbd03ce8931b507b16c`; source archive SHA-256 `3dd684f688b05958498b8fd564513d42fec5183c22a679bccbbf72e7dc9778f5`. The live Nullsign catalog and direct GitHub download now match Build 25 and the IPA hash. Actual modified AetherEngine and FriBidi recipient relink passed. |
-| Owner-tested | Build 25 owner reports Sports matching and channel switching work very well. Radio track metadata appeared on roughly half of six Music Choice/SiriusXM channels; Shazam showed a generic service error and Music Choice OCR reported no readable panel. Catch-up acceptance remains unconfirmed. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the last recorded accepted playback baseline; Builds 15 and 16 were rejected. |
+| Packaged and public | [Build 26 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build26), version 1.0.166, unsigned arm64, iOS 18.0+, 62,092,145 bytes. IPA SHA-256 `52563a4c62c410126f89d98b9be46f12ed84bf70326d38c9cb3ae54305d42e50`; source archive SHA-256 `1d4342221d27ccf53ddf10a6fe487215132b6cde7ea8e4b6e2211e4d63646be4`. The live Nullsign catalog, public release asset digest and direct download match; catalog validation and Pages deployment passed. Actual modified AetherEngine and FriBidi recipient relink passed. |
+| Owner-tested | Build 25 owner reports Sports matching and channel switching work very well. Radio track metadata appeared on roughly half of six Music Choice/SiriusXM channels; Shazam showed a generic service error and Music Choice OCR reported no readable panel. Build 26's diagnostic/retry fix is not yet physically tested. Catch-up acceptance remains unconfirmed. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the last recorded accepted playback baseline; Builds 15 and 16 were rejected. |
 
-The next candidate uses `CFBundleVersion` **26**. A forward release must
-descend from Build 25's exact source commit or document an explicit reviewed
+The next candidate uses `CFBundleVersion` **27**. A forward release must
+descend from Build 26's exact source commit or document an explicit reviewed
 integration. Keep `MARKETING_VERSION` and bundle identity unchanged. Compilation,
 packaging, publication, and physical acceptance are separate milestones. Build
-25 has not been installed or physically tested; do not start another redesign
-until the owner accepts it on-device. Current Radio investigation is limited to
-Shazam error visibility and bounded recovery plus evidence collection for OCR;
-do not invent song metadata or relax song-match validation. This ShazamKit use
-reads the existing decoded stream, not the microphone. Apple's ShazamKit catalog
-is an App ID service ([enablement](https://developer.apple.com/help/account/services/shazamkit/)),
+26 has not been installed or physically tested; do not start another redesign
+until the owner accepts it on-device. Radio's actual Shazam service failure and
+Music Choice OCR panel remain undiagnosed without sanitized on-device evidence;
+do not invent song metadata or relax song-match validation. Build 26 surfaces a
+sanitized domain/code and retries the previously observed `com.apple.ShazamCore-102`
+after a bounded cooldown. This ShazamKit use reads the existing decoded stream,
+not the microphone. Apple's ShazamKit catalog is an App ID service
+([enablement](https://developer.apple.com/help/account/services/shazamkit/)),
 not a plist entitlement key; whether it is enabled for this App ID is unverified.
 
 ### Catalog repository instruction proposal (not applied)
