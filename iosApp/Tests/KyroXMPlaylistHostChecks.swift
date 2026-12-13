@@ -107,8 +107,24 @@ enum KyroXMPlaylistHostChecks {
         check(KyroXMPlaylist.wait(response: response(429, ["Retry-After": "1800"]), now: now, floor: 120) == 1800, "rate-limit backoff")
         check(KyroXMPlaylist.wait(response: nil, now: now, floor: 120) == 600, "network failure backoff")
         check(KyroXMPlaylist.freshness(response(200, ["Cache-Control": "max-age=45", "Age": "10"])) == 35, "short station cache lifetime respected")
-        check(KyroRadioRecognitionServicePolicy.suspends("com.apple.ShazamCore-102"), "observed service refusal suspends repeat requests")
-        check(!KyroRadioRecognitionServicePolicy.suspends("NSURLErrorDomain--1009"), "offline errors not mislabeled as service refusal")
+        let refusal = "com.apple.ShazamCore-102"
+        check(KyroRadioRecognitionServicePolicy.cooldown(for: refusal) == KyroRadioRecognitionServicePolicy.refusalCooldown,
+              "only the observed Shazam service refusal receives a bounded cooldown")
+        check(KyroRadioRecognitionServicePolicy.cooldown(for: "NSURLErrorDomain--1009") == nil,
+              "offline errors are not mislabeled as a Shazam service refusal")
+        var cooldown = KyroRadioRecognitionServiceCooldown()
+        cooldown.suspend(code: refusal, now: now)
+        check(cooldown.activeDiagnostic(now: now.addingTimeInterval(30)) == refusal,
+              "a service refusal pauses repeat requests while preserving its diagnostic")
+        check(cooldown.activeDiagnostic(now: now.addingTimeInterval(KyroRadioRecognitionServicePolicy.refusalCooldown)) == nil,
+              "Shazam recognition can retry after the bounded cooldown expires")
+        let privateError = NSError(domain: "com.apple.ShazamCore", code: 102, userInfo: [
+            NSUnderlyingErrorKey: NSError(domain: "NSURLErrorDomain", code: -1009,
+                                          userInfo: [NSLocalizedDescriptionKey: "https://private.example/token"]),
+            NSLocalizedDescriptionKey: "private stream detail"
+        ])
+        check(KyroRadioRecognitionDiagnostic.code(privateError) == "com.apple.ShazamCore-102;underlying=NSURLErrorDomain--1009",
+              "Station Info receives only sanitized error domains/codes, never localized details or URLs")
         XMPlaylistProtocol.directory = directoryData
         XMPlaylistProtocol.feed = try makeFeed(now: Date())
         for status in [200, 429] {

@@ -66,9 +66,47 @@ struct KyroRadioRecognitionItem: Sendable {
 }
 
 enum KyroRadioRecognitionServicePolicy {
-    /// Observed deterministic service failure, not a documented proof of its underlying cause.
-    /// Suspend for this process only; an authorized re-sign/relaunch gets a fresh attempt.
-    static func suspends(_ code: String) -> Bool { code == "com.apple.ShazamCore-102" }
+    /// Observed service refusal. Its cause is not documented, so don't label it as
+    /// an entitlement or network failure. Cool down briefly instead of disabling
+    /// recognition for the rest of the process after one station's refusal.
+    static let refusalCooldown: TimeInterval = 10 * 60
+    static func cooldown(for code: String) -> TimeInterval? {
+        code == "com.apple.ShazamCore-102" ? refusalCooldown : nil
+    }
+}
+
+struct KyroRadioRecognitionServiceCooldown: Equatable, Sendable {
+    private(set) var expiresAt: Date?
+    private(set) var diagnostic: String?
+
+    mutating func suspend(code: String, now: Date = Date()) {
+        guard let duration = KyroRadioRecognitionServicePolicy.cooldown(for: code) else { return }
+        expiresAt = now.addingTimeInterval(duration)
+        diagnostic = code
+    }
+
+    mutating func activeDiagnostic(now: Date = Date()) -> String? {
+        guard let expiresAt, now < expiresAt else {
+            self = Self()
+            return nil
+        }
+        return diagnostic
+    }
+}
+
+enum KyroRadioRecognitionDiagnostic {
+    /// Keep diagnostics to platform error domains/codes; never serialize error
+    /// descriptions, request URLs, stream metadata, or account information.
+    static func code(_ error: Error) -> String {
+        let ns = error as NSError
+        func token(_ domain: String, _ code: Int) -> String {
+            let safe = String(domain.filter { $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) }.prefix(80))
+            return "\(safe.isEmpty ? "NSError" : safe)-\(code)"
+        }
+        let primary = token(ns.domain, ns.code)
+        guard let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError else { return primary }
+        return primary + ";underlying=" + token(underlying.domain, underlying.code)
+    }
 }
 #endif
 
@@ -78,11 +116,11 @@ import AetherEngine
 /// Optional recognition using only decoded audio from the active connection.
 @MainActor
 final class KyroRadioSongRecognizer {
-    private static var serviceSuspended = false
+    private static var serviceCooldown = KyroRadioRecognitionServiceCooldown()
     enum Event {
         case match(KyroRadioTrack, confirmed: Bool)
         case noMatch(consecutive: Int)
-        case status(KyroRadioRecognitionStatus)
+        case status(KyroRadioRecognitionStatus, diagnostic: String?)
     }
 
     var onEvent: ((Event) -> Void)?
@@ -97,9 +135,9 @@ final class KyroRadioSongRecognizer {
                tap: @escaping @MainActor () -> AsyncStream<AudioTapBuffer>?,
                detach: @escaping @MainActor () -> Void) {
         cancel()
-        guard !Self.serviceSuspended else {
-            onEvent?(.status(.serviceError))
-            KyroLifecycleJournal.record("radio", "recognition", "stage=service_suspended")
+        if let diagnostic = Self.serviceCooldown.activeDiagnostic() {
+            onEvent?(.status(.serviceError, diagnostic: diagnostic))
+            KyroLifecycleJournal.record("radio", "recognition", "stage=service_cooldown code=\(diagnostic)")
             return
         }
         isRunning = true
@@ -112,12 +150,12 @@ final class KyroRadioSongRecognizer {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled, let self, self.run == run else { break }
                 guard let stream = tap() else {
-                    self.onEvent?(.status(.noTap))
+                    self.onEvent?(.status(.noTap, diagnostic: "tap_unavailable"))
                     KyroLifecycleJournal.record("radio", "recognition", "source=\(source) stage=tap_unavailable")
                     break
                 }
                 self.detachActiveTap = detach
-                self.onEvent?(.status(.listening))
+                self.onEvent?(.status(.listening, diagnostic: nil))
                 let sample = await Self.capture(stream)
                 guard !Task.isCancelled, self.run == run else { break }
                 self.detachActiveTap?()
@@ -125,8 +163,8 @@ final class KyroRadioSongRecognizer {
                 let result: WindowResult
                 switch sample {
                 case .signature(let signature, let rate):
-                    self.onEvent?(.status(.requesting))
-                    KyroLifecycleJournal.record("radio", "recognition", "source=\(source) stage=signature_submitted sample_rate=\(rate)")
+                    self.onEvent?(.status(.requesting, diagnostic: nil))
+                    KyroLifecycleJournal.record("radio", "recognition", "source=\(source) stage=signature_submitted sample_rate=\(rate) signature_seconds=\(signature.duration)")
                     result = await Self.match(signature)
                 case .failed(let status, let code):
                     result = .failed(status, code)
@@ -151,15 +189,15 @@ final class KyroRadioSongRecognizer {
                     outcome = .noMatch
                 case .failed(let status, let code):
                     failures += 1
-                    self.onEvent?(.status(status))
+                    self.onEvent?(.status(status, diagnostic: code))
                     outcome = .failed(permanent: failures >= 2)
                     KyroLifecycleJournal.record("radio", "recognition", "source=\(source) result=error stage=\(status.rawValue) code=\(code)")
-                    if status == .serviceError, KyroRadioRecognitionServicePolicy.suspends(code) {
-                        Self.serviceSuspended = true
+                    if status == .serviceError, KyroRadioRecognitionServicePolicy.cooldown(for: code) != nil {
+                        Self.serviceCooldown.suspend(code: code)
                         break
                     }
                 }
-                if Self.serviceSuspended { break }
+                if Self.serviceCooldown.activeDiagnostic() != nil { break }
                 guard let next = policy.record(outcome) else { break }
                 if case .noMatch = outcome {
                     self.onEvent?(.noMatch(consecutive: policy.misses))
@@ -201,7 +239,7 @@ final class KyroRadioSongRecognizer {
                     guard !Task.isCancelled else { break }
                     do { try window.append(sample.buffer, discontinuity: sample.discontinuity) }
                     catch KyroRadioSignatureWindow.Failure.incompatiblePCM { return .failed(.invalidAudio, "pcm_format") }
-                    catch { return .failed(.invalidAudio, errorCode(error)) }
+                    catch { return .failed(.invalidAudio, KyroRadioRecognitionDiagnostic.code(error)) }
                     if window.isReady {
                         return .signature(window.signature(), window.sampleRate)
                     }
@@ -232,7 +270,7 @@ final class KyroRadioSongRecognizer {
                         KyroRadioRecognitionItem(title: $0.title, artist: $0.artist, artworkURL: $0.artworkURL)
                     })
                 case .noMatch: return .noMatch
-                case .error(let error, _): return .failed(.serviceError, errorCode(error))
+                case .error(let error, _): return .failed(.serviceError, KyroRadioRecognitionDiagnostic.code(error))
                 case nil: return .failed(.noResponse, "no_callback")
                 }
             }
@@ -244,11 +282,6 @@ final class KyroRadioSongRecognizer {
             group.cancelAll()
             return answer
         }
-    }
-
-    nonisolated private static func errorCode(_ error: Error) -> String {
-        let ns = error as NSError
-        return "\(ns.domain)-\(ns.code)"
     }
 }
 #endif

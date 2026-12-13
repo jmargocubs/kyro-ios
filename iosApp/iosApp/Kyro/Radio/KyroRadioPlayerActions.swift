@@ -259,6 +259,9 @@ struct KyroRadioStationInfoSheet: View {
                     if station.iptv != nil {
                         LabeledContent("Song Identification", value: KyroRadioTrackSettings.shared.preferences.recognizeSongs
                                        ? player.recognitionStatus.message : "Off in Radio Settings")
+                        if let diagnostic = player.recognitionDiagnostic {
+                            LabeledContent("Recognition Diagnostic", value: diagnostic)
+                        }
                     }
                     if station.iptv?.collection == .musicChoice {
                         LabeledContent("Screen Text (Experimental)", value: KyroMusicChoiceOCRSettings.shared.enabled

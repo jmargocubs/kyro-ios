@@ -103,6 +103,8 @@ final class KyroRadioPlayer {
     @ObservationIgnored private let recognizer = KyroRadioSongRecognizer()
     @ObservationIgnored private let musicChoiceOCR = KyroMusicChoiceOCRController()
     private(set) var recognitionStatus: KyroRadioRecognitionStatus = .waiting
+    /// Sanitized platform domain/code for the latest Shazam/audio failure.
+    private(set) var recognitionDiagnostic: String?
     /// Experimental Music Choice screen-text reader, for Station Info.
     private(set) var musicChoiceStatus: KyroMusicChoiceOCRStatus = .off
     private(set) var musicChoiceCaptureStatus: KyroMusicChoiceCaptureStatus = .idle
@@ -483,6 +485,7 @@ final class KyroRadioPlayer {
         recognizer.cancel()
         recognitionAttempted = false
         recognitionStatus = .waiting
+        recognitionDiagnostic = nil
         iptvEngine?.stop(releaseAudioSession: false)
         if !(machine.state.isReconnecting) { reconnectTask?.cancel() }
         observations.forEach { $0.invalidate() }
@@ -826,6 +829,7 @@ final class KyroRadioPlayer {
             switch event {
             case .match(let track, let confirmed):
                 self.recognitionStatus = confirmed ? .confirmed : .identified
+                self.recognitionDiagnostic = nil
                 guard self.track == nil || self.track?.source == .recognized || self.track?.source == .providerListing else {
                     KyroLifecycleJournal.record("radio", "recognition", "source=\(source) stage=verified_metadata_preferred")
                     return
@@ -834,9 +838,11 @@ final class KyroRadioPlayer {
                 KyroLifecycleJournal.record("radio", "recognition", "source=\(source) stage=adopted")
             case .noMatch(let consecutive):
                 self.recognitionStatus = .noMatch
+                self.recognitionDiagnostic = nil
                 if consecutive >= 2, self.track?.source == .recognized { self.clearTrack(publish: true) }
-            case .status(let status):
+            case .status(let status, let diagnostic):
                 self.recognitionStatus = status
+                if let diagnostic { self.recognitionDiagnostic = diagnostic }
             }
         }
         recognizer.start(stationName: station.name, source: station.iptv?.collection.rawValue ?? "iptv",
@@ -848,6 +854,7 @@ final class KyroRadioPlayer {
         recognizer.cancel()
         recognitionAttempted = false
         recognitionStatus = .waiting
+        recognitionDiagnostic = nil
         if !KyroRadioTrackSettings.shared.preferences.recognizeSongs, track?.source == .recognized {
             clearTrack(publish: true)
         }
