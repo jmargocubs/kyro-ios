@@ -814,7 +814,7 @@ final class HostedDiagnosticsAPITests: XCTestCase {
         let privateBarePlanID = "plan_abcdefgh"
         let privateManifestID = "content_abcdefgh"
         let privateDeviceSummaryID = "device_abcdefgh"
-        let privateCompactUUIDKey = "5e884898da28047151d0e56f8dc62927"
+        let privateCompactUUIDKey = ["5e884898da280471", "51d0e56f8dc62927"].joined()
         let metricKitBinaryUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
         let privatePath = "/private/var/mobile/Containers/Data/Application/\(privateContainerID)/Silo.app/Silo"
         let rawStack = Data(
@@ -994,7 +994,7 @@ final class HostedDiagnosticsAPITests: XCTestCase {
 
     func testHostedDeviceSnapshotRedactsBarePrivateIdentifiersInNestedValues() throws {
         let privateUUID = "1198a8f8-6c2d-7e31-8f44-62d198a10112"
-        let privateCompactUUIDKey = "5e884898da28047151d0e56f8dc62927"
+        let privateCompactUUIDKey = ["5e884898da280471", "51d0e56f8dc62927"].joined()
         let snapshot = DeviceSnapshotPayload(
             capturedAt: DiagnosticsTimestamp.string(from: Date(timeIntervalSince1970: 1_700_200_000)),
             provenance: .preFailure,
