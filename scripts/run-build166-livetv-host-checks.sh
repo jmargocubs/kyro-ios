@@ -21,6 +21,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV166_HOST_TESTS -D KYRO_CHANN
   "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline,QualityVariants}.swift \
   "$LIVE"/LiveTV{ChannelCatalogStore,ChannelCatalogImporter,PlayerChromeLayout,EventChannel}.swift \
   "$LIVE"/LiveTVChannelHealth.swift \
+  "$LIVE"/Guide/LiveTVGuideLayout.swift \
   "$LIVE"/EPG/*.swift \
   iosApp/iosApp/Shared/KyroLifecycleJournal.swift
 (cd iosApp && "$OUTPUT/build166livetv")

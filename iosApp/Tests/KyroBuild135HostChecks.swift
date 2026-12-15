@@ -43,6 +43,7 @@ enum KyroBuild135HostChecks {
         try chartDecoding()
         try await chartCaching()
         librarySorting()
+        try playerShowNavigation()
         try themeContinuity()
         try sourceContracts()
         if CommandLine.arguments.contains("--live") { try await live() }
@@ -144,6 +145,24 @@ enum KyroBuild135HostChecks {
         check(PodcastLibrarySort.sorted(shows, by: .alphabetical, latest: [:], matching: "ann").map(\.id) == ["b"], "search matches creator")
     }
 
+    static func playerShowNavigation() throws {
+        let feed = URL(string: "https://example.com/podcast.xml")!
+        let show = PodcastShow(id: "show-1", feed: feed, title: "Sample Podcast", artwork: nil)
+        let episode = PodcastEpisode(id: "episode-1", showID: show.id, guid: nil, title: "Episode",
+            summary: "", media: URL(string: "https://example.com/episode.mp3")!, published: nil,
+            duration: nil, artwork: nil, season: nil, number: nil, explicit: false, chaptersURL: nil)
+        let entry = PodcastEntry(episode, show: show)
+        check(entry.showFeed == feed, "episode entries retain the feed needed to browse their show")
+
+        // Simulate a queue entry written before showFeed was added.
+        var legacyObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as! [String: Any]
+        legacyObject.removeValue(forKey: "showFeed")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let legacy = try JSONDecoder().decode(PodcastEntry.self, from: legacyData)
+        check(legacy.showFeed == nil && legacy.episode.id == entry.episode.id,
+              "older persisted podcast queue entries still decode")
+    }
+
     // MARK: Themes
 
     static func themeContinuity() throws {
@@ -175,13 +194,23 @@ enum KyroBuild135HostChecks {
     static func sourceContracts() throws {
         let modern = try source("Podcasts/KyroModernPlayers.swift")
         let cassette = try source("Podcasts/KyroPodcastCassette.swift")
+        let podcastLibrary = try source("Podcasts/KyroPodcastLibrary.swift")
         let turntable = try source("Radio/KyroRadioTurntable.swift")
         let discover = try source("Podcasts/KyroPodcastDiscoverHome.swift")
         let browser = try source("Podcasts/KyroPodcastBrowser.swift")
 
         // Theme routing: Modern Stream gets the new players; vintage hardware stays.
-        check(cassette.contains("if KyroPodcastLibrary.shared.preferences.theme == .modernStream {\n                        KyroPodcastModernPlayer(")
-              && cassette.contains("KyroPodcastCassettePlayer(entry: entry, player: player)"), "Podcasts: Modern Stream player, cassette for vintage themes")
+        check(cassette.contains("if KyroPodcastLibrary.shared.preferences.theme == .modernStream")
+              && cassette.contains("KyroPodcastModernPlayer(entry: entry, player: player)")
+              && cassette.contains("KyroPodcastCassettePlayer(entry: entry, player: player)"),
+              "Podcasts: Modern Stream player, cassette for vintage themes")
+        check(cassette.contains("NavigationStack {") && cassette.contains("KyroPodcastShowView(initialShow: destination)"),
+              "Podcast player can push the current show's episode page")
+        check(modern.components(separatedBy: "KyroPodcastShowNavigationLink(entry: entry)").count >= 3 &&
+              cassette.contains("KyroPodcastShowNavigationLink(entry: entry)"),
+              "podcast name is actionable in both Modern Stream and cassette players")
+        check(podcastLibrary.contains("let showFeed: URL?") && podcastLibrary.contains("showFeed = show.feed"),
+              "episode queue entries retain show-feed context")
         check(turntable.contains("if appearance.theme == .modernStream {\n            KyroRadioModernPlayer(player: player)")
               && turntable.contains("KyroTurntableDeck(palette: palette"), "Radio: Modern Stream player, turntable for vintage themes")
         for green in ["0x52F598", "0x6BFFAA", "0x65CE9A", "0x0B2115"] {

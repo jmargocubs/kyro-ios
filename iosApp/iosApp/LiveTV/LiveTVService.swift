@@ -575,6 +575,17 @@ final class LiveTVService {
         }.value
     }
 
+    #if os(iOS)
+    /// A bounded, offline Guide query. Use the same eligibility as the Catch Up browser.
+    func guideCatchUpBadgeIDs(providerID: UUID, channelIDs: [String], fallbackIDs: Set<String>) async -> Set<String> {
+        guard providerKind(providerID: providerID) == .xtream else { return [] }
+        if channelStoreFreshProviderIDs.contains(providerID), let store = await channelStore() {
+            return await store.catchUpBadgeIDs(providerID: providerID, channelIDs: channelIDs)
+        }
+        return fallbackIDs
+    }
+    #endif
+
     /// Explain an empty unfiltered browser without querying the provider or changing playback.
     func catchUpEmptyReason(providerID: UUID) async -> String {
         guard providerKind(providerID: providerID) == .xtream else {

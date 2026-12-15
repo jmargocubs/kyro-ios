@@ -184,6 +184,44 @@ struct KyroRadioSongEntry: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// User-invoked links for looking up an already observed song in a streaming
+/// service. Kyro makes no catalog request and shares only artist/title when
+/// the listener taps one of these external links.
+enum KyroRadioTrackSearchLink {
+    enum Service: Sendable { case appleMusic, spotify }
+
+    static func url(for entry: KyroRadioSongEntry, service: Service) -> URL? {
+        let title = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = entry.artist?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard entry.metadataSource != .providerListing,
+              !title.isEmpty, title.count <= 160,
+              (artist?.count ?? 0) <= 160,
+              !title.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+              !(artist ?? "").unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        let query = [artist, title].compactMap { value -> String? in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }.joined(separator: " ")
+        guard !query.isEmpty else { return nil }
+
+        var components = URLComponents()
+        components.scheme = "https"
+        switch service {
+        case .appleMusic:
+            components.host = "music.apple.com"
+            components.path = "/us/search"
+            components.queryItems = [.init(name: "term", value: query)]
+        case .spotify:
+            components.host = "open.spotify.com"
+            let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+            guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+            components.percentEncodedPath = "/search/\(encodedQuery)"
+        }
+        guard let url = components.url, url.scheme == "https" else { return nil }
+        return url
+    }
+}
+
 enum KyroRadioSongLog {
     static let limit = 500
     /// The same song on the same station within this window is one listen

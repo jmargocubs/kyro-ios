@@ -1,5 +1,46 @@
 import Foundation
 
+/// A portrait minimize request belongs to one tune, not to the next stream
+/// that becomes PiP-ready. This policy has no SwiftUI or AVKit state.
+struct LiveTVWatchMinimizeRequest: Equatable {
+    let epoch: Int
+    let tune: Int
+    let channelID: String
+
+    enum Action: Equatable { case wait, start, cancel }
+
+    func action(current: Self?, state: LiveTVPlaybackState, supported: Bool,
+                ready: Bool, engaged: Bool) -> Action {
+        guard current == self, supported, !engaged else { return .cancel }
+        switch state {
+        case .connecting, .buffering: return .wait
+        case .playing, .paused: return ready ? .start : .wait
+        case .failed, .stopped: return .cancel
+        }
+    }
+}
+
+extension LiveTVProgrammeTimeline {
+    /// One minute is the provider's addressing granularity, not a live seek.
+    /// Address only a known, eligible listing containing the requested moment.
+    func rewindFromLive(channel: LiveTVChannel, confirmedListings: [XtreamArchiveListing], now: Date,
+                        isPlaceholder: (String) -> Bool) -> LiveTVArchiveRequest? {
+        let target = now.addingTimeInterval(-60)
+        guard let streamID = channel.streamID,
+              let entry = entries.last(where: { $0.start <= target && target < $0.end }),
+              entry.phase != .upcoming, entry.isPlayable,
+              confirmedListings.contains(where: {
+                  $0.hasArchive == true && $0.program.start == entry.start && $0.program.end == entry.end
+              }),
+              !isPlaceholder(entry.title) else { return nil }
+        let request = LiveTVArchiveRequest(kind: entry.phase == .current ? .startOver : .catchup,
+                                           channelID: channel.id, streamID: streamID,
+                                           programmeID: entry.id, programmeTitle: entry.title,
+                                           programmeStart: entry.start, programmeEnd: entry.end)
+        return request.shifted(toProgrammeOffset: target.timeIntervalSince(entry.start))
+    }
+}
+
 /// Build 162: what the full-screen Live TV and Sports player offers, decided once from facts the
 /// player already has. Views draw this; they do not make their own policy.
 ///

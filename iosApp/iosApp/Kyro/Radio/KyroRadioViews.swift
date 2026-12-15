@@ -54,6 +54,8 @@ struct KyroRadioView: View {
     @Bindable var browsing: KyroRadioBrowsing
     @Environment(\.kyroShellHeader) private var shellHeader
     @Environment(\.nowPlayingShelfCoversPushedPages) private var shelfCoversPushedPages
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var detailLayout = KyroRadioDetailLayout()
     @State private var fallbackScrollState = PageChromeScrollState()
     @State private var isShowingSettings = false
     @State private var directoryLink: KyroRadioShelfLink?
@@ -87,6 +89,8 @@ struct KyroRadioView: View {
     }
 
     var body: some View {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let accessibilityText = dynamicTypeSize.isAccessibilitySize
         List {
             // In Rooms the header's section switcher already says Radio.
             if isHostedTab, !KyroRoomsStore.isActive {
@@ -117,6 +121,14 @@ struct KyroRadioView: View {
             }
         }
         .listStyle(.plain)
+        .environment(\.kyroRadioDetailLayout, detailLayout)
+        .onGeometryChange(for: KyroRadioDetailLayout.self) { geometry in
+            KyroRadioDetailLayout(width: Double(geometry.size.width),
+                                  isPad: isPad,
+                                  accessibilityText: accessibilityText)
+        } action: { layout in
+            detailLayout = layout
+        }
         .task(id: KyroIPTVMusicLibrary.shared.favoritesLoadKey) {
             await KyroIPTVMusicLibrary.shared.refreshLibraryFavorites()
         }
@@ -667,6 +679,7 @@ struct KyroRadioFavoritesList: View {
 /// Build 139: Radio Browser stations and IPTV music channels together, newest first.
 private struct KyroRadioHistoryContent: View {
     let searchText: String
+    @Environment(\.kyroRadioDetailLayout) private var detailLayout
     @State private var isConfirmingClear = false
     private let library = KyroRadioLibrary.shared
     private let music = KyroIPTVMusicLibrary.shared
@@ -678,33 +691,43 @@ private struct KyroRadioHistoryContent: View {
         var date: Date { switch self { case .radio(let entry): entry.date; case .iptv(let entry): entry.date } }
     }
 
+    private var rowInsets: EdgeInsets? {
+        guard detailLayout.historySideInset > 0 else { return nil }
+        let horizontal = CGFloat(detailLayout.historySideInset)
+        return EdgeInsets(top: 8, leading: horizontal, bottom: 8, trailing: horizontal)
+    }
+
     var body: some View {
         let radio = library.history.filter { $0.station.matches(searchText) }.map(Item.radio)
         let iptv = music.history.filter { KyroRadioCollectionActions.station(for: $0).matches(searchText) }.map(Item.iptv)
         let entries = (radio + iptv).sorted { $0.date > $1.date }
         if library.history.isEmpty && music.history.isEmpty {
             ContentUnavailableView("No Listening History", systemImage: "clock",
-                description: Text("Stations and music channels you play appear here. History stays on this iPhone."))
+                description: Text("Stations and music channels you play appear here. History stays on this device."))
                 .listRowBackground(Color.clear)
+                .listRowInsets(rowInsets)
         } else {
             Button("Clear History", role: .destructive) { isConfirmingClear = true }
                 .listRowBackground(Color.clear)
+                .listRowInsets(rowInsets)
                 .confirmationDialog("Clear radio listening history?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
                     Button("Clear History", role: .destructive) { library.clearHistory(); music.clearHistory() }
                 }
             if entries.isEmpty {
-                ContentUnavailableView.search(text: searchText).listRowBackground(Color.clear)
+                ContentUnavailableView.search(text: searchText).listRowBackground(Color.clear).listRowInsets(rowInsets)
             }
             ForEach(entries) { item in
                 switch item {
                 case .radio(let entry):
                     KyroRadioStationRow(station: entry.station, playedAt: entry.date)
+                        .listRowInsets(rowInsets)
                         .kyroRadioContext("Recently Played", music.combinedRecentStations)
                         .swipeActions {
                             Button("Remove", role: .destructive) { library.removeFromHistory(entry.id) }
                         }
                 case .iptv(let entry):
                     KyroIPTVHistoryRow(entry: entry)
+                        .listRowInsets(rowInsets)
                         .swipeActions {
                             Button("Remove", role: .destructive) { music.removeFromHistory(entry.id) }
                         }

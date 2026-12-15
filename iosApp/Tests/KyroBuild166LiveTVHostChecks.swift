@@ -17,6 +17,8 @@ enum KyroBuild166LiveTVHostChecks {
     static func main() async throws {
         listingStats()
         timelineSections()
+        liveEdgeRewind()
+        deferredMinimize()
         nowPlayingLine()
         continuity()
         qualityNames()
@@ -24,6 +26,10 @@ enum KyroBuild166LiveTVHostChecks {
         channelReliability()
         qualityChoices()
         try await catalogVersions()
+        guideChannelGeometry()
+        guideTimeNavigation()
+        guideProgramDetails()
+        guideCategoryHideScope()
         try sourceContracts()
         print("Build 166 Live TV: \(count) checks passed.")
     }
@@ -388,11 +394,25 @@ enum KyroBuild166LiveTVHostChecks {
             channel(5, "US: ESPNews"),
             channel(6, "US: ESPN Deportes", archive: .init(source: .m3u, days: 7))
         ]
+        var missingStream = channel(7, "US: Archived Without Stream", archive: .xtream(archive: 1, durationDays: 2))
+        missingStream.streamID = nil
+        channels.append(missingStream)
         _ = try await LiveTVChannelCatalogImporter.replace(channels, providerID: provider, in: store)
+        let guideRows = await store.page(providerID: provider, query: "ESPN")
+        check(guideRows.allSatisfy { $0.archive == nil }, "ordinary paged guide rows do not carry archive or template data")
+        let checkedIDs = Array(channels.prefix(200).map(\.id)) + Array(channels.suffix(7).map(\.id))
+        let badges = await store.catchUpBadgeIDs(providerID: provider, channelIDs: checkedIDs)
+        let eligible = await store.page(providerID: provider, archiveOnly: true)
+        check(badges == Set(eligible.map(\.id)) && badges == ["\(provider.uuidString):1", "\(provider.uuidString):3"],
+              "batched Guide badges exactly match Catch Up and omit M3U and missing streams")
+        let unknown = await store.catchUpBadgeIDs(providerID: UUID(), channelIDs: checkedIDs)
+        check(unknown.isEmpty, "a different provider cannot borrow badge results")
+        let searchBadges = await store.catchUpBadgeIDs(providerID: provider, channelIDs: guideRows.map(\.id))
+        check(searchBadges == badges, "search rows also get badges without changing their catalog payload")
         let started = Date()
         let found = await store.channels(providerID: provider, nameContainingAll: ["US:", "ESPN"])
         let elapsed = Date().timeIntervalSince(started) * 1000
-        print(String(format: "  version lookup in 20,006 channels: %.2f ms, %d candidates", elapsed, found.count))
+        print(String(format: "  version lookup in %d channels: %.2f ms, %d candidates", channels.count, elapsed, found.count))
         let versionArchive = await store.archiveSupport(providerID: provider, channelID: "\(provider.uuidString):3")
         let noArchive = await store.archiveSupport(providerID: provider, channelID: "\(provider.uuidString):2")
         let otherProvider = await store.channels(providerID: UUID(), nameContainingAll: ["ESPN"])
@@ -420,6 +440,166 @@ enum KyroBuild166LiveTVHostChecks {
         check(matches.map(\.streamID) == [1, 3] && otherArchive.isEmpty,
               "catch-up search excludes M3U and non-archive rows and stays provider-scoped")
         try await visibilityMatrix(store: store)
+        _ = try await LiveTVChannelCatalogImporter.replace([channel(1, "US: ESPN FHD")], providerID: provider, in: store)
+        let refreshed = await store.catchUpBadgeIDs(providerID: provider, channelIDs: checkedIDs)
+        check(refreshed.isEmpty, "badges from an older catalog generation do not survive refresh")
+    }
+
+    private static func guideChannelGeometry() {
+        let normalWidth = LiveTVGuideChannelGeometry.columnWidth(viewport: 430)
+        let narrowWidth = LiveTVGuideChannelGeometry.columnWidth(viewport: 270)
+        check(normalWidth == 133, "a 430pt phone reserves at least 297pt for the schedule")
+        check(LiveTVGuideChannelGeometry.columnWidth(viewport: 384) == 119,
+              "the recorded phone viewport reclaims about 42pt without changing font size")
+        check(narrowWidth == 83, "a narrow split pane retains at least 69% for the schedule")
+        check(LiveTVGuideChannelGeometry.columnWidth(viewport: 1024) == 168, "wide panes cap the pinned column")
+        let short = LiveTVGuideChannelGeometry.rowHeight(nameHeight: 15, minimum: 54)
+        let long = LiveTVGuideChannelGeometry.rowHeight(nameHeight: 74, minimum: 54)
+        check(long > short && long > 74, "long or larger text grows the whole Guide row")
+        check(LiveTVGuideChannelGeometry.revealOffset(for: 2, in: [short, long, short], contextRows: 0) { $0 }
+              == short + long, "restoration uses exact preceding row heights")
+        check(LiveTVGuideChannelGeometry.revealOffset(for: 2, in: [short, long, short], contextRows: 1) { $0 }
+              == short, "watch handoff preserves the context row with unequal heights")
+    }
+
+    private static func liveEdgeRewind() {
+        let now = utc(2026, 12, 14, 1, 25).addingTimeInterval(20)
+        let channel = channel(32, "Cinema East")
+        let support = LiveTVArchiveSupport.xtream(archive: 1, durationDays: 2)
+        let current = program(now.addingTimeInterval(-1400), minutes: 60, "Feature")
+        let previous = program(now.addingTimeInterval(-8600), minutes: 120, "Earlier feature")
+        let entries = [listing(previous, archive: true), listing(current, archive: true)]
+        func timeline(_ entries: [XtreamArchiveListing], zone: Bool = true,
+                      support: LiveTVArchiveSupport? = support, at date: Date = now) -> LiveTVProgrammeTimeline {
+            .make(guide: [previous, current], archive: entries, support: support, panelZoneKnown: zone, now: date)
+        }
+        func request(_ timeline: LiveTVProgrammeTimeline, _ listings: [XtreamArchiveListing], at date: Date = now)
+            -> LiveTVArchiveRequest? {
+            timeline.rewindFromLive(channel: channel, confirmedListings: listings, now: date,
+                                    isPlaceholder: LiveTVEventChannel.isPlaceholderTitle)
+        }
+        let rewind = request(timeline(entries), entries)
+        check(rewind?.kind == .startOver && rewind?.channelID == channel.id && rewind?.streamID == 32,
+              "live rewind enters the same channel's provider archive")
+        check(rewind?.requestStart == utc(2026, 12, 14, 1, 24), "live rewind addresses a prior provider minute")
+        let boundary = current.start.addingTimeInterval(20)
+        let across = request(timeline(entries, at: boundary), entries, at: boundary)
+        check(across?.kind == .catchup && across?.programmeStart == previous.start,
+              "crossing the programme boundary chooses a listed and eligible prior programme")
+        check(request(timeline(entries, zone: false), entries) == nil,
+              "unknown panel timezone cannot address the archive")
+        check(request(timeline(entries, support: .init(source: .m3u, days: 2)), entries) == nil,
+              "playlist archive that has no implemented route cannot be rewound")
+        for flag in [false, nil] as [Bool?] {
+            let unconfirmed = [listing(current, archive: flag)]
+            check(request(timeline(unconfirmed), unconfirmed) == nil,
+                  "negative or unknown live archive flag cannot imply rewind")
+        }
+        check(request(timeline(entries), []) == nil,
+              "guide-only history is not proof of a live rewind route")
+        let gap = current.start.addingTimeInterval(-11400)
+        check(request(timeline(entries, at: gap), entries, at: gap) == nil,
+              "a schedule gap isn't a seek target")
+        let progress = LiveTVPlaybackPosition.live(programmeStart: current.start, programmeEnd: current.end, now: now)
+        check(!progress.isSeekable && progress.progress > 0 && progress.behindLive == nil,
+              "portrait live bar uses schedule elapsed time and is never a live seek control")
+    }
+
+    private static func deferredMinimize() {
+        let origin = LiveTVWatchMinimizeRequest(epoch: 4, tune: 7, channelID: "movies")
+        check(origin.action(current: origin, state: .connecting, supported: true, ready: true, engaged: false) == .wait,
+              "a connecting stream never hands off an earlier surface")
+        check(origin.action(current: origin, state: .playing, supported: true, ready: false, engaged: false) == .wait,
+              "keeps playing inline until AVKit is ready")
+        check(origin.action(current: origin, state: .playing, supported: true, ready: true, engaged: false) == .start,
+              "starts PiP once the same tune is ready")
+        check(origin.action(current: .init(epoch: 4, tune: 8, channelID: "movies"), state: .playing,
+                            supported: true, ready: true, engaged: false) == .cancel,
+              "a later tune of the same channel cannot consume stale PiP intent")
+        check(origin.action(current: nil, state: .playing, supported: true, ready: true, engaged: false) == .cancel,
+              "dismissal or rotation to another surface cancels PiP intent")
+        check(origin.action(current: origin, state: .failed, supported: true, ready: false, engaged: false) == .cancel,
+              "failure cancels instead of requesting another tab")
+        check(origin.action(current: origin, state: .playing, supported: false, ready: false, engaged: false) == .cancel,
+              "unsupported PiP doesn't dismiss or jump to stale results")
+    }
+
+    private static func guideTimeNavigation() {
+        let zone = newYork.timeZone
+        // 23:30 in New York, followed by an ordinary local midnight.
+        let night = LiveTVGuideTimeline(now: utc(2026, 12, 3, 4, 30), timeZone: zone)
+        let midnight = utc(2026, 12, 3, 5, 0)
+        let boundary = night.x(for: midnight)
+        check(night.day(atOffset: boundary - 1) != night.day(atOffset: boundary),
+              "the visible date changes exactly at the local midnight")
+        check(night.jumpDays.count == 2 && night.jumpDays[1].times.first == midnight,
+              "offer both calendar days only within the loaded window")
+        check(night.day(atOffset: night.width + 30) == night.jumpDays.last?.date,
+              "overscroll cannot show a day beyond the loaded guide")
+        check(night.jumpDays.flatMap(\.times).allSatisfy { $0 >= night.start && $0 < night.end },
+              "a time jump never extends or reloads the guide window")
+
+        let spring = LiveTVGuideTimeline(now: utc(2026, 3, 8, 6, 30), timeZone: zone)
+        check(!spring.jumpDays.flatMap(\.times).contains { newYork.component(.hour, from: $0) == 2 },
+              "do not offer the missing spring-forward hour")
+        let fall = LiveTVGuideTimeline(now: utc(2026, 11, 1, 5, 0), timeZone: zone)
+        let repeated = fall.jumpDays.flatMap(\.times).filter { newYork.component(.hour, from: $0) == 1 }
+        check(repeated.count == 2 && repeated[1].timeIntervalSince(repeated[0]) == 3_600 &&
+              zone.abbreviation(for: repeated[0]) != zone.abbreviation(for: repeated[1]),
+              "fall-back hours have separate offsets and unambiguous timezone labels")
+        let halfHour = TimeZone(secondsFromGMT: 19_800)!
+        let india = LiveTVGuideTimeline(now: utc(2026, 12, 3, 18, 0), timeZone: halfHour)
+        check(india.jumpDays.count == 2 && india.jumpDays[1].times.first == utc(2026, 12, 3, 18, 30),
+              "midnight uses the guide timezone, including fractional UTC offsets")
+    }
+
+    private static func guideProgramDetails() {
+        let start = utc(2026, 12, 3, 2, 0)
+        var show = program(start, minutes: 60, "Late Night Movie")
+        show.subtitle = " late  night  movie "
+        show.summary = "\nOpening paragraph.\n\nSecond paragraph. "
+        show.episode = "Feature "
+        show.category = " feature"
+        let copy = LiveTVGuideProgramCopy(show)
+        check(copy.subtitle == nil && copy.summary == "Opening paragraph.\n\nSecond paragraph.",
+              "strip duplicate title text but keep meaningful summary paragraphs")
+        check(copy.tags == ["Feature"], "duplicate tags cannot produce repeated chips or identities")
+        show.subtitle = "Director’s Cut"
+        show.summary = "director’s  cut"
+        let repeated = LiveTVGuideProgramCopy(show)
+        check(repeated.subtitle == "Director’s Cut" && repeated.summary == nil,
+              "prefer the distinct subtitle over a redundant description")
+        show.summary = "\n   "
+        check(LiveTVGuideProgramCopy(show).summary == nil, "missing provider text uses the honest fallback")
+
+        let airing = LiveTVGuideAiringProgress(show, at: start.addingTimeInterval(1_830))
+        check(airing?.fraction == 1_830.0 / 3_600 && airing?.remainingMinutes == 30,
+              "the meter uses the scheduled interval and rounds up remaining minutes")
+        check(LiveTVGuideAiringProgress(show, at: start)?.fraction == 0 &&
+              LiveTVGuideAiringProgress(show, at: show.end) == nil &&
+              LiveTVGuideAiringProgress(show, at: start.addingTimeInterval(-1)) == nil,
+              "only the half-open airing interval shows progress")
+        check(LiveTVGuideAiringProgress(program(start, minutes: 0, "Invalid"), at: start) == nil,
+              "a zero-duration listing never gets a progress meter")
+        check(LiveTVGuideAction(show, at: start) == .tune &&
+              LiveTVGuideAction(show, at: show.end) == .showDetails,
+              "default taps still tune current programs and show details for other slots")
+    }
+
+    private static func guideCategoryHideScope() {
+        let other = UUID()
+        let group = "News: Local"
+        let row = channel(44, "Local News", category: group)
+        let request = LiveTVGuideCategoryHideRequest(channel: row, selectedProviderID: provider)
+        check(request?.category == group && request?.canApply(selectedProviderID: provider, visibleCategories: [group]) == true,
+              "a Guide row requests its exact category on the same provider")
+        check(request?.canApply(selectedProviderID: other, visibleCategories: [group]) == false &&
+              LiveTVGuideCategoryHideRequest(channel: row, selectedProviderID: other) == nil,
+              "a provider switch or stale row cannot hide a same-named category elsewhere")
+        check(request?.canApply(selectedProviderID: provider, visibleCategories: []) == false,
+              "repeat or stale confirmation cannot restore a hidden category")
+        check(LiveTVGuideCategoryHideRequest(channel: channel(45, "Unknown Group", category: " "), selectedProviderID: provider) == nil,
+              "there is no global hide request for an unnamed category")
     }
 
     private static func visibilityMatrix(store: LiveTVChannelCatalogStore) async throws {
@@ -515,9 +695,11 @@ enum KyroBuild166LiveTVHostChecks {
         check(!center.contains("absoluteString") && !playback.contains("absoluteString"), "no URLs in the journal")
         check(watch.contains("TimelineView(.periodic(from: .now, by: 1))") && watch.contains("LazyVStack"),
               "the list is lazy and only the playing row ticks every second")
-        check(watch.contains("liveTVWatchMinimize") && watch.contains("pictureInPicture.toggle()")
-              && watch.contains("select(.guide)"),
-              "portrait minimize hands the same session to PiP, or keeps playback mounted on the Guide when PiP is unavailable")
+        let minimize = watch.components(separatedBy: "private func minimize()").last?
+            .components(separatedBy: "private func rewindRequest").first ?? ""
+        check(watch.contains("liveTVWatchMinimize") && minimize.contains("pictureInPicture.toggle()")
+              && !minimize.contains("select(.guide)"),
+              "portrait minimize hands the same session to PiP without opening Guide")
         check(watch.contains("liveTVWatchStop") && watch.contains("Button(action: close)"),
               "portrait playback has a separate explicit Stop action")
         check(watch.contains("guard pictureInPicture.ownsEngagedSession(session)")

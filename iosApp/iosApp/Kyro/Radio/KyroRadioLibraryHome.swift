@@ -3,7 +3,7 @@ import NukeUI
 import SwiftUI
 
 // Build 155: the personalized Radio Library (Library first, like Podcasts).
-// Recently Played Stations (two-column grid), Favorite Stations (large
+// Recently Played Stations (adaptive on iPad), Favorite Stations (large
 // shelf), Recently Played Songs, then the music sources and destinations.
 // Entering Library never starts audio; every tile plays only when tapped.
 
@@ -49,8 +49,9 @@ private extension View {
 
 // MARK: - Recently Played Stations
 
-/// Up to eight distinct stations from Radio and IPTV music history, two per row.
+/// Up to eight distinct stations from Radio and IPTV music history.
 struct KyroRadioRecentStationsGrid: View {
+    @Environment(\.kyroRadioDetailLayout) private var detailLayout
     private let library = KyroRadioLibrary.shared
     private let music = KyroIPTVMusicLibrary.shared
 
@@ -70,7 +71,8 @@ struct KyroRadioRecentStationsGrid: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 KyroAudioShelfHeader(title: KyroRadioLibrarySection.recentStations.title)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                                         count: detailLayout.recentStationColumns), spacing: 10) {
                     ForEach(items) { item in
                         switch item {
                         case .radio(let station):
@@ -99,6 +101,7 @@ struct KyroRadioRecentStationsGrid: View {
 }
 
 private struct KyroRadioRecentCell: View {
+    @Environment(\.kyroRadioDetailLayout) private var detailLayout
     let name: String
     let logo: URL?
     let collection: KyroMusicCollection?
@@ -112,7 +115,8 @@ private struct KyroRadioRecentCell: View {
             HStack(spacing: 8) {
                 KyroRadioSourceArtwork(url: logo, collection: collection, size: 52, decodeSize: 104)
                     .clipShape(.rect(cornerRadius: 6))
-                Text(name).font(.subheadline.weight(.semibold)).lineLimit(2).allowsTightening(true)
+                Text(name).font(.subheadline.weight(.semibold))
+                    .lineLimit(detailLayout.recentStationColumns == 1 ? nil : 2).allowsTightening(true)
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(current ? KyroTheme.accentInk : KyroTheme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,7 +125,7 @@ private struct KyroRadioRecentCell: View {
                         .padding(.trailing, 6).accessibilityHidden(true)
                 }
             }
-            .frame(height: 52)
+            .frame(minHeight: 52, maxHeight: detailLayout.recentStationColumns == 1 ? nil : 52)
             .background(KyroModernStyle.card(cornerRadius: 8))
             .clipShape(.rect(cornerRadius: 8))
             .contentShape(Rectangle())
@@ -137,6 +141,7 @@ private struct KyroRadioRecentCell: View {
 struct KyroRadioFavoriteStationsShelf: View {
     let seeAll: () -> Void
     static let limit = 20
+    @Environment(\.kyroRadioDetailLayout) private var detailLayout
     private let music = KyroIPTVMusicLibrary.shared
 
     var body: some View {
@@ -148,13 +153,14 @@ struct KyroRadioFavoriteStationsShelf: View {
             if stations.isEmpty {
                 Text("Tap the heart on a station or music channel to keep it here.")
                     .font(.footnote).foregroundStyle(KyroSignature.secondary).padding(.horizontal, 20)
+            } else if detailLayout.showsArtworkGrid {
+                KyroRadioArtworkGrid(tileSize: 140) {
+                    stationTiles(stations)
+                }
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) {
-                        ForEach(stations.prefix(Self.limit)) { station in
-                            KyroRadioStationTile(station: station, size: 140)
-                        }
-                        .kyroRadioContext("Favorites", stations)
+                        stationTiles(stations)
                     }
                     .padding(.horizontal, 20)
                 }
@@ -162,6 +168,13 @@ struct KyroRadioFavoriteStationsShelf: View {
             }
         }
         .kyroLibraryRow()
+    }
+
+    private func stationTiles(_ stations: [KyroRadioStation]) -> some View {
+        ForEach(stations.prefix(Self.limit)) { station in
+            KyroRadioStationTile(station: station, size: 140)
+        }
+        .kyroRadioContext("Favorites", stations)
     }
 }
 
@@ -215,6 +228,16 @@ struct KyroRadioSongRow: View {
             } else if iptvEntry != nil {
                 Button("Play \(entry.stationName) Live", systemImage: "dot.radiowaves.left.and.right") {
                     Task { await music.play(channelID: entry.stationID) }
+                }
+            }
+            if let url = KyroRadioTrackSearchLink.url(for: entry, service: .appleMusic) {
+                Link(destination: url) {
+                    Label("Find on Apple Music", systemImage: "arrow.up.right")
+                }
+            }
+            if let url = KyroRadioTrackSearchLink.url(for: entry, service: .spotify) {
+                Link(destination: url) {
+                    Label("Find on Spotify", systemImage: "arrow.up.right")
                 }
             }
             Button("Copy Song", systemImage: "doc.on.doc") {
@@ -273,7 +296,7 @@ struct KyroRadioRecentSongsPage: View {
                     .swipeActions { Button("Remove", role: .destructive) { songs.remove(entry.id) } }
             }
             if !songs.entries.isEmpty {
-                Text("Songs Kyro saw in station metadata while you listened. Live stations can’t replay them. This list stays on this iPhone.")
+                Text("Songs Kyro saw in station metadata while you listened. Live stations can’t replay them. This list stays on this device.")
                     .font(.footnote).foregroundStyle(KyroTheme.textSecondary).listRowBackground(Color.clear)
             }
         }

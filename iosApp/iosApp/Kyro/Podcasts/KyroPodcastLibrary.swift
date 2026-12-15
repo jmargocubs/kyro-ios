@@ -50,6 +50,9 @@ struct PodcastEntry: Codable, Hashable, Identifiable, Sendable {
     let showTitle: String
     let showArtwork: URL?
     let showCategories: [String]?
+    /// Keeps a route back to the feed available for queued/preview episodes after the discovery
+    /// cache changes. Optional so entries persisted by earlier builds remain readable.
+    let showFeed: URL?
     var id: String { episode.id }
     var artwork: URL? { episode.artwork ?? showArtwork }
 
@@ -58,6 +61,7 @@ struct PodcastEntry: Codable, Hashable, Identifiable, Sendable {
         showTitle = show.title
         showArtwork = show.artwork
         showCategories = show.categories
+        showFeed = show.feed
     }
 }
 

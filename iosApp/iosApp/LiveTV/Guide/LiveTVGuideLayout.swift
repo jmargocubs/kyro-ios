@@ -1,6 +1,48 @@
 import CoreGraphics
 import Foundation
 
+enum LiveTVGuideChannelGeometry {
+    /// Reserve at least 69% of a phone or split pane for the schedule. The row
+    /// grows vertically when the name wraps; don't buy space by clipping text.
+    static func columnWidth(viewport: CGFloat) -> CGFloat {
+        let width = viewport > 0 && viewport.isFinite ? viewport : 390
+        return min(168, floor(width * 0.31))
+    }
+
+    static let horizontalInset: CGFloat = 8
+    static let verticalInset: CGFloat = 6
+    static let statusHeight: CGFloat = 19
+    static let spacing: CGFloat = 2
+
+    static func rowHeight(nameHeight: CGFloat, minimum: CGFloat) -> CGFloat {
+        max(minimum, ceil(nameHeight) + 2 * verticalInset + statusHeight + spacing + 4)
+    }
+
+    static func revealOffset<Row>(for index: Int, in rows: [Row], contextRows: Int,
+                                  height: (Row) -> CGFloat) -> CGFloat {
+        rows.prefix(max(0, index - max(0, contextRows))).reduce(0) { $0 + height($1) }
+    }
+}
+
+/// Snapshot the row's provider/category when the menu opens. A confirmation
+/// must not hide the same-named category on a different, newly selected provider.
+struct LiveTVGuideCategoryHideRequest: Equatable, Sendable {
+    let providerID: UUID
+    let category: String
+
+    init?(channel: LiveTVChannel, selectedProviderID: UUID?) {
+        guard let providerID = selectedProviderID,
+              channel.id.hasPrefix(providerID.uuidString + ":"),
+              !channel.category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        self.providerID = providerID
+        category = channel.category
+    }
+
+    func canApply(selectedProviderID: UUID?, visibleCategories: [String]) -> Bool {
+        providerID == selectedProviderID && visibleCategories.contains(category)
+    }
+}
+
 /// The guide's bounded time window and the mapping from instants to horizontal positions.
 ///
 /// Positions come from absolute time, so a programme keeps its real width across a
@@ -12,6 +54,12 @@ struct LiveTVGuideTimeline: Equatable, Sendable {
         /// True on the local hour, for a stronger label.
         let isHour: Bool
         var id: TimeInterval { date.timeIntervalSince1970 }
+    }
+
+    struct Day: Identifiable, Equatable, Sendable {
+        let date: Date
+        var times: [Date]
+        var id: Date { date }
     }
 
     static let slot: TimeInterval = 30 * 60
@@ -56,6 +104,35 @@ struct LiveTVGuideTimeline: Equatable, Sendable {
     /// The scroll offset that shows `now` with `history` of the past before it.
     func scrollOffset(showing now: Date, history: TimeInterval = 30 * 60) -> CGFloat {
         max(0, x(for: now) - CGFloat(history / 60) * pointsPerMinute)
+    }
+
+    private var localCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    /// Local day at the leading edge of the visible programme grid, even when
+    /// the loaded window crosses midnight or the clocks change.
+    func day(atOffset offset: CGFloat) -> Date {
+        let points = offset.isFinite ? min(max(0, offset), max(0, width - pointsPerMinute / 60)) : 0
+        return localCalendar.startOfDay(for: start.addingTimeInterval(TimeInterval(points / pointsPerMinute * 60)))
+    }
+
+    /// Jump destinations only within this already-loaded timeline. Use actual
+    /// tick instants so spring gaps aren't offered and fall repeats are distinct.
+    var jumpDays: [Day] {
+        let calendar = localCalendar
+        var days: [Day] = []
+        for tick in ticks {
+            let day = calendar.startOfDay(for: tick.date)
+            if days.last?.date != day {
+                days.append(Day(date: day, times: [tick.date]))
+            } else if tick.isHour {
+                days[days.count - 1].times.append(tick.date)
+            }
+        }
+        return days
     }
 
     static func halfHourFloor(_ date: Date, in timeZone: TimeZone) -> Date {
@@ -107,6 +184,49 @@ enum LiveTVGuideProgramState: Equatable, Sendable {
         if program.end <= now { self = .past }
         else if program.start <= now { self = .current }
         else { self = .upcoming }
+    }
+}
+
+/// Schedule progress, not player progress. Only measured for a valid airing slot.
+struct LiveTVGuideAiringProgress: Equatable, Sendable {
+    let fraction: Double
+    let remainingMinutes: Int
+
+    init?(_ program: EPGProgram, at now: Date) {
+        let duration = program.end.timeIntervalSince(program.start)
+        let elapsed = now.timeIntervalSince(program.start)
+        let remaining = program.end.timeIntervalSince(now)
+        guard duration.isFinite, duration > 0, elapsed >= 0, elapsed < duration,
+              remaining.isFinite, remaining > 0,
+              let minutes = Int(exactly: (remaining / 60).rounded(.up)) else { return nil }
+        fraction = min(1, max(0, elapsed / duration))
+        remainingMinutes = minutes
+    }
+}
+
+/// Pick the provider's distinct information without inventing missing text or
+/// collapsing meaningful paragraph breaks in the description.
+struct LiveTVGuideProgramCopy: Equatable, Sendable {
+    let subtitle: String?
+    let summary: String?
+    let tags: [String]
+
+    init(_ program: EPGProgram) {
+        func trimmed(_ value: String?) -> String? {
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty else { return nil }
+            return value
+        }
+        func identity(_ value: String) -> String {
+            value.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        }
+        var used = Set([identity(program.title)])
+        subtitle = trimmed(program.subtitle).flatMap { used.insert(identity($0)).inserted ? $0 : nil }
+        summary = trimmed(program.summary).flatMap { used.insert(identity($0)).inserted ? $0 : nil }
+        var seenTags: Set<String> = []
+        tags = [program.episode, program.category].compactMap(trimmed).filter {
+            seenTags.insert(identity($0)).inserted
+        }
     }
 }
 

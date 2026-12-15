@@ -40,6 +40,8 @@ struct LiveTVWatchView: View {
     @State private var timelineModel = LiveTVProgrammeTimelineModel()
     /// Build 166: bumped by LIVE so the timeline scrolls back to what is playing.
     @State private var scrollToNowToken = 0
+    @State private var pendingMinimize: LiveTVWatchMinimizeRequest?
+    @State private var showRewindUnavailable = false
 
     private var presentation: LiveTVPresentation { service.presentation }
     private var session: LiveTVPlayerSession { service.playerSession }
@@ -73,6 +75,7 @@ struct LiveTVWatchView: View {
             // even then, without letting a canceled task claim it for the outgoing presenter.
             guard !Task.isCancelled, epoch == presentation.presentationEpoch,
                   let channel = presentation.channel(for: presenter) else { return }
+            pendingMinimize = nil
             presentedEpoch = epoch
             lastChannel = channel
             service.playPresentedChannel(channel)
@@ -99,6 +102,7 @@ struct LiveTVWatchView: View {
         .onChange(of: mode.channel?.id) { oldValue, newValue in
             if let current = mode.channel { lastChannel = current }
             guard oldValue != newValue else { return }
+            pendingMinimize = nil
             quality.reset(for: newValue)
             if oldValue != nil, newValue != nil { controls.channelChanged() }
         }
@@ -124,7 +128,17 @@ struct LiveTVWatchView: View {
             if !expanded { fullscreenSurfaceMounted = false }
             if !expanded, mode.hostsSurface { orientationCoordinator.watchScreenDidAppear() }
         }
-        .onChange(of: session.state) { syncControls() }
+        .onChange(of: session.state) {
+            syncControls()
+            resolveMinimize()
+        }
+        .onChange(of: pictureInPicture.hasSource) { resolveMinimize() }
+        .onChange(of: pictureInPicture.isPossible) { resolveMinimize() }
+        .task(id: pendingMinimize) { [request = pendingMinimize] in
+            guard let request else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled, pendingMinimize == request { pendingMinimize = nil }
+        }
         // Picture in Picture started from a button: the window takes the stream and this cover
         // closes, exactly as the full-screen player's does. AVKit's restore re-presents it.
         .onChange(of: pictureInPicture.controlStartToken) { _, _ in
@@ -137,10 +151,12 @@ struct LiveTVWatchView: View {
         // Automatic Picture in Picture on leaving the app keeps this cover; coming back lands on
         // it, so end the window into it. Expanded, the full-screen player does this itself.
         .onChange(of: scenePhase) { _, phase in
+            if phase != .active { pendingMinimize = nil }
             guard phase == .active, !presentation.isWatchExpanded else { return }
             pictureInPicture.stopForReturnToPresentedPlayer(owner: session)
         }
         .onDisappear {
+            pendingMinimize = nil
             timelineModel.cancel()
             // A full-screen cover may make SwiftUI report this view as disappeared before its
             // player activates. Keep the landscape permission during that one-surface handoff.
@@ -200,6 +216,11 @@ struct LiveTVWatchView: View {
         .foregroundStyle(.white)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("liveTVWatchPlayer")
+        .alert("Couldn’t load Catch Up", isPresented: $showRewindUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The provider’s replay could not be opened. You’re still watching live.")
+        }
     }
 
     @ViewBuilder
@@ -246,8 +267,7 @@ struct LiveTVWatchView: View {
             .opacity(controls.isVisible ? 1 : 0)
             .allowsHitTesting(controls.isVisible)
             .animation(.easeInOut(duration: 0.2), value: controls.isVisible)
-        // Build 166: archive playback adds its position, 10-second skips and a scrubbable bar.
-        // Live playback never shows them.
+        // Keep the existing archive transport; live shows schedule progress, not a seek thumb.
         if let archive = playingArchive, session.state != .failed {
             LiveTVWatchArchiveChrome(service: service, request: archive, isVisible: controls.isVisible) {
                 controls.interact()
@@ -255,6 +275,11 @@ struct LiveTVWatchView: View {
             .opacity(controls.isVisible ? 1 : 0)
             .allowsHitTesting(controls.isVisible)
             .animation(.easeInOut(duration: 0.2), value: controls.isVisible)
+        } else if playingArchive == nil, session.state == .playing || session.state == .paused {
+            LiveTVWatchLiveProgress(service: service, channel: channel, isVisible: controls.isVisible)
+                .opacity(controls.isVisible ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(!controls.isVisible)
         }
     }
 
@@ -266,7 +291,21 @@ struct LiveTVWatchView: View {
             controls.interact()
             session.togglePlayback()
         } leading: {
-            EmptyView()
+            if playingArchive == nil, session.state == .playing || session.state == .paused {
+                TimelineView(.everyMinute) { context in
+                    if rewindRequest(for: channel, now: context.date) != nil {
+                        LiveTVInlineIconButton(symbol: "gobackward", label: "Rewind live via Catch Up",
+                                               identifier: "liveTVWatchRewindLive") {
+                            controls.interact()
+                            // Revalidate at the tap: the minute/programme/stream can have changed.
+                            if let request = rewindRequest(for: channel, now: .now),
+                               service.startArchive(request, on: channel) { return }
+                            showRewindUnavailable = true
+                        }
+                        .accessibilityHint("Loads an earlier minute from the provider, not a live buffer")
+                    }
+                }
+            }
         } trailing: {
             // Build 166: the compact quality popover, separate from audio and subtitle settings.
             LiveTVQualityMenuButton(service: service, channel: channel,
@@ -286,6 +325,7 @@ struct LiveTVWatchView: View {
             if pictureInPicture.isSupported, pictureInPicture.hasSource {
                 LiveTVInlineIconButton(symbol: "pip.enter", label: "Picture in Picture",
                                        identifier: "liveTVWatchPictureInPicture") {
+                    pendingMinimize = nil
                     controls.interact()
                     pictureInPicture.toggle()
                 }
@@ -313,15 +353,16 @@ struct LiveTVWatchView: View {
     private var header: some View {
         HStack(spacing: 0) {
             Button(action: minimize) {
-                Image(systemName: "chevron.down")
+                Image(systemName: pendingMinimize == nil ? "chevron.down" : "hourglass")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color.siloOnSurface)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Minimize player")
-            .accessibilityHint("Keeps playback in Picture in Picture while you browse Live TV")
+            .disabled(!pictureInPicture.isSupported || session.state == .failed || session.state == .stopped)
+            .accessibilityLabel(pendingMinimize == nil ? "Minimize player" : "Cancel pending Picture in Picture")
+            .accessibilityHint("Keeps playback in Picture in Picture when the stream is ready")
             .accessibilityIdentifier("liveTVWatchMinimize")
             Button(action: close) {
                 Image(systemName: "xmark")
@@ -382,7 +423,8 @@ struct LiveTVWatchView: View {
     private var tabContent: some View {
         ZStack {
             if hasOpenedGuide {
-                LiveTVWatchGuideTab(service: service, activeChannelID: mode.channel?.id, tune: switchTo)
+                LiveTVWatchGuideTab(service: service, activeChannelID: mode.channel?.id,
+                                    inheritsGuideContext: presenter == .guide, tune: switchTo)
                     .equatable()
                     .opacity(tab == .guide ? 1 : 0)
                     .allowsHitTesting(tab == .guide)
@@ -405,12 +447,16 @@ struct LiveTVWatchView: View {
     // MARK: Actions
 
     private func select(_ item: LiveTVWatchTab) {
-        if item == .guide { hasOpenedGuide = true }
+        if item == .guide {
+            pendingMinimize = nil
+            hasOpenedGuide = true
+        }
         tab = item
     }
 
     /// A channel chosen in the Guide tab plays here, through the same session.
     private func switchTo(_ selected: LiveTVChannel) {
+        pendingMinimize = nil
         switch LiveTVWatchSwitch.resolve(selectedChannelID: selected.id, activeChannelID: mode.channel?.id) {
         case .alreadyPlaying:
             if session.state == .failed { session.retry() }
@@ -423,25 +469,52 @@ struct LiveTVWatchView: View {
 
     /// Explicit close is separate from the expanded player's minimize chevron.
     private func close() {
+        pendingMinimize = nil
         controls.cancel()
         session.stop(source: .viewer)
         dismiss()
     }
 
-    /// Hand the existing session to AVKit PiP, then let the existing control-start observer close
-    /// this cover back to the channel browser. If PiP is unavailable, leave the player mounted and
-    /// expose its Guide tab rather than silently stopping playback.
+    /// Wait for this tune's PiP source without changing tabs or losing search context.
     private func minimize() {
-        controls.cancel()
-        guard pictureInPicture.isSupported, pictureInPicture.hasSource,
-              pictureInPicture.isPossible else {
-            select(.guide)
-            return
+        if pendingMinimize != nil { pendingMinimize = nil; return }
+        pendingMinimize = minimizeIdentity
+        resolveMinimize()
+    }
+
+    private var minimizeIdentity: LiveTVWatchMinimizeRequest? {
+        guard mode.hostsSurface, let channelID = mode.channel?.id, let presentedEpoch,
+              presentedEpoch == presentation.presentationEpoch,
+              session.activeChannelID == channelID, scenePhase == .active else { return nil }
+        return .init(epoch: presentedEpoch, tune: session.controller.tuneID, channelID: channelID)
+    }
+
+    private func resolveMinimize() {
+        guard let request = pendingMinimize else { return }
+        switch request.action(current: minimizeIdentity, state: session.state, supported: pictureInPicture.isSupported,
+                              ready: pictureInPicture.hasSource && pictureInPicture.isPossible,
+                              engaged: pictureInPicture.isEngaged) {
+        case .wait: break
+        case .start:
+            pendingMinimize = nil
+            controls.cancel()
+            pictureInPicture.toggle()
+        case .cancel: pendingMinimize = nil
         }
-        pictureInPicture.toggle()
+    }
+
+    private func rewindRequest(for channel: LiveTVChannel, now: Date) -> LiveTVArchiveRequest? {
+        guard mode.channel?.id == channel.id, session.activeChannelID == channel.id,
+              session.activeArchive == nil, session.state == .playing || session.state == .paused,
+              timelineModel.channelID == channel.id, timelineModel.support?.isPlaybackImplemented == true,
+              service.isChannelVisible(channel) else { return nil }
+        return timelineModel.timeline(for: channel, service: service, now: now)
+            .rewindFromLive(channel: channel, confirmedListings: timelineModel.listings, now: now,
+                            isPlaceholder: LiveTVEventChannel.isPlaceholderTitle)
     }
 
     private func expand() {
+        pendingMinimize = nil
         controls.cancel()
         LiveTVCoverTransition.immediate { presentation.expandWatch() }
     }
@@ -449,6 +522,7 @@ struct LiveTVWatchView: View {
     private func expandForDeviceRotation() {
         guard mode.hostsSurface, !presentation.isWatchExpanded,
               !orientationCoordinator.suppressNaturalExpansionUntilUpright else { return }
+        pendingMinimize = nil
         controls.cancel()
         LiveTVCoverTransition.immediate { presentation.expandWatch(byRotation: true) }
     }
@@ -482,16 +556,19 @@ struct LiveTVWatchView: View {
 private struct LiveTVWatchGuideTab: View, Equatable {
     let service: LiveTVService
     let activeChannelID: String?
+    let inheritsGuideContext: Bool
     /// Always this watch screen's `switchTo`, which reaches its state through shared storage.
     let tune: (LiveTVChannel) -> Void
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.service === rhs.service && lhs.activeChannelID == rhs.activeChannelID
+            && lhs.inheritsGuideContext == rhs.inheritsGuideContext
     }
 
     var body: some View {
         NavigationStack {
-            LiveTVGuideView(service: service, watch: LiveTVGuideWatchContext(activeChannelID: activeChannelID, tune: tune))
+            LiveTVGuideView(service: service, watch: LiveTVGuideWatchContext(
+                activeChannelID: activeChannelID, inheritsGuideContext: inheritsGuideContext, tune: tune))
         }
     }
 }
@@ -861,6 +938,35 @@ private struct LiveTVWatchTimelineRow: View {
                 .foregroundStyle(Color.siloSecondaryText)
                 .lineLimit(1)
                 .frame(minHeight: 32)
+        }
+    }
+}
+
+/// Live progress comes from known programming, never from a made-up duration or live buffer.
+private struct LiveTVWatchLiveProgress: View {
+    let service: LiveTVService
+    let channel: LiveTVChannel
+    let isVisible: Bool
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let now = context.date
+            if let info = LiveTVNowPlayingInfo.make(
+                programs: service.guidePrograms(for: channel, overlapping: DateInterval(start: now, duration: 60)),
+                fallback: service.isGuideStale ? LiveTVProgramPair(current: nil, next: nil) : service.programPair(for: channel, at: now),
+                now: now, isPlaceholder: LiveTVEventChannel.isPlaceholderTitle) {
+                TimelineView(.animation(minimumInterval: 1, paused: !isVisible)) { clock in
+                    LiveTVProgrammeProgressBar(
+                        position: .live(programmeStart: info.start, programmeEnd: info.end, now: clock.date), onScrub: nil)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 2)
+                        .background {
+                            LinearGradient(colors: [.clear, .black.opacity(0.56)], startPoint: .top, endPoint: .bottom)
+                        }
+                }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .accessibilityIdentifier("liveTVWatchLiveProgress")
+            }
         }
     }
 }

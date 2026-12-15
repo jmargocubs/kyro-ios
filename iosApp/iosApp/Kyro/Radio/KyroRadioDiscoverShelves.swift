@@ -83,24 +83,33 @@ struct KyroRadioStationShelf: View {
     let stations: [KyroRadioStation]
     var seeAll: (() -> Void)? = nil
     var dismiss: ((KyroRadioStation) -> Void)? = nil
+    @Environment(\.kyroRadioDetailLayout) private var detailLayout
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             KyroAudioShelfHeader(title: title, caption: caption, seeAll: seeAll)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(stations) { station in
-                        KyroRadioStationTile(station: station, size: 120, dismiss: dismiss.map { action in { action(station) } })
+            if detailLayout.showsArtworkGrid {
+                KyroRadioArtworkGrid(tileSize: 120) { stationTiles }
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        stationTiles
                     }
-                        .kyroRadioContext(title, stations)
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
         }
         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
+    }
+
+    private var stationTiles: some View {
+        ForEach(stations) { station in
+            KyroRadioStationTile(station: station, size: 120, dismiss: dismiss.map { action in { action(station) } })
+        }
+        .kyroRadioContext(title, stations)
     }
 }
 

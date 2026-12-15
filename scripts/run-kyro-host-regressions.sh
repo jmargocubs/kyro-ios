@@ -26,7 +26,11 @@ for suite in scripts/run-*-host-checks.sh; do
         # Require external, untracked feed captures.
         *build158-host*|*build159-host*) continue ;;
     esac
-    run_suite "$suite" bash "$suite" --behavior-only
+    if [[ "$suite" == *run-build27-protected-host-checks.sh && ( ${1:-} == --guide-build28 || ${1:-} == --corrective-build29 ) ]]; then
+        run_suite "$suite" bash "$suite" "$1"
+    else
+        run_suite "$suite" bash "$suite" --behavior-only
+    fi
 done
 run_suite rooms-ipa-fixtures python3 scripts/ci/rooms-ipa.test.py
 printf '\nHost suites: %s passed, %s failed\n' "$passed" "${#failed[@]}"

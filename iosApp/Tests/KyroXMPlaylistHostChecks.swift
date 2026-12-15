@@ -47,6 +47,7 @@ enum KyroXMPlaylistHostChecks {
         checks += 1
     }
     static func main() async throws {
+        try KyroRadioPremiumPolicyHostChecks.run(check)
         let directoryData = try Data(contentsOf: URL(fileURLWithPath: "iosApp/Tests/Fixtures/XMPlaylist/stations.json"))
         let directory = try JSONDecoder().decode(KyroXMPlaylist.Directory.self, from: directoryData).results
         let expected = [("SiriusXM Hits 1", "siriusxmhits1", "2"), ("The Pulse", "thepulse", "5"),
@@ -125,6 +126,32 @@ enum KyroXMPlaylistHostChecks {
         ])
         check(KyroRadioRecognitionDiagnostic.code(privateError) == "com.apple.ShazamCore-102;underlying=NSURLErrorDomain--1009",
               "Station Info receives only sanitized error domains/codes, never localized details or URLs")
+        let songEntry = KyroRadioSongEntry(id: UUID(), title: "Song & One", artist: "Artist / Band", album: nil,
+            releaseYear: nil, isVisualMetadata: nil, stationID: "provider-channel-secret", stationName: "Private Station",
+            sourceTitle: "SiriusXM", metadataSource: .icy, date: now, artwork: nil)
+        let appleMusicLink = try require(KyroRadioTrackSearchLink.url(for: songEntry, service: .appleMusic))
+        let appleMusicComponents = try require(URLComponents(url: appleMusicLink, resolvingAgainstBaseURL: false))
+        check(appleMusicLink.scheme == "https" && appleMusicLink.host == "music.apple.com"
+              && appleMusicComponents.queryItems?.first(where: { $0.name == "term" })?.value == "Artist / Band Song & One",
+              "Apple Music lookup is a user-invoked HTTPS search for observed artist/title only")
+        let spotifyLink = try require(KyroRadioTrackSearchLink.url(for: songEntry, service: .spotify))
+        check(spotifyLink.scheme == "https" && spotifyLink.host == "open.spotify.com"
+              && URLComponents(url: spotifyLink, resolvingAgainstBaseURL: false)?.percentEncodedPath.contains("%2F") == true
+              && URLComponents(url: spotifyLink, resolvingAgainstBaseURL: false)?.percentEncodedPath.contains("%26") == true
+              && !spotifyLink.absoluteString.contains("provider-channel-secret")
+              && !spotifyLink.absoluteString.contains("Private Station"),
+              "Spotify link safely encodes the observed search text and excludes station/provider identifiers")
+        let unconfirmedSong = KyroRadioSongEntry(id: UUID(), title: "Listed Song", artist: "Listed Artist", album: nil,
+            releaseYear: nil, isVisualMetadata: nil, stationID: "station", stationName: "Station", sourceTitle: "SiriusXM",
+            metadataSource: .providerListing, date: now, artwork: nil)
+        check(KyroRadioTrackSearchLink.url(for: unconfirmedSong, service: .appleMusic) == nil
+              && KyroRadioTrackSearchLink.url(for: unconfirmedSong, service: .spotify) == nil,
+              "unconfirmed provider listing metadata cannot become a third-party search suggestion")
+        let invalidSong = KyroRadioSongEntry(id: UUID(), title: "\n", artist: "Artist", album: nil,
+            releaseYear: nil, isVisualMetadata: nil, stationID: "station", stationName: "Station", sourceTitle: "SiriusXM",
+            metadataSource: .icy, date: now, artwork: nil)
+        check(KyroRadioTrackSearchLink.url(for: invalidSong, service: .spotify) == nil,
+              "empty/control-only song metadata produces no external link")
         XMPlaylistProtocol.directory = directoryData
         XMPlaylistProtocol.feed = try makeFeed(now: Date())
         for status in [200, 429] {

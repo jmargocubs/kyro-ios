@@ -1,21 +1,37 @@
 # Kyro X — iOS roadmap
 
-**Feature freeze:** Kyro X is feature-complete for the owner's use. Keep the
-accepted UI and batch Build 22 with reliability work. Prioritize correct Sports
-matches, responsiveness and stability, then Live TV startup/switch and archive
-seek. Ship no new feature to reach a benchmark. Resolve catalog validation
-and source distribution before packaging; use owner-run iPhone acceptance
-against Build 14 before calling a preview stable.
+**Owner-approved premium roadmap (2026-12-13):** implement the scoped Radio,
+Live TV, player, iPad, Home, multiview, and opt-in iCloud work in coherent
+phases. Continue preserving Sports accuracy, Build 14 catch-up behavior,
+Build 18 performance, Build 25 channel switching, Build 26 diagnostics, and the
+pinned playback engine. Do not change tvOS. The premium roadmap replaces the
+older general feature-freeze statement below, but does not waive release,
+privacy, licensing, or physical-acceptance gates.
+
+**Catch-up gate passed:** the owner confirmed the physical playback checklist
+on published Build 27. The initial [Live TV & Guide Refinement](docs/kyro-development/IOS-LIVE-TV-GUIDE-REFINEMENT.md)
+is limited to readable channel labels and Catch Up badges. This is incremental
+refinement, not a redesign. Home owns
+personalized On Now; no duplicate section or Home change is in scope. Safe
+Radio, non-Live-TV iPad work, cloud feasibility, and design work may proceed independently.
+The published Build 27 Live TV landing is owner-approved and fixed, including
+its default destination, arrangement, navigation, section order and
+collapsible categories. Guide/list/Catch Up refinements must stay downstream;
+no alternate compact landing, legacy Home-style landing, hero or On Now shelf.
 
 The owner authorized a reviewed public source release. The [publication preflight](docs/kyro-development/PUBLIC-SOURCE-PREFLIGHT.md)
 keeps the existing repository private and records the blockers for a clean
 public snapshot. The [public roadmap draft](docs/kyro-development/PUBLIC-ROADMAP-DRAFT.md)
 has not been published.
 
-Standing release direction (2026-12-12): every new verified iOS IPA is
-authorized for prompt Nullsign catalog publication after exact-source, license,
-notice/relink, rights, catalog-validation and Pages gates. No per-IPA approval is
-required. This does not authorize pushing or merging the private app branch.
+**Standing owner authorization (2026-12-15): publish every new Kyro X iOS IPA**
+to the existing Rooms Nullsign listing by default; do not ask for repeated
+per-release approval. Plan the public source URL and matching sanitized source
+archive, dependency notices/relink materials, rights, catalog validation and
+Pages checks as part of each release. Never bypass a genuine legal, security,
+provenance or validation gate. If one prevents public publication, privately
+deliver the verified IPA through T3 and keep resolving the specific issue.
+This authorization does not permit pushing or merging the private app branch.
 
 The owner authorized a focused Sports matching parity milestone. See
 [Sports Intelligence 2.0 for iOS](docs/kyro-development/SPORTS-INTELLIGENCE-V2-IOS.md)
@@ -27,6 +43,15 @@ broadcast discovery and local Notify Me milestone. Keep it on the existing
 Sports/event-details and notification paths; iOS background refresh remains
 best-effort, and this authorization adds no server, push service or spend.
 
+The [phased premium roadmap](docs/kyro-development/IOS-PREMIUM-ROADMAP.md)
+tracks existing capability versus remaining work, prerequisites, acceptance
+criteria, iPad audit, cloud-sync privacy boundaries, and explicit no-tvOS scope.
+The current local Build 27 candidate adds adaptive iPad Radio and user-invoked
+Apple Music and Spotify search links from confirmed Recent Songs metadata only.
+The opt-in iCloud proposal is design/test-only. The Build 27 recipient rebuild
+passed release validation and is public on Nullsign. See
+[STATUS.md](STATUS.md) for verification and release gates.
+
 Audit: 2026-12-10. Scope: canonical private `jmargocubs/kyro-ios`, local
 `main`, iPhone first. This is a source, fixture, release-record and catalog
 audit, not a new app or device test. Host test counts below come from the
@@ -36,17 +61,17 @@ linked checkpoints; no provider catalog, account, or production data was read.
 
 | State | Evidence |
 |---|---|
-| Latest development source | Build 26 Radio diagnostics is committed at `e3788540` (release snapshot `b354a0da4b824c0a26780dc3fb41c206ab2a8efe`), a descendant of Build 25's exact public source `370ea3467ddcb1ec9edc6b3ecb29dfae74656c10`. Canonical `main` remains ahead of `origin/main`; the private app branch was not pushed or merged. |
+| Latest development source | Build 30's exact recipient source is publicly available in the [matching source archive](https://github.com/jmargocubs/feather-apps/releases/download/kyro-x-ios-v1.0.166-build30/Kyro-X-iOS-v1.0.166-Build30-Source.tar.gz), SHA-256 `25b5245ec52ec23997c4d4f793c98ab6977811ab843d493c8bc49addce63d90c`. Canonical `main` remains private and was not pushed or merged. |
 | Historical Build 19 facts | The public Build 19 release is the older IPA published 2026-12-09 (catalog buildVersion 19; GitHub asset 61,647,983 bytes). Separately, the historical development tag `cc4849443c3a10fe407bd622a556537de9ec864c` was rebuilt locally on 2026-12-12 for owner testing (61,647,819 bytes, SHA-256 `6c32911fc478195d809d1c76b1bb8513af96956cbc36b2422266c760984a9807`). These are not byte-identical artifacts. Build 19 is an ancestor of published Build 24, not a source change after it. Builds 22 and 23 were privately packaged and are not the latest public release. |
-| Packaged and public | [Build 26 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build26), version 1.0.166, unsigned arm64, iOS 18.0+, 62,092,145 bytes. IPA SHA-256 `52563a4c62c410126f89d98b9be46f12ed84bf70326d38c9cb3ae54305d42e50`; source archive SHA-256 `1d4342221d27ccf53ddf10a6fe487215132b6cde7ea8e4b6e2211e4d63646be4`. The live Nullsign catalog, public release asset digest and direct download match; catalog validation and Pages deployment passed. Actual modified AetherEngine and FriBidi recipient relink passed. |
-| Owner-tested | Build 25 owner reports Sports matching and channel switching work very well. Radio track metadata appeared on roughly half of six Music Choice/SiriusXM channels; Shazam showed a generic service error and Music Choice OCR reported no readable panel. Build 26's diagnostic/retry fix is not yet physically tested. Catch-up acceptance remains unconfirmed. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the last recorded accepted playback baseline; Builds 15 and 16 were rejected. |
+| Packaged and public | [Build 30 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build30), version 1.0.166, unsigned arm64, iOS 18.0+, 62,206,654 bytes. IPA SHA-256 `de90b7ce356bfe6987d447a474aa940f955d0be8a5eff959b5d29b342599e23f`; source archive SHA-256 `25b5245ec52ec23997c4d4f793c98ab6977811ab843d493c8bc49addce63d90c`. Recipient rebuild/relink, catalog validation, Pages and direct download hashes passed; live Nullsign lists Build 30. See [STATUS.md](STATUS.md) for asset links and workflow run IDs. |
+| Packaged, private | Build 29 owner-test IPA: 1.0.166 (29), 62,207,396 bytes, unsigned arm64, iOS 18.0+, SHA-256 `88daf01e6f975a0c1d45aa960ed34bf1a565cb2355b44c9f714b89b7ae77afba`. Delivered to the owner through T3; not public. This pre-policy artifact has no embedded public source URL; Build 30 is the corrected published replacement. |
+| Owner-tested | The owner confirmed earlier-program playback, repeated rewind/fast-forward, and Return to Live on published Build 27. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the historical comparison. Build 25 owner feedback established Sports matching and channel switching; Radio metadata coverage and Shazam service behavior are still open. |
 
-The next candidate uses `CFBundleVersion` **27**. A forward release must
-descend from Build 26's exact source commit or document an explicit reviewed
-integration. Keep `MARKETING_VERSION` and bundle identity unchanged. Compilation,
-packaging, publication, and physical acceptance are separate milestones. Build
-26 has not been installed or physically tested; do not start another redesign
-until the owner accepts it on-device. Radio's actual Shazam service failure and
+The next candidate must use an unused `CFBundleVersion` above **30**. Base it on
+Build 30's exact published corresponding-source archive or document an explicit
+reviewed integration. Keep `MARKETING_VERSION` and bundle identity unchanged. Compilation,
+packaging, publication, and physical acceptance are separate milestones. The
+new Guide changes still need separate device acceptance. Radio's actual Shazam service failure and
 Music Choice OCR panel remain undiagnosed without sanitized on-device evidence;
 do not invent song metadata or relax song-match validation. Build 26 surfaces a
 sanitized domain/code and retries the previously observed `com.apple.ShazamCore-102`
@@ -63,11 +88,9 @@ checkout during iOS reconciliation. Proposed repository-specific rules for
 owner review: preserve dirty work and release tags; inspect `STATUS.md` and live
 catalog before changes; keep private source history and secrets private; make
 catalog metadata, IPA, source archive, checksums, and release tag agree exactly;
-preserve schema, validation, and Pages deployment gates; honor the standing
-owner authorization for prompt Nullsign publication of each new verified iOS
-IPA after exact-source/license review and all validation, without per-build
-approval; never force-push
-or bypass failed checks. AGPL/LGPL obligations should be recorded separately
+preserve schema, validation, and Pages deployment gates; require approval
+for the specific release; never force-push or bypass failed checks.
+AGPL/LGPL obligations should be recorded separately
 from internal controls such as clean-recipient rebuild/relink tests.
 
 ## Feature audit
@@ -140,7 +163,7 @@ performance and the production precision target are still open.
    recipient rebuild per [the source checklist](docs/kyro-development/NULLSIGN-SOURCE-DECISION.md).
    Publish only the sanitized candidate and its matching materials, never
    private history. Use the clean `feather-apps` publisher with
-   `--app kyro-rooms` and `--approved` by default, then verify the remote asset
+   `--app kyro-rooms` and `--approved` only for the authorized build, then verify the remote asset
    hash and live catalog. Preserve historical artifacts and existing listings.
 4. **Accept or hold:** the owner installs/re-signs and runs the physical
    checklist. Attach the build/hash, device/OS and per-test result to the

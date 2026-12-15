@@ -163,6 +163,12 @@ private struct LiveTVCatchUpProgrammes: View {
                         Text("The provider’s archive list didn’t load. Available guide programmes are shown.")
                     } else if days.isEmpty {
                         Text("No earlier programmes were found for this channel.")
+                    } else if let earliest = timeline.entries.first(where: { $0.phase == .past && $0.isPlayable }) {
+                        Text("Earliest replay listed: \(earliest.start.formatted(date: .abbreviated, time: .shortened)).")
+                            .foregroundStyle(Color.siloSecondaryText)
+                    } else {
+                        Text("Earlier programmes are listed, but none are marked as available for replay.")
+                            .foregroundStyle(Color.siloSecondaryText)
                     }
                 }
                 ForEach(days) { day in

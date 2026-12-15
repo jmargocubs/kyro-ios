@@ -551,7 +551,9 @@ struct LiveTVCategoryBrowserPage: View {
         .tint(LiveTVAccent.primaryText)
         .navigationTitle(title)
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        // Keep the category directory compact: the reference keeps the navigation header tight so
+        // category and channel rows, rather than a large title, own the screen.
+        .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
             if let cancel {
@@ -994,7 +996,7 @@ struct LiveTVCategoryRowLabel: View, Equatable {
     let icon: Icon
     let accessory: Accessory
 
-    private static let iconSize = CGSize(width: 40, height: 40)
+    private static let iconSize = CGSize(width: 44, height: 44)
 
     var body: some View {
         HStack(spacing: 12) {
@@ -1012,7 +1014,7 @@ struct LiveTVCategoryRowLabel: View, Equatable {
             accessoryView
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 56)
+        .frame(minHeight: 64)
         // Build 75: a hairline from the title's leading edge, as in the reference list, so long
         // runs of similar provider names read as separate rows. Icons stay unbroken.
         .overlay(alignment: .bottom) {

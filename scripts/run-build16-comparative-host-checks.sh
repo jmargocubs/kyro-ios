@@ -8,11 +8,14 @@ shared=iosApp/iosApp/Shared
 radio=iosApp/iosApp/Kyro/Radio
 baseline=a905e6a489a4ee91b009b9fa048c89833f92f09c
 build15=4b4538a4433bb7e75d5130e39b024ad7561b28cd
+build16=f1872f82a5e9112130250c98859118d24b1ee332
 paths=("$live" "$shared/AetherAudioSessionOwnership.swift" "$shared/KyroLifecycleJournal.swift"
        "$radio/KyroRadioModels.swift" "$radio/KyroIPTVMusicClassifier.swift" "$radio/KyroRadioPlaybackMachine.swift")
 git archive "$baseline" "${paths[@]}" | tar -x -C "$scratch"
 mkdir "$scratch/build15-source"
 git archive "$build15" "${paths[@]}" | tar -x -C "$scratch/build15-source"
+mkdir "$scratch/build16-source"
+git archive "$build16" "${paths[@]}" | tar -x -C "$scratch/build16-source"
 compile() {
     local root=$1 result=$2
     xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_BUILD14_PLAYBACK_HOST_TESTS -parse-as-library -Onone \
@@ -22,31 +25,21 @@ compile() {
         "$root/$radio"/{KyroRadioModels,KyroIPTVMusicClassifier,KyroRadioPlaybackMachine}.swift
     "$result" --compare-only
 }
-for protected in LiveTVModels.swift Archive/LiveTVArchiveModels.swift \
-                 Archive/LiveTVArchivePlayback.swift Archive/LiveTVProgrammeTimeline.swift \
-                 Archive/LiveTVArchiveCenter.swift; do
+for protected in Archive/LiveTVArchiveModels.swift Archive/LiveTVArchivePlayback.swift \
+                 Archive/LiveTVProgrammeTimeline.swift Archive/LiveTVArchiveCenter.swift; do
+    cmp "$scratch/$live/$protected" "$scratch/build16-source/$live/$protected"
     cmp "$scratch/$live/$protected" "$live/$protected"
 done
-# Ignore only the additive read-only Radio search and Catch Up catalog
-# accessors. Compare the entire playback implementation against Build 14.
-diff -u "$scratch/$live/LiveTVService.swift" <(awk '
-    /^    func radioSearchRows\(providerID: UUID\) async -> \[LiveTVChannelCatalogStore.SearchCandidate\]\? \{$/ {
-        skip = 1
-        next
-    }
-    /^    \/\/\/ Catch Up does not load programme listings until a channel is opened\.$/ {
-        skip = 1
-        next
-    }
-    skip && /^    \}$/ {
-        skip = 0
-        if (getline > 0 && $0 != "") print
-        next
-    }
-    !skip { print }
-' "$live/LiveTVService.swift")
-diff -u <(sed '/^struct LiveTVPlayerView/,$d' "$scratch/$live/LiveTVPlayerView.swift") \
-        <(sed '/^struct LiveTVPlayerView/,$d' "$live/LiveTVPlayerView.swift")
+# The historical source claim is about Build 16. No pattern-based exclusions
+# there. Current catalog/service changes are guarded against reviewed Build 26
+# by run-build27-protected-host-checks.sh, and current transport is tested below.
+for protected in LiveTVModels.swift LiveTVService.swift; do
+    cmp "$scratch/$live/$protected" "$scratch/build16-source/$live/$protected"
+done
+for root in "$scratch/build16-source" .; do
+    diff -u <(sed '/^struct LiveTVPlayerView/,$d' "$scratch/$live/LiveTVPlayerView.swift") \
+            <(sed '/^struct LiveTVPlayerView/,$d' "$root/$live/LiveTVPlayerView.swift")
+done
 compile "$scratch" "$scratch/build14" > "$scratch/build14.trace"
 compile "$scratch/build15-source" "$scratch/build15" > "$scratch/build15.trace"
 compile . "$scratch/candidate" > "$scratch/candidate.trace"

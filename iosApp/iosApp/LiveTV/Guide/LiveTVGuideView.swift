@@ -34,6 +34,12 @@ struct LiveTVGuideView: View {
     @State private var searchModel = LiveTVChannelSearchModel()
     #if os(iOS)
     @State private var pagedChannels = LiveTVPagedChannelModel()
+    @State private var guideViewportWidth: CGFloat = 0
+    @State private var visibleGuideDay: Date?
+    @ScaledMetric(relativeTo: .caption) private var guideChannelFontSize: CGFloat = 12
+    @State private var guideRowHeights = LiveTVGuideRowHeightCache()
+    @State private var guideBadges = LiveTVGuideBadgeResult()
+    @State private var pendingCategoryHide: LiveTVGuideCategoryHideRequest?
     #endif
     @State private var searchRestoration: LiveTVGuideSearchRestoration?
     @State private var browsingRestoration = LiveTVGuideBrowsingRestoration()
@@ -65,7 +71,58 @@ struct LiveTVGuideView: View {
     /// Watch screen only. Absent or unknown values resolve to List.
     @AppStorage(LiveTVEmbeddedGuideStyle.defaultsKey) private var embeddedGuideStyleRaw = LiveTVEmbeddedGuideStyle.list.rawValue
 
-    private var metrics: LiveTVGuideMetrics { .forWatchScreen(watch != nil) }
+    private var metrics: LiveTVGuideMetrics {
+        let original = LiveTVGuideMetrics.forWatchScreen(watch != nil)
+        #if os(iOS)
+        return original.withChannelColumn(width: LiveTVGuideChannelGeometry.columnWidth(viewport: guideViewportWidth),
+                                          fontSize: guideChannelFontSize)
+        #else
+        return original
+        #endif
+    }
+
+    #if os(iOS)
+    private var guideBadgeRequest: LiveTVGuideBadgeRequest? {
+        guard let provider = service.selectedProviderID,
+              service.providerKind(providerID: provider) == .xtream else { return nil }
+        let prefix = provider.uuidString + ":"
+        let candidates = rows.filter { $0.streamID != nil && $0.id.hasPrefix(prefix) }
+        return LiveTVGuideBadgeRequest(provider: provider, revision: service.channelCatalogRevision,
+                                      channelIDs: candidates.map(\.id),
+                                      fallbackIDs: Set(candidates.filter { $0.archive?.isPlaybackImplemented == true }.map(\.id)))
+    }
+    #endif
+
+    private var catchUpBadgeIDs: Set<String> {
+        #if os(iOS)
+        if guideBadges.provider == service.selectedProviderID, guideBadges.revision == service.channelCatalogRevision {
+            return guideBadges.ids
+        }
+        #endif
+        return []
+    }
+
+    private func rowHeight(for channel: LiveTVChannel, metrics: LiveTVGuideMetrics) -> CGFloat {
+        #if os(iOS)
+        guideRowHeights.height(for: channel.name, metrics: metrics)
+        #else
+        metrics.rowHeight
+        #endif
+    }
+
+    private func gridRevealOffset(channelID: String?, contextRows: Int = 1) -> CGFloat? {
+        #if os(iOS)
+        guard let channelID, let index = rows.firstIndex(where: { $0.id == channelID }) else { return nil }
+        let metrics = metrics
+        return LiveTVGuideChannelGeometry.revealOffset(for: index, in: rows, contextRows: contextRows) {
+            rowHeight(for: $0, metrics: metrics)
+        }
+        #else
+        return LiveTVGuideWatchHandoff.revealOffsetY(channelID: channelID, rowIDs: rows.map(\.id),
+                                                     rowHeight: Double(metrics.rowHeight),
+                                                     contextRows: contextRows).map { CGFloat($0) }
+        #endif
+    }
 
     /// Build 151: a tapped program reminder opens the program's details, never playback.
     private var remindedChrome: some View {
@@ -98,13 +155,33 @@ struct LiveTVGuideView: View {
 
     var body: some View {
         let _ = KyroPerformanceDiagnostics.event("Guide body", .guideBody)
+        #if os(iOS)
+        let request = guideBadgeRequest
+        #endif
         remindedChrome
             .modifier(LiveTVChannelCover(service: service, presenter: .guide, isEnabled: watch == nil))
             #if os(iOS)
+            .task(id: request) {
+                guard let request else { guideBadges = .init(); return }
+                let ids = await service.guideCatchUpBadgeIDs(providerID: request.provider,
+                    channelIDs: request.channelIDs, fallbackIDs: request.fallbackIDs)
+                guard !Task.isCancelled, service.selectedProviderID == request.provider,
+                      service.channelCatalogRevision == request.revision else { return }
+                guideBadges = .init(provider: request.provider, revision: request.revision, ids: ids)
+            }
             // The full TV Guide counts as on screen until a channel's watch screen covers it; the
             // watch screen's Guide tab reports itself. Reads nothing when diagnostics are off.
             .kyroGuidePerformanceScope("screen", isVisible: KyroPerformanceDiagnostics.isEnabled && watch == nil
                                         && service.presentation.channel(for: .guide) == nil)
+            .confirmationDialog("Hide Category?", isPresented: Binding(
+                get: { pendingCategoryHide != nil },
+                set: { if !$0 { pendingCategoryHide = nil } }
+            ), titleVisibility: .visible, presenting: pendingCategoryHide) { request in
+                Button("Hide Category", role: .destructive) { hideGuideCategory(request) }
+                Button("Cancel", role: .cancel) {}
+            } message: { request in
+                Text("“\(request.category)” will be hidden throughout Live TV for this provider. Playback and saved favorites stay unchanged. You can restore it in Manage Categories.")
+            }
             #endif
             .sheet(item: $detail, onDismiss: tunePending) { detail in
                 LiveTVProgramDetailView(detail: detail) {
@@ -604,7 +681,8 @@ struct LiveTVGuideView: View {
     /// `LiveTVGuideListReveal`); Build 59's `ScrollViewReader.scrollTo(id)` built every row before
     /// it, and all 40,000 when the playing channel was not in the chosen category.
     private var channelList: some View {
-        TimelineView(.everyMinute) { context in
+        let archiveIDs = catchUpBadgeIDs
+        return TimelineView(.everyMinute) { context in
             let now = context.date
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -614,7 +692,11 @@ struct LiveTVGuideView: View {
                             channel: channel,
                             entry: listEntry(for: channel, now: now),
                             isPlaying: isPlaying,
+                            isFavorite: service.isFavorite(channel),
+                            showsCatchUpBadge: archiveIDs.contains(channel.id),
                             isGuideLoading: service.isGuideLoading || service.isGuideChannelLoading(channel),
+                            onToggleFavorite: { toggleGuideFavorite(channel) },
+                            onRequestCategoryHide: { requestGuideCategoryHide(channel) },
                             onTune: { tune(channel) }
                         )
                         .equatable()
@@ -734,7 +816,9 @@ struct LiveTVGuideView: View {
     }
 
     private var grid: some View {
-        TimelineView(.everyMinute) { context in
+        let metrics = metrics
+        let archiveIDs = catchUpBadgeIDs
+        return TimelineView(.everyMinute) { context in
             let now = context.date
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -756,20 +840,38 @@ struct LiveTVGuideView: View {
                                 isPlaying: watch?.activeChannelID == channel.id,
                                 isGuideLoading: service.isGuideLoading || service.isGuideChannelLoading(channel),
                                 metrics: metrics,
+                                rowHeight: rowHeight(for: channel, metrics: metrics),
+                                showsCatchUpBadge: archiveIDs.contains(channel.id),
                                 onTuneChannel: { tune(channel) },
-                                onToggleFavorite: { service.toggleFavorite(channel) },
+                                onToggleFavorite: { toggleGuideFavorite(channel) },
+                                onRequestCategoryHide: { requestGuideCategoryHide(channel) },
+                                onShowDetails: { detail = LiveTVGuideDetail(channel: channel, program: $0) },
                                 onSelect: { select($0, on: channel, at: now) }
                             )
                             .equatable()
                             .onAppear { loadMoreIfNeeded(after: channel) }
                         }
                     } header: {
+                        #if os(iOS)
+                        LiveTVGuideTimeHeader(timeline: timeline, now: now, metrics: metrics,
+                                              visibleDay: visibleGuideDay ?? timeline.day(atOffset: timeline.x(for: now)),
+                                              onJump: jumpGuide)
+                        #else
                         LiveTVGuideTimeHeader(timeline: timeline, now: now, metrics: metrics)
+                        #endif
                     }
                 }
             }
             .scrollPosition($position)
             .scrollIndicators(.hidden)
+            #if os(iOS)
+            .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { guideViewportWidth = $0 }
+            .onScrollGeometryChange(for: Date.self) { [timeline] geometry in
+                timeline.day(atOffset: geometry.contentOffset.x + geometry.contentInsets.leading)
+            } action: { _, day in
+                visibleGuideDay = day
+            }
+            #endif
             // Only whole-hour crossings change `span`, so scrolling itself does not update view state.
             .onScrollGeometryChange(for: LiveTVGuideVisibleSpan.self) { [bucketWidth = timeline.pointsPerMinute * 60] geometry in
                 LiveTVGuideVisibleSpan(offsetX: geometry.contentOffset.x, viewportWidth: geometry.containerSize.width,
@@ -872,11 +974,46 @@ struct LiveTVGuideView: View {
         isShowingCategoryPicker = true
     }
 
+    private func toggleGuideFavorite(_ channel: LiveTVChannel) {
+        #if os(iOS)
+        guard let providerID = service.selectedProviderID,
+              channel.id.hasPrefix(providerID.uuidString + ":"),
+              service.isChannelVisible(channel) else { return }
+        #endif
+        service.toggleFavorite(channel)
+    }
+
+    private func requestGuideCategoryHide(_ channel: LiveTVChannel) {
+        #if os(iOS)
+        guard let request = LiveTVGuideCategoryHideRequest(channel: channel, selectedProviderID: service.selectedProviderID),
+              request.canApply(selectedProviderID: service.selectedProviderID, visibleCategories: service.categories) else { return }
+        pendingCategoryHide = request
+        #endif
+    }
+
+    #if os(iOS)
+    private func hideGuideCategory(_ request: LiveTVGuideCategoryHideRequest) {
+        guard request.canApply(selectedProviderID: service.selectedProviderID, visibleCategories: service.categories) else { return }
+        var preferences = LiveTVCategoryPreferences.load(providerID: request.providerID)
+        guard preferences.hidden.insert(request.category).inserted else { return }
+        preferences.save(providerID: request.providerID)
+    }
+    #endif
+
     private func scrollToNow() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
             position.scrollTo(x: timeline.scrollOffset(showing: .now))
         }
     }
+
+    #if os(iOS)
+    private func jumpGuide(to time: Date) {
+        guard timeline.interval.contains(time), time < timeline.end else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+            position.scrollTo(x: timeline.x(for: time))
+        }
+    }
+    #endif
 
     private func revealPlayingChannel() {
         requestListReveal(activeChannelID: watch?.activeChannelID, force: true)
@@ -1078,7 +1215,7 @@ struct LiveTVGuideView: View {
     private func applyWatchHandoff(for providerID: UUID) {
         restoredContextProviderID = providerID
         browsingRestoration.begin(context: nil, providerID: providerID)
-        let handoff = service.guideWatchHandoff
+        let handoff = watch?.inheritsGuideContext == true ? service.guideWatchHandoff : nil
         let filters = handoff?.filters(for: providerID, categories: service.categories) ?? LiveTVBrowserFilters()
         selectedCategory = filters.category
         favoritesOnly = filters.favoritesOnly
@@ -1095,9 +1232,8 @@ struct LiveTVGuideView: View {
         guard let reveal = pendingReveal, !rows.isEmpty else { return }
         pendingReveal = nil
         let x = reveal.offsetX.map { CGFloat($0) } ?? timeline.scrollOffset(showing: .now)
-        if let y = LiveTVGuideWatchHandoff.revealOffsetY(channelID: watch?.activeChannelID, rowIDs: rows.map(\.id),
-                                                         rowHeight: Double(metrics.rowHeight)) {
-            position.scrollTo(x: x, y: CGFloat(y))
+        if let y = gridRevealOffset(channelID: watch?.activeChannelID) {
+            position.scrollTo(x: x, y: y)
         } else {
             position.scrollTo(x: x)
         }
@@ -1123,11 +1259,9 @@ struct LiveTVGuideView: View {
     private func restoreGuidePositionIfNeeded(providerID: UUID, context: LiveTVBrowsingContext?) {
         guard service.hasCatalog(for: providerID), let context, context.providerID == providerID,
               browsingRestoration.pendingContext == context else { return }
-        if let channelID = context.channelID,
-           let y = LiveTVGuideWatchHandoff.revealOffsetY(channelID: channelID, rowIDs: rows.map(\.id),
-                                                         rowHeight: Double(metrics.rowHeight), contextRows: 0) {
+        if let y = gridRevealOffset(channelID: context.channelID, contextRows: 0) {
             // One call for both axes: scrolling to the row and then to x would keep only x.
-            position.scrollTo(x: CGFloat(context.offsetX ?? Double(timeline.scrollOffset(showing: .now))), y: CGFloat(y))
+            position.scrollTo(x: CGFloat(context.offsetX ?? Double(timeline.scrollOffset(showing: .now))), y: y)
         } else if let offsetX = context.offsetX, let offsetY = context.offsetY {
             position.scrollTo(x: offsetX, y: offsetY)
         } else {
@@ -1238,6 +1372,7 @@ final class LiveTVGuideCellCache {
 /// The watch screen's hold on its Guide tab: which channel is playing, and how a tap retunes it.
 struct LiveTVGuideWatchContext {
     let activeChannelID: String?
+    let inheritsGuideContext: Bool
     let tune: (LiveTVChannel) -> Void
 }
 
@@ -1279,6 +1414,7 @@ struct LiveTVGuideMetrics: Equatable, Sendable {
     let rowHeight: CGFloat
     let headerHeight: CGFloat
     let logoSize: CGSize
+    var channelFontSize: CGFloat? = nil
 
     static let regular = Self(channelColumnWidth: 116, rowHeight: 64, headerHeight: 36,
                               logoSize: CGSize(width: 36, height: 30))
@@ -1286,6 +1422,68 @@ struct LiveTVGuideMetrics: Equatable, Sendable {
                               logoSize: CGSize(width: 30, height: 24))
 
     static func forWatchScreen(_ isWatchScreen: Bool) -> Self { isWatchScreen ? .compact : .regular }
+
+    func withChannelColumn(width: CGFloat, fontSize: CGFloat) -> Self {
+        Self(channelColumnWidth: width, rowHeight: rowHeight, headerHeight: headerHeight,
+             logoSize: CGSize(width: 30, height: 17), channelFontSize: fontSize)
+    }
+}
+
+#if os(iOS)
+private struct LiveTVGuideBadgeRequest: Equatable {
+    let provider: UUID
+    let revision: Int
+    let channelIDs: [String]
+    let fallbackIDs: Set<String>
+}
+
+private struct LiveTVGuideBadgeResult {
+    var provider: UUID? = nil
+    var revision = 0
+    var ids: Set<String> = []
+}
+
+/// Use the same font and width as the wrapped label. Cache only the current geometry
+/// so horizontal scrolling and minute ticks do not keep remeasuring text.
+@MainActor
+private final class LiveTVGuideRowHeightCache {
+    private var previousMetrics: LiveTVGuideMetrics?
+    private var heights: [String: CGFloat] = [:]
+    private var font: UIFont?
+
+    func height(for name: String, metrics: LiveTVGuideMetrics) -> CGFloat {
+        if metrics != previousMetrics {
+            previousMetrics = metrics
+            heights.removeAll(keepingCapacity: true)
+            font = UIFont.systemFont(ofSize: metrics.channelFontSize ?? 12, weight: .semibold)
+        }
+        if let cached = heights[name] { return cached }
+        guard let font else { return metrics.rowHeight }
+        let width = max(1, metrics.channelColumnWidth - 2 * LiveTVGuideChannelGeometry.horizontalInset)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        let bounds = (name as NSString).boundingRect(
+            with: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font, .paragraphStyle: paragraph], context: nil)
+        let height = LiveTVGuideChannelGeometry.rowHeight(nameHeight: bounds.height, minimum: metrics.rowHeight)
+        if heights.count >= 1_200 { heights.removeAll(keepingCapacity: true) }
+        heights[name] = height
+        return height
+    }
+}
+#endif
+
+private struct LiveTVGuideCatchUpBadge: View {
+    var body: some View {
+        Image(systemName: "clock.arrow.circlepath")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(LiveTVAccent.primaryText)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(LiveTVAccent.primary.opacity(0.16), in: Capsule())
+            .accessibilityHidden(true)
+    }
 }
 
 private extension View {
@@ -1301,6 +1499,10 @@ private struct LiveTVGuideTimeHeader: View {
     let timeline: LiveTVGuideTimeline
     let now: Date
     let metrics: LiveTVGuideMetrics
+    #if os(iOS)
+    let visibleDay: Date
+    let onJump: (Date) -> Void
+    #endif
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -1326,7 +1528,17 @@ private struct LiveTVGuideTimeHeader: View {
             }
             .frame(width: timeline.width, height: metrics.headerHeight, alignment: .topLeading)
             .padding(.leading, metrics.channelColumnWidth)
+            #if os(iOS)
+            .accessibilityHidden(true)
+            #endif
 
+            #if os(iOS)
+            jumpMenu
+                .frame(width: metrics.channelColumnWidth, height: metrics.headerHeight)
+                .background { LiveTVGuideChrome() }
+                .pinnedToScrollLeading()
+                .zIndex(1)
+            #else
             Text(now, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(LiveTVAccent.primaryText)
@@ -1334,12 +1546,54 @@ private struct LiveTVGuideTimeHeader: View {
                 .background { LiveTVGuideChrome() }
                 .pinnedToScrollLeading()
                 .zIndex(1)
+            #endif
         }
         .background { LiveTVGuideChrome() }
         .overlay(alignment: .bottom) { Divider() }
+        #if !os(iOS)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Timeline")
+        #endif
     }
+
+    #if os(iOS)
+    private var jumpMenu: some View {
+        Menu {
+            ForEach(timeline.jumpDays) { day in
+                Section(dayLabel(day.date)) {
+                    ForEach(day.times, id: \.self) { time in
+                        Button(timeLabel(time)) { onJump(time) }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text(dayLabel(visibleDay)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2)
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(LiveTVAccent.primaryText)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Jump to Guide time")
+        .accessibilityValue(dayLabel(visibleDay))
+        .accessibilityHint("Choose a time in the current guide window")
+        .accessibilityIdentifier("liveTVGuideTimeJump")
+    }
+
+    private func dayLabel(_ date: Date) -> String {
+        var style = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(.abbreviated)
+        style.timeZone = timeline.timeZone
+        return date.formatted(style)
+    }
+
+    private func timeLabel(_ date: Date) -> String {
+        var style = Date.FormatStyle.dateTime.hour().minute()
+        style.timeZone = timeline.timeZone
+        return [date.formatted(style), timeline.timeZone.abbreviation(for: date)].compactMap { $0 }.joined(separator: " ")
+    }
+    #endif
 }
 
 /// One channel in the watch screen's list: logo, full name, what is on, how far through it,
@@ -1348,27 +1602,70 @@ private struct LiveTVEmbeddedGuideListRow: View, Equatable {
     let channel: LiveTVChannel
     let entry: LiveTVEmbeddedGuideListEntry
     let isPlaying: Bool
+    let isFavorite: Bool
+    let showsCatchUpBadge: Bool
     let isGuideLoading: Bool
+    let onToggleFavorite: () -> Void
+    let onRequestCategoryHide: () -> Void
     let onTune: () -> Void
 
     /// `onTune` is left out: it always tunes this row's channel through the same guide.
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.channel == rhs.channel && lhs.entry == rhs.entry && lhs.isPlaying == rhs.isPlaying
-            && lhs.isGuideLoading == rhs.isGuideLoading
+            && lhs.isGuideLoading == rhs.isGuideLoading && lhs.showsCatchUpBadge == rhs.showsCatchUpBadge
+            && lhs.isFavorite == rhs.isFavorite
     }
 
     var body: some View {
+        #if os(iOS)
+        HStack(spacing: 0) {
+            tuneButton
+                .contextMenu {
+                    Button(role: .destructive, action: onRequestCategoryHide) {
+                        Label("Hide Category", systemImage: "eye.slash")
+                    }
+                }
+                .accessibilityActions {
+                    Button("Hide Category", action: onRequestCategoryHide)
+                }
+            Button(action: onToggleFavorite) {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isFavorite ? LiveTVAccent.ember : Color.siloSecondaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isFavorite ? "Remove \(channel.name) from Favorites" : "Add \(channel.name) to Favorites")
+            .accessibilityIdentifier("liveTVWatchGuideFavorite.\(channel.id)")
+        }
+        .background { if isPlaying { LiveTVAccent.primary.opacity(0.16) } }
+        .overlay(alignment: .leading) {
+            if isPlaying { Rectangle().fill(LiveTVAccent.primaryText).frame(width: 3).allowsHitTesting(false) }
+        }
+        .overlay(alignment: .bottom) { Divider().opacity(0.45).allowsHitTesting(false) }
+        #else
+        tuneButton
+        #endif
+    }
+
+    private var tuneButton: some View {
         Button(action: onTune) {
             HStack(alignment: .top, spacing: 10) {
                 LiveTVChannelLogo(channel: channel, size: CGSize(width: 44, height: 36))
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(channel.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isPlaying ? LiveTVAccent.primaryText : Color.siloOnSurface)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 6) {
+                        Text(channel.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(isPlaying ? LiveTVAccent.primaryText : Color.siloOnSurface)
+                            .multilineTextAlignment(.leading)
+                            #if !os(iOS)
+                            .lineLimit(2)
+                            #endif
+                            .fixedSize(horizontal: false, vertical: true)
+                        if showsCatchUpBadge { LiveTVGuideCatchUpBadge() }
+                    }
                     if let title = entry.currentTitle {
                         Text(title)
                             .font(.footnote)
@@ -1394,14 +1691,18 @@ private struct LiveTVEmbeddedGuideListRow: View, Equatable {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            #if !os(iOS)
             .background { if isPlaying { LiveTVAccent.primary.opacity(0.16) } }
             .overlay(alignment: .leading) {
                 if isPlaying { Rectangle().fill(LiveTVAccent.primaryText).frame(width: 3) }
             }
+            #endif
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        #if !os(iOS)
         .overlay(alignment: .bottom) { Divider().opacity(0.45) }
+        #endif
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Plays this channel")
         .accessibilityAddTraits(isPlaying ? .isSelected : [])
@@ -1409,6 +1710,9 @@ private struct LiveTVEmbeddedGuideListRow: View, Equatable {
     }
 
     private var progress: some View {
+        #if os(iOS)
+        LiveTVGuideProgressMeter(fraction: entry.progress ?? 0, height: 4)
+        #else
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12))
@@ -1419,6 +1723,7 @@ private struct LiveTVEmbeddedGuideListRow: View, Equatable {
         }
         .frame(height: 3)
         .accessibilityHidden(true)
+        #endif
     }
 
     private func upcomingLabel(_ title: String) -> String {
@@ -1428,7 +1733,13 @@ private struct LiveTVEmbeddedGuideListRow: View, Equatable {
 
     private var accessibilityText: String {
         var parts = [isPlaying ? "\(channel.name), playing now" : channel.name]
+        if showsCatchUpBadge { parts.append("Catch Up available") }
         if let title = entry.currentTitle { parts.append(title) }
+        #if os(iOS)
+        if let progress = entry.progress {
+            parts.append("\(progress.formatted(.percent.precision(.fractionLength(0)))) through scheduled airing")
+        }
+        #endif
         if let upcoming = entry.upcomingTitle { parts.append("Up next, \(upcoming)") }
         return parts.joined(separator: ", ")
     }
@@ -1445,8 +1756,12 @@ private struct LiveTVGuideRow: View, Equatable {
     let isPlaying: Bool
     let isGuideLoading: Bool
     let metrics: LiveTVGuideMetrics
+    let rowHeight: CGFloat
+    let showsCatchUpBadge: Bool
     let onTuneChannel: () -> Void
     let onToggleFavorite: () -> Void
+    let onRequestCategoryHide: () -> Void
+    let onShowDetails: (EPGProgram) -> Void
     let onSelect: (EPGProgram) -> Void
 
     /// The closures are left out: they always act on this row's channel through the same guide.
@@ -1454,7 +1769,8 @@ private struct LiveTVGuideRow: View, Equatable {
         lhs.channel == rhs.channel && lhs.cells == rhs.cells && lhs.timeline == rhs.timeline
             && lhs.span == rhs.span && lhs.now == rhs.now && lhs.isFavorite == rhs.isFavorite
             && lhs.isPlaying == rhs.isPlaying && lhs.isGuideLoading == rhs.isGuideLoading
-            && lhs.metrics == rhs.metrics
+            && lhs.metrics == rhs.metrics && lhs.rowHeight == rhs.rowHeight
+            && lhs.showsCatchUpBadge == rhs.showsCatchUpBadge
     }
 
     var body: some View {
@@ -1465,26 +1781,26 @@ private struct LiveTVGuideRow: View, Equatable {
                         .font(.footnote)
                         .foregroundStyle(Color.siloSecondaryText)
                         .padding(.horizontal, 12)
-                        .frame(height: metrics.rowHeight)
+                        .frame(height: rowHeight)
                         .pinnedToScrollLeading(inset: metrics.channelColumnWidth)
                 } else {
                     ForEach(cells.filter(span.renders)) { cell in
                         LiveTVGuideProgramCell(cell: cell, now: now, pinsTitle: span.pinsTitle(of: cell),
-                                               metrics: metrics) {
+                                               metrics: metrics, showDetails: { onShowDetails(cell.program) }) {
                             onSelect(cell.program)
                         }
-                        .frame(width: cell.width, height: metrics.rowHeight)
+                        .frame(width: cell.width, height: rowHeight)
                         .offset(x: cell.x)
                     }
                 }
                 Rectangle()
                     .fill(LiveTVAccent.primaryText)
-                    .frame(width: 2, height: metrics.rowHeight)
+                    .frame(width: 2, height: rowHeight)
                     .offset(x: timeline.x(for: now) - 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-            .frame(width: timeline.width, height: metrics.rowHeight, alignment: .topLeading)
+            .frame(width: timeline.width, height: rowHeight, alignment: .topLeading)
             .padding(.leading, metrics.channelColumnWidth)
 
             channelCell
@@ -1499,6 +1815,11 @@ private struct LiveTVGuideRow: View, Equatable {
 
     private var channelCell: some View {
         Button(action: onTuneChannel) {
+            #if os(iOS)
+            readableChannelLabel
+                .frame(width: metrics.channelColumnWidth, height: rowHeight, alignment: .leading)
+                .modifier(LiveTVGuideChannelSurface(isPlaying: isPlaying))
+            #else
             HStack(spacing: 8) {
                 LiveTVChannelLogo(channel: channel, size: metrics.logoSize)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1522,21 +1843,9 @@ private struct LiveTVGuideRow: View, Equatable {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(width: metrics.channelColumnWidth, height: metrics.rowHeight)
-            .background {
-                // The cell is opaque (programmes scroll under it), so the playing tint sits on top.
-                ZStack {
-                    LiveTVSurface.row
-                    if isPlaying { LiveTVAccent.primary.opacity(0.22) }
-                }
-            }
-            .overlay(alignment: .leading) {
-                if isPlaying {
-                    Rectangle().fill(LiveTVAccent.primaryText).frame(width: 3)
-                }
-            }
-            .overlay(alignment: .trailing) { Divider() }
-            .contentShape(Rectangle())
+            .frame(width: metrics.channelColumnWidth, height: rowHeight)
+            .modifier(LiveTVGuideChannelSurface(isPlaying: isPlaying))
+            #endif
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -1546,10 +1855,75 @@ private struct LiveTVGuideRow: View, Equatable {
             Button(action: onToggleFavorite) {
                 Label(isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: isFavorite ? "star.slash" : "star")
             }
+            #if os(iOS)
+            Button(role: .destructive, action: onRequestCategoryHide) {
+                Label("Hide Category", systemImage: "eye.slash")
+            }
+            #endif
         }
+        #if os(iOS)
+        .accessibilityActions {
+            Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: onToggleFavorite)
+            Button("Hide Category", action: onRequestCategoryHide)
+        }
+        #endif
         .accessibilityLabel(isPlaying ? "\(channel.name), playing now" : "Watch \(channel.name)")
+        .accessibilityValue(showsCatchUpBadge ? "Catch Up available" : "")
         .accessibilityHint(isFavorite ? "Favorite channel" : "")
         .accessibilityAddTraits(isPlaying ? .isSelected : [])
+    }
+
+    #if os(iOS)
+    private var readableChannelLabel: some View {
+        VStack(alignment: .leading, spacing: LiveTVGuideChannelGeometry.spacing) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 3) {
+                    LiveTVChannelLogo(channel: channel, size: metrics.logoSize)
+                    channelStatusIcons
+                }
+                HStack(spacing: 3) { channelStatusIcons }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .frame(height: LiveTVGuideChannelGeometry.statusHeight)
+            .accessibilityHidden(true)
+            Text(channel.name)
+                .font(.system(size: metrics.channelFontSize ?? 12, weight: .semibold))
+                .foregroundStyle(isPlaying ? LiveTVAccent.primaryText : Color.siloOnSurface)
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, LiveTVGuideChannelGeometry.horizontalInset)
+        .padding(.vertical, LiveTVGuideChannelGeometry.verticalInset)
+    }
+
+    @ViewBuilder private var channelStatusIcons: some View {
+        if isPlaying {
+            Image(systemName: "speaker.wave.2.fill").foregroundStyle(LiveTVAccent.primaryText)
+        }
+        if isFavorite { Image(systemName: "star.fill").foregroundStyle(LiveTVAccent.ember) }
+        if showsCatchUpBadge { LiveTVGuideCatchUpBadge() }
+    }
+    #endif
+}
+
+private struct LiveTVGuideChannelSurface: ViewModifier {
+    let isPlaying: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    LiveTVSurface.row
+                    if isPlaying { LiveTVAccent.primary.opacity(0.22) }
+                }
+            }
+            .overlay(alignment: .leading) {
+                if isPlaying { Rectangle().fill(LiveTVAccent.primaryText).frame(width: 3) }
+            }
+            .overlay(alignment: .trailing) { Divider() }
+            .contentShape(Rectangle())
     }
 }
 
@@ -1560,6 +1934,7 @@ private struct LiveTVGuideProgramCell: View {
     /// every other cell skips the per-frame scroll-geometry effect.
     let pinsTitle: Bool
     let metrics: LiveTVGuideMetrics
+    let showDetails: () -> Void
     let action: () -> Void
 
     private var state: LiveTVGuideProgramState { LiveTVGuideProgramState(cell.program, at: now) }
@@ -1569,9 +1944,15 @@ private struct LiveTVGuideProgramCell: View {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(background)
-                if state == .current {
-                    progress
+                #if os(iOS)
+                if let airing = LiveTVGuideAiringProgress(cell.program, at: now) {
+                    LiveTVGuideProgressMeter(fraction: airing.fraction, height: 4)
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, 3)
                 }
+                #else
+                if state == .current { progress }
+                #endif
                 if cell.width >= 28 {
                     titleBlock
                 }
@@ -1588,6 +1969,16 @@ private struct LiveTVGuideProgramCell: View {
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint(state == .current ? "Plays this channel" : "Shows program details")
+        #if os(iOS)
+        .contextMenu {
+            if state == .current { Button("Program Details", systemImage: "info.circle", action: showDetails) }
+        }
+        .accessibilityActions {
+            if state == .current { Button("Program Details", action: showDetails) }
+        }
+        .accessibilityValue(LiveTVGuideAiringProgress(cell.program, at: now)
+            .map { "\($0.fraction.formatted(.percent.precision(.fractionLength(0)))) through scheduled airing" } ?? "")
+        #endif
     }
 
     @ViewBuilder
@@ -1611,6 +2002,9 @@ private struct LiveTVGuideProgramCell: View {
         .foregroundStyle(Color.siloSecondaryText)
         .lineLimit(1)
         .padding(.horizontal, 8)
+        #if os(iOS)
+        .padding(.bottom, state == .current ? 5 : 0)
+        #endif
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
@@ -1648,9 +2042,33 @@ private struct LiveTVGuideProgramCell: View {
     }
 }
 
-/// Details for a programme that is not airing. Watching is an explicit choice, never automatic.
+#if os(iOS)
+private struct LiveTVGuideProgressMeter: View {
+    let fraction: Double
+    let height: CGFloat
+
+    var body: some View {
+        let value = fraction.isFinite ? min(1, max(0, fraction)) : 0
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.siloOnSurface.opacity(0.24))
+                Capsule().fill(LiveTVAccent.primaryText)
+                    .frame(width: proxy.size.width * CGFloat(value))
+            }
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+#endif
+
+/// Programme details never start playback. Watching remains a separate explicit action.
 struct LiveTVProgramDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #endif
     let detail: LiveTVGuideDetail
     let onWatch: () -> Void
 
@@ -1659,6 +2077,9 @@ struct LiveTVProgramDetailView: View {
             TimelineView(.everyMinute) { context in
                 let state = LiveTVGuideProgramState(detail.program, at: context.date)
                 ScrollView {
+                    #if os(iOS)
+                    programDetails(state, now: context.date)
+                    #else
                     VStack(alignment: .leading, spacing: 14) {
                         HStack(spacing: 10) {
                             LiveTVChannelLogo(channel: detail.channel, size: CGSize(width: 44, height: 36))
@@ -1698,6 +2119,7 @@ struct LiveTVProgramDetailView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
+                    #endif
                 }
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 10) {
@@ -1708,7 +2130,7 @@ struct LiveTVProgramDetailView: View {
                         }
                         #endif
                         Button(action: onWatch) {
-                            Label(state == .current ? "Watch Now" : "Watch \(detail.channel.name) Now", systemImage: "play.fill")
+                            Label(watchTitle(state), systemImage: "play.fill")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                         }
@@ -1722,9 +2144,94 @@ struct LiveTVProgramDetailView: View {
             .background(Color.siloBackground)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        #if os(iOS)
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        #else
         .presentationDetents([.medium, .large])
+        #endif
         .tint(LiveTVAccent.primaryText)
     }
+
+    private func watchTitle(_ state: LiveTVGuideProgramState) -> String {
+        #if os(iOS)
+        return "Watch Channel Live"
+        #else
+        return state == .current ? "Watch Now" : "Watch \(detail.channel.name) Now"
+        #endif
+    }
+
+    #if os(iOS)
+    private func programDetails(_ state: LiveTVGuideProgramState, now: Date) -> some View {
+        let copy = LiveTVGuideProgramCopy(detail.program)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                // The current EPG contract does not supply program art. Keep
+                // the channel mark visibly attached to the channel's name.
+                LiveTVChannelLogo(channel: detail.channel, size: CGSize(width: 52, height: 40))
+                Text(verbatim: detail.channel.name)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.siloSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            Text(verbatim: detail.program.title)
+                .font(.title2.bold())
+                .foregroundStyle(Color.siloOnSurface)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let subtitle = copy.subtitle {
+                Text(verbatim: subtitle)
+                    .font(.headline)
+                    .foregroundStyle(Color.siloOnSurface)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(detail.program.start, format: .dateTime.weekday(.wide).day().month(.wide))
+                Text("\(detail.program.start, format: .dateTime.hour().minute()) – \(detail.program.end, format: .dateTime.hour().minute())")
+                    .monospacedDigit()
+                Text(statusText(state, now: now)).foregroundStyle(LiveTVAccent.primaryText)
+                if let airing = LiveTVGuideAiringProgress(detail.program, at: now) {
+                    Label("\(airing.remainingMinutes) min left in schedule", systemImage: "clock")
+                        .foregroundStyle(Color.siloOnSurface)
+                        .padding(.top, 3)
+                    LiveTVGuideProgressMeter(fraction: airing.fraction, height: 5)
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.siloSecondaryText)
+            if !copy.tags.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { tagLabels(copy.tags, wrap: false) }
+                    VStack(alignment: .leading, spacing: 6) { tagLabels(copy.tags, wrap: true) }
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Text("About This Program").font(.headline).accessibilityAddTraits(.isHeader)
+                if let summary = copy.summary {
+                    Text(verbatim: summary).font(.body).textSelection(.enabled)
+                } else {
+                    Text("No description available.").font(.subheadline).foregroundStyle(Color.siloSecondaryText)
+                }
+            }
+            .foregroundStyle(Color.siloOnSurface)
+        }
+        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(20)
+    }
+
+    private func tagLabels(_ tags: [String], wrap: Bool) -> some View {
+        ForEach(tags, id: \.self) { tag in
+            Text(verbatim: tag)
+                .font(.caption.weight(.semibold))
+                .fixedSize(horizontal: !wrap, vertical: true)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.siloSurfaceElevated, in: Capsule())
+        }
+    }
+    #endif
 
     private func statusText(_ state: LiveTVGuideProgramState, now: Date) -> String {
         switch state {

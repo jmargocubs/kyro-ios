@@ -24,13 +24,12 @@ concurrency:
 
 jobs:
   publish:
-    # Only the two trusted Kyro branches can publish. Pull requests, forks, and
-    # every other branch are deliberately excluded.
+    # The legacy iOS publishing lane is retired. Only the existing tvOS
+    # lane can use this workflow, including manual artifact recovery.
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-       (github.event.workflow_run.head_branch == 'kyro/m1-rebrand' ||
-        github.event.workflow_run.head_branch == 'kyro/tvos')) }}
+       github.event.workflow_run.head_branch == 'kyro/tvos') }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.KYRO }}
@@ -46,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/build"
-          mapfile -t artifacts < <(gh api "repos/$KYRO_REPO/actions/runs/$RUN_ID/artifacts" --paginate --jq '.artifacts[] | select(.expired == false and (.name | startswith("Kyro-ios-unsigned-ipa-") or startswith("Kyro-tvos-unsigned-ipa-"))) | .name')
+          mapfile -t artifacts < <(gh api "repos/$KYRO_REPO/actions/runs/$RUN_ID/artifacts" --paginate --jq '.artifacts[] | select(.expired == false and (.name | startswith("Kyro-tvos-unsigned-ipa-"))) | .name')
           test "${#artifacts[@]}" -eq 1
           gh run download "$RUN_ID" --repo "$KYRO_REPO" --name "${artifacts[0]}" --dir "$RUNNER_TEMP/build"
 
@@ -79,7 +78,9 @@ jobs:
           build = str(plist["CFBundleVersion"])
           min_os = plist["MinimumOSVersion"]
           supported = plist.get("CFBundleSupportedPlatforms", [])
-          info = build_dir / ("BUILD-INFO-tvos.txt" if "AppleTVOS" in supported else "BUILD-INFO-ios.txt")
+          if "AppleTVOS" not in supported:
+              raise SystemExit("Legacy iOS publishing is retired; use the Kyro X Rooms release process")
+          info = build_dir / "BUILD-INFO-tvos.txt"
           metadata = dict(line.split(": ", 1) for line in info.read_text().splitlines() if ": " in line)
           # Catalog version must match the IPA short version, and that short
           # version must be major.minor.<build> (e.g. 1.0.105 for build 105).
@@ -99,19 +100,12 @@ jobs:
                   f"BUILD-INFO build_number {metadata.get('build_number')!r} "
                   f"!= IPA CFBundleVersion {build!r}"
               )
-          platform = "tvos" if "AppleTVOS" in supported else "ios"
-          if platform == "tvos":
-              if bundle != "com.cubbiestream.kyro.tvos" or metadata.get("source_ref") != "kyro/tvos":
-                  raise SystemExit("tvOS bundle/source identity mismatch")
-              if f"{app_root}/PlugIns/SiloTVTopShelf.appex/Info.plist" not in names:
-                  raise SystemExit("tvOS IPA is missing the Top Shelf extension")
-              catalog, name = "source.json", "Kyro Apple TV"
-          else:
-              if bundle != "com.cubbiestream.kyro" or metadata.get("source_ref") != "kyro/m1-rebrand":
-                  raise SystemExit("iOS bundle/source identity mismatch")
-              if "iPhoneOS" not in supported:
-                  raise SystemExit("iOS IPA does not declare iPhoneOS")
-              catalog, name = "source.json", "Kyro"
+          platform = "tvos"
+          if bundle != "com.cubbiestream.kyro.tvos" or metadata.get("source_ref") != "kyro/tvos":
+              raise SystemExit("tvOS bundle/source identity mismatch")
+          if f"{app_root}/PlugIns/SiloTVTopShelf.appex/Info.plist" not in names:
+              raise SystemExit("tvOS IPA is missing the Top Shelf extension")
+          catalog, name = "source.json", "Kyro Apple TV"
           if "arm64" not in __import__("subprocess").check_output(["file", str(temp_dir / "app-bin")], text=True):
               raise SystemExit("IPA is not arm64")
           sha = hashlib.sha256(ipa.read_bytes()).hexdigest()
@@ -142,7 +136,6 @@ jobs:
           title="Kyro ${PLATFORM} ${VERSION} Build ${BUILD}"
           # Normalize future release asset names independently from build internals.
           case "$PLATFORM" in
-            ios) artifact="Kyro-X-iOS-v${VERSION}-Build${BUILD}-Unsigned.ipa" ;;
             tvos) artifact="Kyro-X-tvOS-v${VERSION}-Build${BUILD}-Unsigned.ipa" ;;
             *) echo "Unsupported platform: $PLATFORM" >&2; exit 1 ;;
           esac
@@ -214,7 +207,7 @@ jobs:
           if app.get("bundleIdentifier") not in (None, bundle_id):
               raise SystemExit(f"bundle mismatch for {name}: {app.get('bundleIdentifier')} != {bundle_id}")
           app["bundleIdentifier"] = bundle_id
-          platform_label = "iOS" if platform == "ios" else "tvOS"
+          platform_label = "tvOS"
           url = f"https://github.com/jmargocubs/Kyro/releases/download/kyro-{platform}-v{version}-build{build}-rc1/Kyro-X-{platform_label}-v{version}-Build{build}-Unsigned.ipa"
           expected = {"version": version, "buildVersion": build, "downloadURL": url, "size": int(ipa_size), "minOSVersion": min_os}
           for old in app.get("versions", []):

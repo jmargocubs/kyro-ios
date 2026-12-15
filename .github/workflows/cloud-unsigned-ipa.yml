@@ -1,6 +1,8 @@
 name: Cloud unsigned IPA (free runner)
 
-# Builds ONE unsigned IPA (iOS or tvOS) on a standard GitHub-hosted runner so the
+# This historical workflow is available for the existing tvOS lane only.
+# Official Kyro X iOS (Rooms) uses the verified local release process.
+# Builds ONE unsigned IPA on a standard GitHub-hosted runner so the
 # local Mac is not used. Free for public repositories.
 #
 # This workflow file lives on the default branch; the SOURCE to build is chosen
@@ -23,9 +25,8 @@ on:
         description: 'Platform to build'
         required: true
         type: choice
-        default: ios
+        default: tvos
         options:
-          - ios
           - tvos
       ref:
         description: 'Branch, tag or commit SHA to check out (must exist on GitHub)'
@@ -75,7 +76,7 @@ jobs:
       - name: Validate inputs
         run: |
           set -euo pipefail
-          [[ "$PLATFORM" =~ ^(ios|tvos)$ ]] || { echo "bad platform"; exit 1; }
+          [[ "$PLATFORM" = tvos ]] || { echo "Legacy iOS lane retired; use the Kyro X iOS Rooms release process."; exit 1; }
           [[ "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ ]] || { echo "ref has invalid characters"; exit 1; }
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{7,40}$ ]] || { echo "expected_sha must be 7-40 lowercase hex"; exit 1; }
           [[ "$BUILD" =~ ^[0-9]{1,6}$ ]] || { echo "build_number must be digits"; exit 1; }
@@ -107,11 +108,7 @@ jobs:
       - name: Resolve target
         run: |
           set -euo pipefail
-          if [ "$PLATFORM" = ios ]; then
-            { echo "SCHEME=Silo"; echo "APP=Silo"; echo "DEST=generic/platform=iOS"; echo "EXTRA="; } >> "$GITHUB_ENV"
-          else
-            { echo "SCHEME=SiloTV"; echo "APP=SiloTV"; echo "DEST=generic/platform=tvOS"; echo "EXTRA=SILO_USER_INDEPENDENT_KEYCHAIN=NO"; } >> "$GITHUB_ENV"
-          fi
+          { echo "SCHEME=SiloTV"; echo "APP=SiloTV"; echo "DEST=generic/platform=tvOS"; echo "EXTRA=SILO_USER_INDEPENDENT_KEYCHAIN=NO"; } >> "$GITHUB_ENV"
 
       - name: Select Xcode 27.1 and record environment
         run: |
@@ -208,14 +205,9 @@ jobs:
           PLIST_VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
           ARCH=$(lipo -archs "$APP_PATH/$APP")
           SUPPORTED_PLATFORM=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$PLIST")
-          if [ "$PLATFORM" = ios ]; then
-            EXPECTED_BUNDLE_ID=com.cubbiestream.kyro
-            EXPECTED_PLATFORM=iPhoneOS
-          else
-            EXPECTED_BUNDLE_ID=com.cubbiestream.kyro.tvos
-            EXPECTED_PLATFORM=AppleTVOS
-            test -d "$APP_PATH/PlugIns/SiloTVTopShelf.appex"
-          fi
+          EXPECTED_BUNDLE_ID=com.cubbiestream.kyro.tvos
+          EXPECTED_PLATFORM=AppleTVOS
+          test -d "$APP_PATH/PlugIns/SiloTVTopShelf.appex"
           [ "$BUNDLE_ID" = "$EXPECTED_BUNDLE_ID" ] || { echo "CFBundleIdentifier $BUNDLE_ID != $EXPECTED_BUNDLE_ID"; exit 1; }
           [ "$SUPPORTED_PLATFORM" = "$EXPECTED_PLATFORM" ] || { echo "supported platform $SUPPORTED_PLATFORM != $EXPECTED_PLATFORM"; exit 1; }
           [ "$PLIST_BUILD" = "$BUILD" ] || { echo "CFBundleVersion $PLIST_BUILD != $BUILD"; exit 1; }

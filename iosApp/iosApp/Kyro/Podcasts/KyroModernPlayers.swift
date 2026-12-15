@@ -256,10 +256,14 @@ struct KyroPodcastModernPlayer: View {
         HStack {
             KyroModernIconButton(symbol: "chevron.down", label: "Close", size: 20) { dismiss() }
             Spacer()
-            Text(entry.showTitle)
-                .font(.headline)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            KyroPodcastShowNavigationLink(entry: entry) {
+                Text(entry.showTitle)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(minHeight: 44)
+            }
+            .accessibilityLabel("Podcast: \(entry.showTitle)")
             Spacer()
             Menu {
                 Button(library.saved.contains(entry.id) ? "Unsave Episode" : "Save Episode",
@@ -323,7 +327,14 @@ struct KyroPodcastModernPlayer: View {
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: 8) {
                         KyroPodcastArtwork(url: entry.showArtwork ?? entry.artwork, size: 22)
-                        Text(entry.showTitle).font(.body).foregroundStyle(KyroModernStyle.secondary).lineLimit(1)
+                        KyroPodcastShowNavigationLink(entry: entry) {
+                            Text(entry.showTitle)
+                                .font(.body)
+                                .foregroundStyle(KyroModernStyle.secondary)
+                                .lineLimit(1)
+                                .frame(minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityLabel("Podcast: \(entry.showTitle)")
                     }
                 }
                 Spacer(minLength: 0)

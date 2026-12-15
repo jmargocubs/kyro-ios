@@ -880,6 +880,31 @@ actor LiveTVChannelCatalogStore {
         return result
     }
 
+    /// Guide badge projection: only local capability, never archive URLs, templates or programmes.
+    /// Limit each statement to one catalog page of IDs, outside the guide's render path.
+    func catchUpBadgeIDs(providerID: UUID, channelIDs: [String]) -> Set<String> {
+        var result: Set<String> = []
+        let provider = providerID.uuidString
+        for start in stride(from: 0, to: channelIDs.count, by: 200) {
+            guard !Task.isCancelled else { return [] }
+            let page = channelIDs[start..<min(start + 200, channelIDs.count)]
+            let slots = Array(repeating: "?", count: page.count).joined(separator: ",")
+            guard let statement = try? prepare("""
+                SELECT i.id FROM channel_items i
+                JOIN channel_active a ON a.provider=i.provider AND a.generation=i.generation
+                JOIN channel_archive r ON r.provider=i.provider AND r.generation=i.generation AND r.id=i.id
+                WHERE i.provider=? AND i.stream_id IS NOT NULL AND r.source='xtream' AND i.id IN (\(slots))
+                """) else { return [] }
+            defer { sqlite3_finalize(statement) }
+            bind(provider, 1, statement)
+            for (index, id) in page.enumerated() { bind(id, Int32(index + 2), statement) }
+            while sqlite3_step(statement) == SQLITE_ROW {
+                if let id = sqlite3_column_text(statement, 0) { result.insert(String(cString: id)) }
+            }
+        }
+        return result
+    }
+
     /// Build 165: one channel's advertised archive in the active generation, or nil.
     func archiveSupport(providerID: UUID, channelID: String) -> LiveTVArchiveSupport? {
         guard channelID.hasPrefix(providerID.uuidString + ":"), let statement = try? prepare("""

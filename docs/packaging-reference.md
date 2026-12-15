@@ -3,12 +3,11 @@
 Nonbinding reference documentation, preserved from earlier AGENTS.md
 prescriptive mandates during the 2026-12-11 simplification. This file
 describes historical mechanics, not the current authorization boundary.
-The owner's 2026-12-12 standing direction in `AGENTS.md` authorizes prompt
-Nullsign publication of each new verified iOS IPA without per-release
-approval. It does not waive exact-source, licensing, privacy, or catalog
-validation gates; it does not authorize pushing or merging the private app
-repository; and it does not permit force-pushes or exposing private history or
-credentials.
+The owner's standing 2026-12-15 instruction authorizes publishing every new
+iOS IPA without per-release approval. For current authorization, exact-source
+and catalog gates, see the [canonical Rooms release instructions](kyro-development/IOS-ROOMS-RELEASE.md).
+Publishing does not authorize pushing or merging the private app repository
+or exposing private history or credentials.
 
 ## Packaging and publishing mechanics (as previously practiced)
 
@@ -20,16 +19,14 @@ tags, and internal identifiers, but not new routine labels or app
 display names.
 
 Verify an IPA's bundle, version/build, minimum OS, arm64, unsigned
-state, ZIP integrity, SHA-256 and privacy before delivery. Public
-publishing previously additionally required a reviewed exact source
-offer, dependency notices/source and a verified relink path, asset
-rights, and passing catalog validation; publish only reviewed source
-from an isolated snapshot, preserving the private repository. Nullsign
-was the default public channel (not the only delivery route). For an
-owner test, the verified unsigned Release build was packaged locally
-and the exact IPA given to the owner through an available authorized
-channel, reusing a verified artifact rather than rebuilding to deliver
-it; owner acceptance still requires a separate physical test.
+state, ZIP integrity, SHA-256 and privacy before delivery. Every new IPA is
+intended for Nullsign publication by default. Publish only after exact
+corresponding-source, notices/dependency source, relink, asset-rights and
+catalog validation pass; keep private repository history, credentials and
+signing material private. If a genuine gate prevents publication, deliver the
+verified IPA privately and keep resolving the blocker. Owner acceptance still
+requires a separate physical test. Historical private-only test mechanics
+above are not the current default.
 
 ## Upstream Silo cross-client parity workflow (nonbinding)
 

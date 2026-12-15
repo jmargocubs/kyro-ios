@@ -3,6 +3,37 @@ import AVKit
 import MediaPlayer
 import SwiftUI
 
+/// A player-level shortcut to the episode's own show page. The podcast feed travels with newly
+/// created queue entries, while older entries can still resolve through the library's show cache.
+struct KyroPodcastShowNavigationLink<Label: View>: View {
+    let entry: PodcastEntry
+    @ViewBuilder let label: () -> Label
+    private let library = KyroPodcastLibrary.shared
+
+    private var destination: PodcastShow? {
+        library.show(for: entry.episode.showID) ?? entry.showFeed.map { feed in
+            PodcastShow(id: entry.episode.showID, feed: feed, title: entry.showTitle,
+                        publisher: "", artwork: entry.showArtwork, categories: entry.showCategories)
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let destination {
+                NavigationLink {
+                    KyroPodcastShowView(initialShow: destination)
+                } label: {
+                    label().contentShape(Rectangle())
+                }
+                .accessibilityHint("Browses other episodes from this podcast")
+            } else {
+                label()
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct KyroPodcastPresentation: ViewModifier {
     private let player = KyroPodcastPlayer.shared
     private let notifications = KyroPodcastNotificationRouter.shared
@@ -22,14 +53,19 @@ struct KyroPodcastPresentation: ViewModifier {
         .sheet(isPresented: Binding(get: { player.isShowingNowPlaying && player.hasSession },
                                            set: { player.isShowingNowPlaying = $0 })) {
             if let entry = player.current {
-                Group {
-                    // Build 135: Modern Stream is the artwork-led player; the cassette deck
-                    // stays for Crimson Noir and Classic Walnut.
-                    if KyroPodcastLibrary.shared.preferences.theme == .modernStream {
-                        KyroPodcastModernPlayer(entry: entry, player: player)
-                    } else {
-                        KyroPodcastCassettePlayer(entry: entry, player: player)
+                NavigationStack {
+                    Group {
+                        // Build 135: Modern Stream is the artwork-led player; the cassette deck
+                        // stays for Crimson Noir and Classic Walnut.
+                        if KyroPodcastLibrary.shared.preferences.theme == .modernStream {
+                            KyroPodcastModernPlayer(entry: entry, player: player)
+                        } else {
+                            KyroPodcastCassettePlayer(entry: entry, player: player)
+                        }
                     }
+                    // Keep each custom player header unchanged; the pushed show page opts back in
+                    // to the standard navigation bar so it has an unambiguous Back destination.
+                    .toolbar(.hidden, for: .navigationBar)
                 }
                 .overlay(alignment: .bottom) { KyroPodcastSkipNoticeView().padding(.bottom, 24) }
                 .animation(.snappy, value: player.skipNotice)
@@ -189,8 +225,13 @@ private struct KyroPodcastEpisodePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(entry.showTitle)
-                .font(.subheadline.weight(.semibold)).foregroundStyle(palette.panelSecondary)
+            KyroPodcastShowNavigationLink(entry: entry) {
+                Text(entry.showTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.panelSecondary)
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            .accessibilityLabel("Podcast: \(entry.showTitle)")
             Text(entry.episode.title)
                 .font(.system(.title2, design: palette.titleDesign, weight: .bold))
                 .foregroundStyle(palette.panelPrimary)

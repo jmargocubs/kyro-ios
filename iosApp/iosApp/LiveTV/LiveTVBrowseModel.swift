@@ -664,6 +664,28 @@ struct LiveTVChannelBrowserScreen: View {
     @Bindable var browse: LiveTVBrowseModel
     let isPushed: Bool
 
+    #if os(iOS)
+    @State private var catchUpBadges = LiveTVBrowserCatchUpBadgeResult()
+
+    private var catchUpBadgeRequest: LiveTVBrowserCatchUpBadgeRequest? {
+        guard let provider = service.selectedProviderID,
+              service.providerKind(providerID: provider) == .xtream else { return nil }
+        let channels = browse.browserMatches
+        return LiveTVBrowserCatchUpBadgeRequest(
+            provider: provider,
+            revision: service.channelCatalogRevision,
+            channelIDs: channels.map(\.id),
+            fallbackIDs: Set(channels.filter { $0.archive?.isPlaybackImplemented == true }.map(\.id))
+        )
+    }
+
+    private var catchUpBadgeIDs: Set<String> {
+        guard catchUpBadges.provider == service.selectedProviderID,
+              catchUpBadges.revision == service.channelCatalogRevision else { return [] }
+        return catchUpBadges.ids
+    }
+    #endif
+
     var body: some View {
         if isPushed {
             pushedBrowser
@@ -725,6 +747,19 @@ struct LiveTVChannelBrowserScreen: View {
         // Repeating an unchanged query is a no-op in the paged model.
         .task(id: browse.browserQueryKey) { browse.updateSearch() }
         .onChange(of: service.channelCatalogRevision) { browse.catalogDidChange() }
+        #if os(iOS)
+        .task(id: catchUpBadgeRequest) {
+            guard let request = catchUpBadgeRequest else {
+                catchUpBadges = .init()
+                return
+            }
+            let ids = await service.guideCatchUpBadgeIDs(providerID: request.provider,
+                channelIDs: request.channelIDs, fallbackIDs: request.fallbackIDs)
+            guard !Task.isCancelled, service.selectedProviderID == request.provider,
+                  service.channelCatalogRevision == request.revision else { return }
+            catchUpBadges = .init(provider: request.provider, revision: request.revision, ids: ids)
+        }
+        #endif
     }
 
     private var browserList: some View {
@@ -778,11 +813,20 @@ struct LiveTVChannelBrowserScreen: View {
                 } else if browse.browserResultCount == 0 {
                     Section { ContentUnavailableView.search(text: browse.searchText).listRowBackground(LiveTVSurface.row) }
                 } else {
-                    ForEach(browse.browserSections) { section in
-                        Section(section.category) {
-                            ForEach(section.channels) { channel in
-                                channelRow(channel)
-                                    .onAppear { browse.loadMoreIfNeeded(after: channel) }
+                    if browse.selectedCategory != nil {
+                        // A category-specific page already names its category in the navigation
+                        // bar. Avoid repeating that label above the first channel row.
+                        ForEach(browse.browserMatches) { channel in
+                            channelRow(channel)
+                                .onAppear { browse.loadMoreIfNeeded(after: channel) }
+                        }
+                    } else {
+                        ForEach(browse.browserSections) { section in
+                            Section(section.category) {
+                                ForEach(section.channels) { channel in
+                                    channelRow(channel)
+                                        .onAppear { browse.loadMoreIfNeeded(after: channel) }
+                                }
                             }
                         }
                     }
@@ -985,42 +1029,36 @@ struct LiveTVChannelBrowserScreen: View {
                 service.choose(channel, from: .list)
             } label: {
                 HStack(spacing: 12) {
-                    LiveTVChannelLogo(channel: channel, size: CGSize(width: 50, height: 42))
-                    VStack(alignment: .leading, spacing: 4) {
+                    LiveTVChannelLogo(channel: channel, size: CGSize(width: 52, height: 42))
+                        .frame(width: 56, height: 52)
+                        .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 5) {
                         Text(channel.name)
                             .font(.body.weight(.medium))
                             .foregroundStyle(Color.siloOnSurface)
-                            .lineLimit(1)
-                        if !service.isGuideStale {
-                            let pair = service.programPair(for: channel)
-                            if let current = pair.current {
-                                Text("Now · \(current.title)")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.siloSecondaryText)
-                                    .lineLimit(1)
-                            }
-                            if let next = pair.next {
-                                Text("Next · \(next.title)")
-                                    .font(.caption2)
-                                    .foregroundStyle(Color.siloSecondaryText.opacity(0.8))
-                                    .lineLimit(1)
-                            }
-                        } else if service.guideMessage != nil || service.isGuideStale {
-                            Text("Program guide unavailable")
-                                .font(.caption)
-                                .foregroundStyle(Color.siloSecondaryText)
-                                .lineLimit(1)
-                        }
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        programmeSummary(for: channel)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "play.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(LiveTVAccent.primaryText)
                 }
+                .frame(minHeight: 68, alignment: .center)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Play \(channel.name)")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(channel.name)
+            .accessibilityValue(accessibilityProgrammeValue(for: channel))
+            .accessibilityHint("Plays this channel")
+
+            if channelSupportsCatchUp(channel) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(LiveTVAccent.primaryText)
+                    .frame(width: 30, height: 40)
+                    .accessibilityLabel("Catch Up available")
+            }
 
             Button {
                 service.toggleFavorite(channel)
@@ -1035,7 +1073,84 @@ struct LiveTVChannelBrowserScreen: View {
         }
         .listRowBackground(LiveTVSurface.row)
     }
+
+    @ViewBuilder
+    private func programmeSummary(for channel: LiveTVChannel) -> some View {
+        if service.isGuideStale {
+            Text("Program guide unavailable")
+                .font(.caption)
+                .foregroundStyle(Color.siloSecondaryText)
+                .lineLimit(1)
+        } else {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let pair = service.programPair(for: channel, at: context.date)
+                VStack(alignment: .leading, spacing: 4) {
+                    if let current = pair.current {
+                        HStack(spacing: 5) {
+                            Text("LIVE")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(LiveTVAccent.live)
+                            Text(current.title)
+                                .font(.caption)
+                                .foregroundStyle(Color.siloSecondaryText)
+                                .lineLimit(1)
+                        }
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.14))
+                                Capsule().fill(LiveTVAccent.live)
+                                    .frame(width: max(2, geometry.size.width * current.progress(at: context.date)))
+                            }
+                        }
+                        .frame(height: 3)
+                        .accessibilityHidden(true)
+                    } else if let next = pair.next {
+                        Text("Up next · \(next.title)")
+                            .font(.caption)
+                            .foregroundStyle(Color.siloSecondaryText)
+                            .lineLimit(1)
+                    } else {
+                        Text("Program information unavailable")
+                            .font(.caption)
+                            .foregroundStyle(Color.siloSecondaryText)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func accessibilityProgrammeValue(for channel: LiveTVChannel) -> String {
+        guard !service.isGuideStale else { return "Program guide unavailable" }
+        let pair = service.programPair(for: channel)
+        if let current = pair.current { return "Live: \(current.title)" }
+        if let next = pair.next { return "Up next: \(next.title)" }
+        return "Program information unavailable"
+    }
+
+    private func channelSupportsCatchUp(_ channel: LiveTVChannel) -> Bool {
+        #if os(iOS)
+        catchUpBadgeIDs.contains(channel.id) || channel.archive?.isPlaybackImplemented == true
+        #else
+        channel.archive?.isPlaybackImplemented == true
+        #endif
+    }
 }
+
+#if os(iOS)
+private struct LiveTVBrowserCatchUpBadgeRequest: Equatable {
+    let provider: UUID
+    let revision: Int
+    let channelIDs: [String]
+    let fallbackIDs: Set<String>
+}
+
+private struct LiveTVBrowserCatchUpBadgeResult {
+    var provider: UUID? = nil
+    var revision = 0
+    var ids: Set<String> = []
+}
+#endif
 
 /// Live TV's own provider settings, in a sheet with its own stack (Home or the pushed browser).
 struct LiveTVSettingsSheet: View {

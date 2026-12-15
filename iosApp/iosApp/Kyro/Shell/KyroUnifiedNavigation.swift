@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Kyro's unified Classic shell: Live TV as a tab of the Media Server's own
-/// tab bar. The default on iPhone since Build 27; iPad keeps the earlier
+/// tab bar. The default on iPhone; iPad keeps the earlier
 /// navigation, where Live TV is pushed over the Media Server tabs.
 ///
 /// Read once at launch. The earlier navigation stays available for debugging
