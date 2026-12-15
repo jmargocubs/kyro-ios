@@ -908,6 +908,14 @@ final class PendingReportStore {
             return .quarantined
         }
         guard let current = loadReport(from: report.directoryURL) else { return .corrupt }
+        // A collector privacy rejection is definitive for the old envelope,
+        // but the local report itself is retained. On an explicit retry after
+        // an app update, rebuild from the frozen evidence with the current
+        // redaction policy instead of replaying the rejected cached bytes.
+        if current.state.hostedRejectionCode == "privacy_value_rejected"
+            || current.state.hostedRejectionCode == "privacy_artifact_rejected" {
+            return .missing
+        }
         if let generation = current.state.hostedEnvelopeGeneration {
             guard UUID(uuidString: generation) != nil else { return .corrupt }
             let directory = current.directoryURL.appendingPathComponent(
@@ -1030,6 +1038,10 @@ final class PendingReportStore {
         updateState(of: report) { state in
             state.hostedRemoteShortID = nil
             state.hostedRejectionCode = code?.isEmpty == false ? code : "rejected"
+            if state.hostedRejectionCode == "privacy_value_rejected"
+                || state.hostedRejectionCode == "privacy_artifact_rejected" {
+                state.hostedEnvelopeGeneration = nil
+            }
         }
     }
 

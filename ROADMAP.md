@@ -52,7 +52,7 @@ The opt-in iCloud proposal is design/test-only. The Build 27 recipient rebuild
 passed release validation and is public on Nullsign. See
 [STATUS.md](STATUS.md) for verification and release gates.
 
-Audit: 2026-12-10. Scope: canonical private `jmargocubs/kyro-ios`, local
+Audit: 2026-12-15. Scope: canonical private `jmargocubs/kyro-ios`, local
 `main`, iPhone first. This is a source, fixture, release-record and catalog
 audit, not a new app or device test. Host test counts below come from the
 linked checkpoints; no provider catalog, account, or production data was read.
@@ -61,14 +61,14 @@ linked checkpoints; no provider catalog, account, or production data was read.
 
 | State | Evidence |
 |---|---|
-| Latest development source | Build 30's exact recipient source is publicly available in the [matching source archive](https://github.com/jmargocubs/feather-apps/releases/download/kyro-x-ios-v1.0.166-build30/Kyro-X-iOS-v1.0.166-Build30-Source.tar.gz), SHA-256 `25b5245ec52ec23997c4d4f793c98ab6977811ab843d493c8bc49addce63d90c`. Canonical `main` remains private and was not pushed or merged. |
+| Latest development source | Build 31 source is local private-repo commit `aff16b3444547afa608d6a55193ad002f3dd3406`; it was not pushed or merged. Its exact corresponding-source archive is publicly available beside the [Build 31 release](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build31), SHA-256 `913e270559c6db1f52183ddd847fdce8e146b94cfa5297225ff10e425fa41fef`. |
 | Historical Build 19 facts | The public Build 19 release is the older IPA published 2026-12-09 (catalog buildVersion 19; GitHub asset 61,647,983 bytes). Separately, the historical development tag `cc4849443c3a10fe407bd622a556537de9ec864c` was rebuilt locally on 2026-12-12 for owner testing (61,647,819 bytes, SHA-256 `6c32911fc478195d809d1c76b1bb8513af96956cbc36b2422266c760984a9807`). These are not byte-identical artifacts. Build 19 is an ancestor of published Build 24, not a source change after it. Builds 22 and 23 were privately packaged and are not the latest public release. |
-| Packaged and public | [Build 30 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build30), version 1.0.166, unsigned arm64, iOS 18.0+, 62,206,654 bytes. IPA SHA-256 `de90b7ce356bfe6987d447a474aa940f955d0be8a5eff959b5d29b342599e23f`; source archive SHA-256 `25b5245ec52ec23997c4d4f793c98ab6977811ab843d493c8bc49addce63d90c`. Recipient rebuild/relink, catalog validation, Pages and direct download hashes passed; live Nullsign lists Build 30. See [STATUS.md](STATUS.md) for asset links and workflow run IDs. |
+| Packaged and public | [Build 31 IPA and matching source](https://github.com/jmargocubs/feather-apps/releases/tag/kyro-x-ios-v1.0.166-build31), version 1.0.166, unsigned arm64, iOS 18.0+, 62,255,858 bytes. IPA SHA-256 `3de49162b7c399ab17a256fa98169c28baad4e4b847947db8a5bf4d724cf4e43`; source archive SHA-256 `913e270559c6db1f52183ddd847fdce8e146b94cfa5297225ff10e425fa41fef`. Recipient Release rebuild, ZIP/metadata checks, host regressions, catalog validation, Pages deployment and independent source download hash passed; live Nullsign lists Build 31. Build 30 dependency-manifest equality allows its actual AetherEngine/FriBidi relink evidence to apply; no fresh marker build was done for Build 31. See [STATUS.md](STATUS.md) for asset links and workflow run IDs. |
 | Packaged, private | Build 29 owner-test IPA: 1.0.166 (29), 62,207,396 bytes, unsigned arm64, iOS 18.0+, SHA-256 `88daf01e6f975a0c1d45aa960ed34bf1a565cb2355b44c9f714b89b7ae77afba`. Delivered to the owner through T3; not public. This pre-policy artifact has no embedded public source URL; Build 30 is the corrected published replacement. |
 | Owner-tested | The owner confirmed earlier-program playback, repeated rewind/fast-forward, and Return to Live on published Build 27. Build 14 (`9512456956af84adad9c0fb1571d80d93e59eed9`) remains the historical comparison. Build 25 owner feedback established Sports matching and channel switching; Radio metadata coverage and Shazam service behavior are still open. |
 
-The next candidate must use an unused `CFBundleVersion` above **30**. Base it on
-Build 30's exact published corresponding-source archive or document an explicit
+The next candidate must use an unused `CFBundleVersion` above **31**. Base it on
+Build 31's exact published corresponding-source archive or document an explicit
 reviewed integration. Keep `MARKETING_VERSION` and bundle identity unchanged. Compilation,
 packaging, publication, and physical acceptance are separate milestones. The
 new Guide changes still need separate device acceptance. Radio's actual Shazam service failure and

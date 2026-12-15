@@ -424,13 +424,35 @@ struct DiagnosticsBundleBuilder {
     }
 
     private static func sanitizeHostedCrashText(_ value: String) -> String {
-        let identifiersNormalized = sanitizeHostedMessage(value)
+        let identifiersNormalized = redactHostedFrameOffsets(in: sanitizeHostedMessage(value))
         let nativeLibrariesNormalized = replaceMatches(
             of: hostedNativeLibraryRegex,
             in: identifiersNormalized,
             with: "apple-native-library"
         )
         return redactHostedAbsolutePaths(in: nativeLibrariesNormalized)
+    }
+
+    /// MetricKit renders stack frames as an image name followed by a decimal
+    /// text-segment offset (for example `Silo 18787732`). Long offsets may
+    /// look like private numeric identifiers to the hosted collector's privacy
+    /// validator. Preserve the image name for triage and leave the structured
+    /// numeric offset in `metrickit.json` for symbolication; only redact its
+    /// free-form rendering.
+    private static func redactHostedFrameOffsets(in value: String) -> String {
+        let source = value as NSString
+        let range = NSRange(location: 0, length: source.length)
+        let matches = hostedFrameOffsetRegex.matches(in: value, range: range)
+        var rendered = value
+        for match in matches.reversed() {
+            guard match.numberOfRanges == 3 else { continue }
+            let image = source.substring(with: match.range(at: 1))
+            rendered = (rendered as NSString).replacingCharacters(
+                in: match.range,
+                with: image + "[redacted_offset]"
+            )
+        }
+        return rendered
     }
 
     private static func sanitizeHostedCrashTextData(_ data: Data) -> Data {
@@ -799,6 +821,11 @@ struct DiagnosticsBundleBuilder {
     )
     private static let hostedNativeLibraryRegex = try! NSRegularExpression(
         pattern: #"(?i)(?<![A-Za-z0-9_+-])(?:[A-Za-z0-9_+-]+\.)+(?:dylib|so)(?:\.[0-9]+)*(?![A-Za-z0-9_.-])"#
+    )
+    /// Free-form stack frames with long decimal offsets can be mistaken for
+    /// private numeric identifiers; short offsets remain readable in text.
+    private static let hostedFrameOffsetRegex = try! NSRegularExpression(
+        pattern: #"(?m)\b([A-Za-z_][A-Za-z0-9_.-]*\s+)([0-9]{7,10})(?=\s|$)"#
     )
     private static let hostedAuthorityURLRegex = try! NSRegularExpression(
         pattern: #"(?i)\b(?:https?|wss?)://[^\s<>\"']+"#

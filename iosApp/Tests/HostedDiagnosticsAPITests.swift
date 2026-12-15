@@ -818,7 +818,7 @@ final class HostedDiagnosticsAPITests: XCTestCase {
         let metricKitBinaryUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
         let privatePath = "/private/var/mobile/Containers/Data/Application/\(privateContainerID)/Silo.app/Silo"
         let rawStack = Data(
-            "frame \(privateBareUUID) \(privateBareItemID) \(privateBarePlanID)\n".utf8
+            "frame \(privateBareUUID) \(privateBareItemID) \(privateBarePlanID)\nSilo 18787732\n".utf8
         )
         let rawMetricKit = try JSONSerialization.data(withJSONObject: [
             "diagnosticMetaData": [
@@ -832,6 +832,10 @@ final class HostedDiagnosticsAPITests: XCTestCase {
                     "binaryUUID": metricKitBinaryUUID,
                     "symbolName": "__pthread_kill",
                     "offsetIntoBinaryTextSegment": 42,
+                    "subFrames": [[
+                        "binaryName": "Silo",
+                        "offsetIntoBinaryTextSegment": 18_787_732,
+                    ]],
                     "address": 4_294_967_296,
                 ]],
             ],
@@ -858,8 +862,8 @@ final class HostedDiagnosticsAPITests: XCTestCase {
                 type: .crash,
                 capturedAt: capturedAt,
                 crash: DiagnosticsCrashInfo(
-                    summary: "Crash reported by MetricKit: libsystem_kernel.dylib at \(privatePath) \(privateBareUUID)",
-                    stackExcerpt: "libsystem_kernel.dylib at \(privatePath) \(privateBareItemID)",
+                    summary: "Crash reported by MetricKit: Silo 18787732 at \(privatePath) \(privateBareUUID)",
+                    stackExcerpt: "libsystem_kernel.dylib 42 at \(privatePath) \(privateBareItemID)\nSilo 18787732",
                     thread: "worker http://[::1]:49152/items/42 \(privateBarePlanID)",
                     foreground: true,
                     source: .metrickit,
@@ -944,6 +948,15 @@ final class HostedDiagnosticsAPITests: XCTestCase {
         XCTAssertTrue(hostedEvidence.contains("[redacted_private_id]"))
         XCTAssertTrue(hostedEvidence.contains("[redacted_path]"))
         XCTAssertTrue(hostedEvidence.contains("http://redacted.invalid:49152/items/{id}"))
+        XCTAssertFalse(String(decoding: hostedStack, as: UTF8.self).contains("Silo 18787732"))
+        XCTAssertTrue(String(decoding: hostedStack, as: UTF8.self).contains("Silo [redacted_offset]"))
+        XCTAssertFalse(hostedBundle.manifest.crash?.summary.contains("Silo 18787732") == true)
+        XCTAssertTrue(hostedBundle.manifest.crash?.summary.contains("Silo [redacted_offset]") == true)
+        XCTAssertTrue(hostedBundle.manifest.crash?.stackExcerpt?.contains("apple-native-library 42") == true,
+                      "Keep short frame offsets readable.")
+        XCTAssertTrue(hostedBundle.manifest.crash?.stackExcerpt?.contains("Silo [redacted_offset]") == true)
+        XCTAssertTrue(String(decoding: hostedMetricKit, as: UTF8.self).contains("18787732"),
+                      "Keep the structured numeric offset for symbolication.")
 
         let selfHostedReport = try saveReport(
             binding: DiagnosticsBinding(
@@ -1392,6 +1405,12 @@ final class HostedDiagnosticsAPITests: XCTestCase {
 
     func testHostedProcessingAndRejectionStateRetainLocalEvidence() throws {
         let fixture = try makePendingHostedReport(label: "processing-state")
+        let envelope = try DiagnosticsBundleBuilder().build(
+            report: fixture.report,
+            logLines: [],
+            droppedLogLines: 0
+        )
+        try fixture.store.saveHostedEnvelope(envelope, for: fixture.report)
 
         fixture.store.markHostedProcessing(fixture.report, shortID: "SILO-PROCESSING")
         var persisted = try XCTUnwrap(
@@ -1400,13 +1419,17 @@ final class HostedDiagnosticsAPITests: XCTestCase {
         XCTAssertEqual(persisted.state.hostedRemoteShortID, "SILO-PROCESSING")
         XCTAssertFalse(persisted.state.isPermanentFailure)
 
-        fixture.store.markHostedRejected(persisted, code: "privacy_artifact_rejected")
+        fixture.store.markHostedRejected(persisted, code: "privacy_value_rejected")
         persisted = try XCTUnwrap(
             fixture.store.listReports(for: fixture.report.binding.binding, now: Date()).first
         )
         XCTAssertNil(persisted.state.hostedRemoteShortID)
-        XCTAssertEqual(persisted.state.hostedRejectionCode, "privacy_artifact_rejected")
+        XCTAssertEqual(persisted.state.hostedRejectionCode, "privacy_value_rejected")
+        XCTAssertNil(persisted.state.hostedEnvelopeGeneration)
         XCTAssertTrue(persisted.state.isPermanentFailure)
+        guard case .missing = fixture.store.loadHostedEnvelope(for: persisted) else {
+            return XCTFail("A privacy rejection must rebuild the retained report on explicit retry.")
+        }
         XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.report.directoryURL.path))
     }
 
