@@ -1,4 +1,12 @@
-# Kyro X iOS public-source preflight — hold publication
+# Kyro X iOS public-source preflight — historical hold
+
+**Status update (2026-12-16):** The owner has since confirmed that the review
+and release-clearance items relevant to Build 32 were complete and explicitly
+authorized publication. Build 32 has been published with its matching source
+archive; its exact release state and validation evidence are recorded in
+`STATUS.md`. The findings below document the state of the earlier preflight,
+not a current hold on the already-published Build 32. This owner clearance is
+release-specific and does not waive checks for future snapshots.
 
 **The owner authorized publication of reviewed Kyro X iOS source and release
 materials. The existing private repository must not be made public.** The
