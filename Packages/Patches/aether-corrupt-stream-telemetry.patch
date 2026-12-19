@@ -1,0 +1,380 @@
+diff --git a/Sources/AetherEngine/AetherEngine+Diagnostics.swift b/Sources/AetherEngine/AetherEngine+Diagnostics.swift
+index 5a451e3..d1b8142 100644
+--- a/Sources/AetherEngine/AetherEngine+Diagnostics.swift
++++ b/Sources/AetherEngine/AetherEngine+Diagnostics.swift
+@@ -645,6 +645,16 @@ extension AetherEngine {
+         nativeVideoSession?.audioBridgeOutputBytesLifetime ?? 0
+     }
+ 
++    /// Audio-bridge packets rejected or failed in decode, nil when no bridge is active.
++    var audioBridgeDamageEvents: UInt64? {
++        nativeVideoSession?.audioBridgeDamageEvents
++    }
++
++    /// Software-video packets dropped by `SoftwareVideoDecoder`, nil on every other video path.
++    var softwareVideoPacketsDropped: UInt64? {
++        softwareHost?.softwareVideoPacketsDropped
++    }
++
+     /// Last A/V gate gap in source-clock ms. 0 before the first audio gate opens.
+     var lastAVGapMs: Double {
+         nativeVideoSession?.lastAVGapMs ?? 0
+diff --git a/Sources/AetherEngine/Decoder/SoftwareVideoDecoder.swift b/Sources/AetherEngine/Decoder/SoftwareVideoDecoder.swift
+index 65ab765..112392a 100644
+--- a/Sources/AetherEngine/Decoder/SoftwareVideoDecoder.swift
++++ b/Sources/AetherEngine/Decoder/SoftwareVideoDecoder.swift
+@@ -206,6 +206,17 @@ final class SoftwareVideoDecoder: VideoDecodingPipeline, @unchecked Sendable {
+     /// from one that is not.
+     private var loggedSendFailure = false
+ 
++    /// Source packets `avcodec_send_packet` rejected after the drain-and-retry. Cumulative for
++    /// this decoder; a replacement decoder starts at zero. The demux thread increments it and
++    /// the telemetry sampler reads it. A flush that drops a packet for a stale epoch is not a
++    /// damaged packet and is not counted.
++    private var _packetsDropped: UInt64 = 0
++    var packetsDropped: UInt64 {
++        lock.lock()
++        defer { lock.unlock() }
++        return _packetsDropped
++    }
++
+     /// Configured before open, only for the AVI MPEG-4 software-cache route. Observation metadata
+     /// never supplies frame timestamps; the established reorder/repair algorithm is unchanged.
+     var onCacheTiming: (@Sendable (UInt64, Int64, Int64) -> Void)?
+@@ -366,10 +377,17 @@ final class SoftwareVideoDecoder: VideoDecodingPipeline, @unchecked Sendable {
+             sendRet = codecContext == nil ? FFmpegErr.einval : avcodec_send_packet(ctx, packet)
+             lock.unlock()
+         }
+-        if Self.disposition(forSendResult: sendRet) == .dropped, !loggedSendFailure {
+-            loggedSendFailure = true
+-            EngineLog.emit("[SWDecoder] send_packet returned \(sendRet); packet dropped (logged once)",
+-                           category: .swPlayback)
++        if Self.disposition(forSendResult: sendRet) == .dropped {
++            // Count every rejected packet. The log stays once per decoder: a damaged stretch
++            // used to be invisible after the first line, which is what the telemetry rate is for.
++            lock.lock()
++            _packetsDropped &+= 1
++            lock.unlock()
++            if !loggedSendFailure {
++                loggedSendFailure = true
++                EngineLog.emit("[SWDecoder] send_packet returned \(sendRet); packet dropped (logged once)",
++                               category: .swPlayback)
++            }
+         }
+         // Drain regardless: a dropped packet does not invalidate frames the decoder already holds.
+         drainDecodedFrames()
+diff --git a/Sources/AetherEngine/Diagnostics/DamageEventRate.swift b/Sources/AetherEngine/Diagnostics/DamageEventRate.swift
+new file mode 100644
+index 0000000..6350a16
+--- /dev/null
++++ b/Sources/AetherEngine/Diagnostics/DamageEventRate.swift
+@@ -0,0 +1,56 @@
++import Foundation
++
++/// Combined concealed-damage rate for one live-telemetry tick.
++///
++/// The three counters are cumulative and live on different pipelines. A tick
++/// turns them into events per second. This is the only place that decides what
++/// a reset does, so the sampler stays a pass-through.
++///
++/// Scope: a counter is present only where Aether demuxes or renders the bytes.
++/// Software-video drops exist on `SoftwareVideoDecoder`. Audio-bridge rejects
++/// and decode errors exist when a native session is transcoding audio.
++/// Corrupted frames exist on the software sample-buffer renderer. Server HLS
++/// (`remuxHLS` / `transcodeHLS`) is decoded by AVPlayer and publishes none of
++/// them. The software-path `AudioDecoder` still returns nothing on a failed
++/// send and is not one of these counters. A stream-copied native video track
++/// is decoded by AVPlayer, so its damage is invisible here too.
++struct DamageEventRate: Equatable, Sendable {
++    /// One sample of the cumulative counters. Nil means that source is not on
++    /// this route (or render metrics could not be read), which is different
++    /// from a measured zero.
++    struct Counters: Equatable, Sendable {
++        var softwareVideoPacketsDropped: UInt64? = nil
++        var audioBridgeDamageEvents: UInt64? = nil
++        var corruptedFrames: UInt64? = nil
++    }
++
++    /// A shorter gap turns a single event into a huge per-second rate. The
++    /// sampler's cadence is about one second; a bunched pair is not a rate.
++    static let minimumElapsedSeconds = 0.5
++
++    /// Events per second across the counters that are present.
++    ///
++    /// Each present counter contributes `current - previous` when the count
++    /// rose, and nothing when it fell or when this is the first time that
++    /// counter has been seen. A fall is a new decoder, bridge, or renderer:
++    /// publishing the new lifetime total, or a negative delta, would be a
++    /// one-tick spike. The caller still stores `current` as the next baseline.
++    ///
++    /// Nil when every counter is absent, or when `elapsedSeconds` is not a
++    /// real interval. A present counter that did not move returns 0, not nil.
++    static func perSecond(current: Counters, previous: Counters, elapsedSeconds: Double) -> Double? {
++        let pairs: [(UInt64?, UInt64?)] = [
++            (current.softwareVideoPacketsDropped, previous.softwareVideoPacketsDropped),
++            (current.audioBridgeDamageEvents, previous.audioBridgeDamageEvents),
++            (current.corruptedFrames, previous.corruptedFrames),
++        ]
++        guard pairs.contains(where: { $0.0 != nil }) else { return nil }
++        guard elapsedSeconds.isFinite, elapsedSeconds >= minimumElapsedSeconds else { return nil }
++        var events: UInt64 = 0
++        for (now, then) in pairs {
++            guard let now, let then, now >= then else { continue }
++            events += now - then
++        }
++        return Double(events) / elapsedSeconds
++    }
++}
+diff --git a/Sources/AetherEngine/Diagnostics/LiveTelemetry.swift b/Sources/AetherEngine/Diagnostics/LiveTelemetry.swift
+index 693bf48..d47d9c8 100644
+--- a/Sources/AetherEngine/Diagnostics/LiveTelemetry.swift
++++ b/Sources/AetherEngine/Diagnostics/LiveTelemetry.swift
+@@ -2,7 +2,11 @@ import Foundation
+ 
+ /// 1 Hz live playback telemetry snapshot. Nil fields are path-asymmetric:
+ /// observedFps=nil on native (AVPlayer has no usable live FPS counter);
+-/// avSyncGapMs=nil on SW (measured by HLSSegmentProducer which only runs on the native/HLS-loopback path);
++/// avSyncGapMs=nil on SW (measured by HLSSegmentProducer which only runs on the native/HLS-loopback path).
++/// It is a one-time HLS gate offset, not a live sync meter.
++/// damageEventsPerSecond is nil unless Aether demuxes or software-renders the file (direct play,
++/// progressive remux, software path). Server HLS (remuxHLS/transcodeHLS) is decoded by AVPlayer
++/// and stays invisible. The software-path AudioDecoder's failed sends are not included.
+ /// forwardBufferSeconds=nil on SW: this remains the native player's loaded-range metric (#306).
+ /// Software VOD compressed packet read-ahead is reported through engine.bufferedPosition and
+ /// cachedBytes, separately from displayCushionSeconds and the byte-source reader window. Do not
+@@ -80,6 +84,14 @@ public struct LiveTelemetry: Equatable, Sendable {
+     public let networkTransferredBytes: Int64?
+     public let avSyncGapMs: Double?
+ 
++    /// Concealed damage per second: software-video packets dropped, audio-bridge packets rejected
++    /// or failed in decode, and frames the software sample-buffer renderer marked corrupted.
++    /// Diffed from those cumulative counters at the 1 Hz tick. A counter that resets (new decoder,
++    /// bridge, or renderer) contributes nothing that tick, so this is never negative and never a
++    /// lifetime total dumped into one second. Nil when none of those counters is on this route.
++    /// See the type comment for the server-HLS and software-audio limits. Not `avSyncGapMs`.
++    public let damageEventsPerSecond: Double?
++
+     // Engine diagnostics section
+     /// Producer restarts in the session, across every producer it has had (AE#443: this used to read a
+     /// 0/1 flag off the current instance). Structurally 0 on a live session: the live recoveries replace
+@@ -126,6 +138,7 @@ public struct LiveTelemetry: Equatable, Sendable {
+         networkThroughputMbps: Double?,
+         networkTransferredBytes: Int64?,
+         avSyncGapMs: Double?,
++        damageEventsPerSecond: Double? = nil,
+         producerRestartCount: Int,
+         muxedBytesLifetime: Int64,
+         serverBytesSentLifetime: Int64,
+@@ -153,6 +166,7 @@ public struct LiveTelemetry: Equatable, Sendable {
+         self.networkThroughputMbps = networkThroughputMbps
+         self.networkTransferredBytes = networkTransferredBytes
+         self.avSyncGapMs = avSyncGapMs
++        self.damageEventsPerSecond = damageEventsPerSecond
+         self.producerRestartCount = producerRestartCount
+         self.muxedBytesLifetime = muxedBytesLifetime
+         self.serverBytesSentLifetime = serverBytesSentLifetime
+diff --git a/Sources/AetherEngine/Diagnostics/LiveTelemetrySampler.swift b/Sources/AetherEngine/Diagnostics/LiveTelemetrySampler.swift
+index 182e5fd..d210294 100644
+--- a/Sources/AetherEngine/Diagnostics/LiveTelemetrySampler.swift
++++ b/Sources/AetherEngine/Diagnostics/LiveTelemetrySampler.swift
+@@ -88,6 +88,9 @@ struct SoftwareReadings: Sendable {
+     var droppedFrameCount: Int? = nil
+     /// Cumulative late-frame delay from the same metrics read.
+     var accumulatedFrameDelaySeconds: Double? = nil
++    /// Frames the render synchronizer marked corrupted, from the same metrics read.
++    /// Nil where the metrics cannot be asked for.
++    var corruptedFrameCount: Int? = nil
+ }
+ 
+ /// Drives engine.diagnostics.liveTelemetry at 1 Hz. Reads existing engine counters; owns no playback state.
+@@ -116,6 +119,9 @@ final class LiveTelemetrySampler {
+     private var lastDemuxerBytes: Int64 = 0
+     private var lastBridgeBytes: Int64 = 0
+     private var lastFramesEnqueued: Int = 0
++    /// Previous tick's damage counters. A component that is nil has not been seen yet, so the
++    /// next time it appears it seeds the baseline instead of publishing its lifetime total.
++    private var lastDamageCounters = DamageEventRate.Counters()
+ 
+     /// AE#514: both bitrate fields, metered over what the playhead crossed. Readable so a test can pin
+     /// that the tick feeds it, not only that the meter is right.
+@@ -158,6 +164,7 @@ final class LiveTelemetrySampler {
+         lastDemuxerBytes = engine?.demuxerBytesFetched ?? 0
+         lastBridgeBytes = engine?.audioBridgeOutputBytesLifetime ?? 0
+         lastFramesEnqueued = 0
++        lastDamageCounters = DamageEventRate.Counters()
+         playedMeter = PlayedBitrateMeter()
+         meterLedger = nil
+         lastTickTime = nil
+@@ -297,6 +304,7 @@ final class LiveTelemetrySampler {
+         let accumulatedFrameDelaySeconds: Double?
+         var readerWindowAheadBytes: Int? = engine.pumpIOWindow?.aheadBytes
+         var nativeReadings: NativeAVFReadings?
++        var corruptedFrames: UInt64?
+ 
+         switch engine.playbackBackend {
+         case .native:
+@@ -366,6 +374,9 @@ final class LiveTelemetrySampler {
+             displayCushionSeconds = software.displayCushionSeconds
+             accumulatedFrameDelaySeconds = software.accumulatedFrameDelaySeconds
+             readerWindowAheadBytes = software.readerWindowAheadBytes
++            if let corrupted = software.corruptedFrameCount, corrupted >= 0 {
++                corruptedFrames = UInt64(corrupted)
++            }
+             // SW: the demuxer pulls the bytes itself, so the rate comes from its counter rather than
+             // from an access log. Over active seconds, not wall-clock ones: see observedTransferMbps.
+             networkThroughputMbps = observedTransferMbps
+@@ -430,6 +441,17 @@ final class LiveTelemetrySampler {
+ 
+         let softwareCache = engine.softwarePacketCacheSnapshot
+         let relayTransfer = engine.remoteHLSSubtitleProxy?.server.relay?.mediaTransferTotals
++        // Present counters only. A hardware video decoder, a stream copy, and server HLS leave
++        // their component nil so a quiet zero is never invented for a path this tick cannot see.
++        let damageCounters = DamageEventRate.Counters(
++            softwareVideoPacketsDropped: engine.softwareVideoPacketsDropped,
++            audioBridgeDamageEvents: engine.audioBridgeDamageEvents,
++            corruptedFrames: corruptedFrames)
++        let damageEventsPerSecond = DamageEventRate.perSecond(
++            current: damageCounters,
++            previous: lastDamageCounters,
++            elapsedSeconds: wallSeconds)
++        lastDamageCounters = damageCounters
+         let snapshot = LiveTelemetry(
+             instantBitrateMbps: instantBitrateMbps,
+             averageBitrateMbps: averageBitrateMbps,
+@@ -448,6 +470,7 @@ final class LiveTelemetrySampler {
+             networkThroughputMbps: networkThroughputMbps,
+             networkTransferredBytes: networkTransferredBytes,
+             avSyncGapMs: avSyncGapMs,
++            damageEventsPerSecond: damageEventsPerSecond,
+             producerRestartCount: engine.producerRestartCount,
+             muxedBytesLifetime: engine.muxedBytesLifetime,
+             serverBytesSentLifetime: engine.serverBytesSentLifetime,
+@@ -550,7 +573,8 @@ final class LiveTelemetrySampler {
+             displayCushionSeconds: host.displayCushionSeconds,
+             readerWindowAheadBytes: engine.pumpIOWindow?.aheadBytes,
+             droppedFrameCount: metrics?.dropped,
+-            accumulatedFrameDelaySeconds: metrics?.accumulatedDelay)
++            accumulatedFrameDelaySeconds: metrics?.accumulatedDelay,
++            corruptedFrameCount: metrics?.corrupted)
+     }
+ 
+     /// Hops the AVFoundation batch onto the dedicated read queue and back. The main actor only
+diff --git a/Sources/AetherEngine/Native/SoftwarePlaybackHost.swift b/Sources/AetherEngine/Native/SoftwarePlaybackHost.swift
+index 7f0f239..e98d190 100644
+--- a/Sources/AetherEngine/Native/SoftwarePlaybackHost.swift
++++ b/Sources/AetherEngine/Native/SoftwarePlaybackHost.swift
+@@ -151,6 +151,12 @@ final class SoftwarePlaybackHost {
+         defer { framesEnqueuedLock.unlock() }
+         return _framesEnqueued
+     }
++
++    /// Packets the software video decoder dropped. Nil on a hardware decoder, which does not
++    /// publish this counter. Corrupted frames still come from the sample-buffer renderer.
++    var softwareVideoPacketsDropped: UInt64? {
++        (videoDecoder as? SoftwareVideoDecoder)?.packetsDropped
++    }
+     nonisolated private func bumpFramesEnqueued() -> Int {
+         framesEnqueuedLock.lock()
+         defer { framesEnqueuedLock.unlock() }
+diff --git a/Sources/AetherEngine/Video/HLSVideoEngine.swift b/Sources/AetherEngine/Video/HLSVideoEngine.swift
+index e4bb6b8..eae3da4 100644
+--- a/Sources/AetherEngine/Video/HLSVideoEngine.swift
++++ b/Sources/AetherEngine/Video/HLSVideoEngine.swift
+@@ -2964,6 +2964,14 @@ public final class HLSVideoEngine: @unchecked Sendable {
+ 
+     var audioBridgeLiveBytes: Int { subsystemSnapshot().audioBridge?.liveBytes.totalBytes ?? 0 }
+     var audioBridgeOutputBytesLifetime: Int64 { subsystemSnapshot().audioBridge?.outputBytesLifetime ?? 0 }
++
++    /// `packetsRejected + decodeErrors` on the active audio bridge. Nil when this session has no
++    /// bridge (stream copy, software-path `AudioDecoder`, video-only). The pump thread writes the
++    /// stats; this read is lock-free, same as `audioBridgeOutputBytesLifetime`.
++    var audioBridgeDamageEvents: UInt64? {
++        guard let stats = subsystemSnapshot().audioBridge?.feedStats else { return nil }
++        return UInt64(max(0, stats.packetsRejected)) + UInt64(max(0, stats.decodeErrors))
++    }
+     var objectAudioActivity: ObjectAudioActivity? { subsystemSnapshot().audioBridge?.objectAudioActivity }
+     var lastAVGapMs: Double { subsystemSnapshot().producer?.lastAVGapMs ?? 0 }
+ 
+diff --git a/Tests/AetherEngineTests/DamageEventRateTests.swift b/Tests/AetherEngineTests/DamageEventRateTests.swift
+new file mode 100644
+index 0000000..73f2d12
+--- /dev/null
++++ b/Tests/AetherEngineTests/DamageEventRateTests.swift
+@@ -0,0 +1,77 @@
++import Testing
++@testable import AetherEngine
++
++@Suite("Damage event rate")
++struct DamageEventRateTests {
++    private typealias Counters = DamageEventRate.Counters
++
++    @Test("no observable counter is an unmeasured gap, not zero")
++    func unmeasuredIsNil() {
++        let rate = DamageEventRate.perSecond(
++            current: Counters(), previous: Counters(), elapsedSeconds: 1)
++        #expect(rate == nil)
++    }
++
++    @Test("the first sight of a counter only seeds the baseline")
++    func firstSightDoesNotSpike() {
++        let current = Counters(softwareVideoPacketsDropped: 400, corruptedFrames: 80)
++        let rate = DamageEventRate.perSecond(current: current, previous: Counters(), elapsedSeconds: 1)
++        #expect(rate == 0)
++    }
++
++    @Test("rising counters add, and the rate is per elapsed second")
++    func deltasAddOverElapsedTime() {
++        let previous = Counters(softwareVideoPacketsDropped: 10, audioBridgeDamageEvents: 1, corruptedFrames: 4)
++        let current = Counters(softwareVideoPacketsDropped: 12, audioBridgeDamageEvents: 4, corruptedFrames: 6)
++        let rate = DamageEventRate.perSecond(current: current, previous: previous, elapsedSeconds: 2)
++        #expect(rate == 3.5)
++    }
++
++    @Test("a counter reset contributes nothing and cannot go negative")
++    func resetContributesNothing() {
++        let previous = Counters(softwareVideoPacketsDropped: 5_000, audioBridgeDamageEvents: 90, corruptedFrames: 40)
++        let current = Counters(softwareVideoPacketsDropped: 0, audioBridgeDamageEvents: 90, corruptedFrames: 3)
++        let rate = DamageEventRate.perSecond(current: current, previous: previous, elapsedSeconds: 1)
++        #expect(rate == 0)
++    }
++
++    @Test("after a reset the next rise is only the new delta")
++    func riseAfterResetIsTheNewDelta() {
++        let reset = Counters(softwareVideoPacketsDropped: 0, audioBridgeDamageEvents: 2)
++        let next = Counters(softwareVideoPacketsDropped: 4, audioBridgeDamageEvents: 3)
++        let rate = DamageEventRate.perSecond(current: next, previous: reset, elapsedSeconds: 1)
++        #expect(rate == 5)
++    }
++
++    @Test("a counter that disappears is not treated as a lifetime dump")
++    func disappearingCounterIsSkipped() {
++        let previous = Counters(audioBridgeDamageEvents: 10, corruptedFrames: 7)
++        let current = Counters(audioBridgeDamageEvents: 12, corruptedFrames: nil)
++        let rate = DamageEventRate.perSecond(current: current, previous: previous, elapsedSeconds: 1)
++        #expect(rate == 2)
++    }
++
++    @Test("a quiet measured second is zero")
++    func quietSecondIsZero() {
++        let counters = Counters(audioBridgeDamageEvents: 4)
++        let rate = DamageEventRate.perSecond(current: counters, previous: counters, elapsedSeconds: 1)
++        #expect(rate == 0)
++    }
++
++    @Test("a bunched tick is not a rate")
++    func shortElapsedIsNil() {
++        let previous = Counters(corruptedFrames: 1)
++        let current = Counters(corruptedFrames: 2)
++        let rate = DamageEventRate.perSecond(
++            current: current, previous: previous, elapsedSeconds: DamageEventRate.minimumElapsedSeconds - 0.01)
++        #expect(rate == nil)
++    }
++
++    @Test("a long gap dilutes the rate instead of dumping the delta into one sample")
++    func longGapIsDiluted() {
++        let previous = Counters(softwareVideoPacketsDropped: 0)
++        let current = Counters(softwareVideoPacketsDropped: 9)
++        let rate = DamageEventRate.perSecond(current: current, previous: previous, elapsedSeconds: 9)
++        #expect(rate == 1)
++    }
++}

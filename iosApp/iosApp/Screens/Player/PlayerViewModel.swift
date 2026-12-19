@@ -634,6 +634,9 @@ class PlayerViewModel {
     /// stall can be re-judged as the playhead moves or stops.
     @ObservationIgnored
     private var aetherPhase: PlaybackPhase = .idle
+    /// Sustained concealed damage for the active load. A new load epoch clears it.
+    @ObservationIgnored
+    private var corruptStreamNotice = CorruptStreamNoticeGate<AetherPlaybackController.LoadEpoch>()
     /// When the playhead last moved, on any load.
     @ObservationIgnored
     private var playheadSample: (seconds: Double, movedAt: ContinuousClock.Instant)?
@@ -2334,6 +2337,7 @@ class PlayerViewModel {
             refreshPlaybackStats(force: true)
         case .telemetryChanged:
             noteUpstreamTelemetry()
+            noteCorruptStreamIfSustained()
             refreshPlaybackStats(force: true)
         case .ended:
             handleEndOfFile()
@@ -12243,6 +12247,31 @@ extension PlayerViewModel {
             aetherPlaybackController.relayMediaTransfer,
             networkKey: BandwidthProbeScheduler.shared.network.key,
             counts: !bufferingReplacementLoading
+        )
+    }
+
+    /// A VOD file that keeps playing through concealed damage. One notice per
+    /// load. This does not set `error` (that tears the session down and Retry
+    /// replays the same bytes) and does not call `noteMediaRequestFailed`
+    /// (that means the origin stopped answering and can lower quality).
+    private func noteCorruptStreamIfSustained() {
+        let engine = aetherPlaybackController.engine
+        let show = corruptStreamNotice.observe(
+            epoch: activeAetherLoadEpoch,
+            sample: .init(
+                damageEventsPerSecond: aetherPlaybackController.damageEventsPerSecond,
+                isPlaying: engine.playbackPhase == .playing,
+                playheadSeconds: engine.currentTime,
+                isLive: engine.isLive
+            )
+        )
+        guard show else { return }
+        // English until silo-translations has a key. Localizable.xcstrings is generated.
+        showNotice(
+            title: CorruptStreamNoticeDetector.title,
+            message: CorruptStreamNoticeDetector.message,
+            tone: .warning,
+            duration: 8
         )
     }
 

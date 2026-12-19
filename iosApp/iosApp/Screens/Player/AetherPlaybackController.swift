@@ -186,6 +186,11 @@ final class AetherPlaybackController {
     /// whose engine reports a constant 0 that would read as silence, or no
     /// load.
     private(set) var upstreamBytesFetched: Int64?
+    /// Concealed damage per second from the latest telemetry sample. Copied
+    /// from the value the publisher sends: `@Published` emits before the
+    /// engine stores it, so reading `engine.liveTelemetry` here would be the
+    /// previous tick. Nil when this route has no damage counters (server HLS).
+    private(set) var damageEventsPerSecond: Double?
     /// On server HLS, the engine relay's running totals of the media bytes it
     /// received from the origin and of the time they spent arriving, each
     /// segment timed from its first byte to its last, as of the latest
@@ -1416,6 +1421,7 @@ final class AetherPlaybackController {
                 let serverHLS = activeSpec?.options.nativeRemoteHLS == true
                 let hasReader = !serverHLS && activeSpec?.options.audioOnly != true
                 upstreamBytesFetched = hasReader ? telemetry?.demuxerBytesFetched : nil
+                damageEventsPerSecond = telemetry?.damageEventsPerSecond
                 if serverHLS, let load = activeLoadEpoch, let bytes = telemetry?.relayMediaReceivedBytes,
                    let receivingMs = telemetry?.relayMediaReceivingMs {
                     relayMediaTransfer = .init(load: load.rawValue, bytes: bytes, receivingMs: receivingMs)
