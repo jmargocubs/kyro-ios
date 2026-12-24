@@ -74,6 +74,12 @@ actor LiveTVChannelCatalogStore {
             CREATE TABLE IF NOT EXISTS channel_favorites (
               provider TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(provider,id)
             );
+            CREATE TABLE IF NOT EXISTS channel_categories (
+              provider TEXT NOT NULL, generation TEXT NOT NULL, ordinal INTEGER NOT NULL,
+              name TEXT NOT NULL, PRIMARY KEY(provider,generation,ordinal)
+            );
+            CREATE INDEX IF NOT EXISTS channel_categories_name
+              ON channel_categories(provider,generation,name);
             CREATE INDEX IF NOT EXISTS channel_order ON channel_items(provider,generation,ordinal);
             CREATE INDEX IF NOT EXISTS channel_category ON channel_items(provider,generation,category,ordinal);
             CREATE INDEX IF NOT EXISTS channel_guide ON channel_items(provider,generation,guide_id,ordinal);
@@ -193,6 +199,45 @@ actor LiveTVChannelCatalogStore {
             }
             try execute("COMMIT")
             return inserted
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+    }
+
+    /// Stores the exact category order delivered by the provider for this staged generation.
+    /// Empty names are ignored; duplicates keep their first delivered position. Older generations
+    /// without rows fall back to first-channel appearance, so existing SQLite files stay valid.
+    func setCategoryOrder(_ names: [String], providerID: UUID, generation: String) throws {
+        try Task.checkCancellation()
+        var seen = Set<String>()
+        let ordered = names.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(10_000)
+        try execute("BEGIN IMMEDIATE")
+        do {
+            let deletion = try prepare("DELETE FROM channel_categories WHERE provider=? AND generation=?")
+            bind(providerID.uuidString, 1, deletion)
+            bind(generation, 2, deletion)
+            guard sqlite3_step(deletion) == SQLITE_DONE else {
+                sqlite3_finalize(deletion)
+                throw StoreError.storage
+            }
+            sqlite3_finalize(deletion)
+            let insertion = try prepare("""
+                INSERT OR IGNORE INTO channel_categories(provider,generation,ordinal,name)
+                VALUES(?,?,?,?)
+                """)
+            defer { sqlite3_finalize(insertion) }
+            for (ordinal, name) in ordered.enumerated() {
+                if ordinal.isMultiple(of: 1_024) { try Task.checkCancellation() }
+                sqlite3_reset(insertion)
+                sqlite3_clear_bindings(insertion)
+                bind(providerID.uuidString, 1, insertion)
+                bind(generation, 2, insertion)
+                sqlite3_bind_int64(insertion, 3, sqlite3_int64(ordinal))
+                bind(name, 4, insertion)
+                guard sqlite3_step(insertion) == SQLITE_DONE else { throw StoreError.storage }
+            }
+            try execute("COMMIT")
         } catch {
             try? execute("ROLLBACK")
             throw error
@@ -744,9 +789,22 @@ actor LiveTVChannelCatalogStore {
 
     func categories(providerID: UUID) -> [(name: String, count: Int)] {
         guard let statement = try? prepare("""
-            SELECT i.category,COUNT(*),MIN(i.ordinal) FROM channel_items i JOIN channel_active a
-              ON i.provider=a.provider AND i.generation=a.generation
-            WHERE i.provider=? GROUP BY i.category ORDER BY MIN(i.ordinal)
+            WITH active AS (SELECT generation FROM channel_active WHERE provider=?1),
+            ordered AS (
+              SELECT name, ordinal FROM channel_categories
+              WHERE provider=?1 AND generation=(SELECT generation FROM active)
+            ),
+            grouped AS (
+              SELECT category AS name, COUNT(*) AS channel_count, MIN(ordinal) AS first_ordinal
+              FROM channel_items
+              WHERE provider=?1 AND generation=(SELECT generation FROM active)
+              GROUP BY category
+            )
+            SELECT g.name, g.channel_count
+            FROM grouped g
+            LEFT JOIN ordered o ON o.name=g.name
+            ORDER BY CASE WHEN o.ordinal IS NULL THEN 1 ELSE 0 END,
+                     o.ordinal, g.first_ordinal, g.name
             """) else { return [] }
         defer { sqlite3_finalize(statement) }
         bind(providerID.uuidString, 1, statement)
@@ -770,6 +828,10 @@ actor LiveTVChannelCatalogStore {
     // per category. All three use the same active generation in the same SQLite statement.
     static let categorySummarySQL = """
         WITH active AS (SELECT generation FROM channel_active WHERE provider=?1),
+        ordered AS (
+          SELECT name, ordinal FROM channel_categories
+          WHERE provider=?1 AND generation=(SELECT generation FROM active)
+        ),
         grouped AS (
           SELECT category,COUNT(*) AS channel_count,MIN(ordinal) AS first_ordinal
           FROM channel_items WHERE provider=?1 AND generation=(SELECT generation FROM active)
@@ -782,12 +844,15 @@ actor LiveTVChannelCatalogStore {
         )
         SELECT g.category,g.channel_count,COALESCE(f.favorite_count,0),
                i.id,i.guide_id,i.name,i.stream_url,i.logo_url,i.stream_id
-        FROM grouped g LEFT JOIN favorites f ON f.category=g.category
+        FROM grouped g
+        LEFT JOIN ordered o ON o.name=g.category
+        LEFT JOIN favorites f ON f.category=g.category
         LEFT JOIN channel_items i ON i.provider=?1 AND i.generation=(SELECT generation FROM active)
           AND i.ordinal=(SELECT logo.ordinal FROM channel_items logo WHERE logo.provider=?1
             AND logo.generation=(SELECT generation FROM active) AND logo.category=g.category
             AND logo.logo_url IS NOT NULL ORDER BY logo.ordinal LIMIT 1)
-        ORDER BY g.first_ordinal
+        ORDER BY CASE WHEN o.ordinal IS NULL THEN 1 ELSE 0 END,
+                 o.ordinal, g.first_ordinal, g.category
         """
 
     #if KYRO_SPORTS_SQLITE_CATEGORY_TESTS
@@ -972,6 +1037,7 @@ actor LiveTVChannelCatalogStore {
             guard result == SQLITE_DONE else { throw StoreError.storage }
             guard let last = ids.last else {
                 try await pruneOrphanArchiveRows()
+                try await pruneOrphanCategoryRows()
                 return
             }
             cursor = last
@@ -1008,10 +1074,25 @@ actor LiveTVChannelCatalogStore {
         }
     }
 
+    /// Category-order rows of inactive generations, 1,024 per transaction.
+    private func pruneOrphanCategoryRows() async throws {
+        while true {
+            try Task.checkCancellation()
+            try execute("""
+                DELETE FROM channel_categories WHERE rowid IN (
+                  SELECT c.rowid FROM channel_categories c WHERE NOT EXISTS (
+                    SELECT 1 FROM channel_active a WHERE a.provider=c.provider AND a.generation=c.generation
+                  ) LIMIT 1024)
+                """)
+            guard sqlite3_changes(database) == 1024 else { return }
+            await Task.yield()
+        }
+    }
+
     func remove(providerID: UUID) throws {
         try execute("BEGIN IMMEDIATE")
         do {
-            for table in ["channel_active", "channel_favorites", "channel_items", "channel_archive"] {
+            for table in ["channel_active", "channel_favorites", "channel_categories", "channel_items", "channel_archive"] {
                 let statement = try prepare("DELETE FROM \(table) WHERE provider=?")
                 bind(providerID.uuidString, 1, statement)
                 let result = sqlite3_step(statement)

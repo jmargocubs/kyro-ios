@@ -24,6 +24,8 @@ enum Route: Hashable {
     // Main tabs
     case search
     #if os(iOS)
+    /// Sidebar Discover: every discover shelf the server offers, without the request queue.
+    case discover
     /// Public activity of the Letterboxd members the user picked.
     case letterboxd
     #endif

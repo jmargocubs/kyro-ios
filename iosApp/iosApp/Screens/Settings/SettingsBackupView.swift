@@ -53,6 +53,26 @@ struct SettingsBackupView: View {
                 .listRowBackground(Color.siloGroupedCell)
             }
             backupSection
+            Section {
+                NavigationLink {
+                    KyroDirectSyncPairingView()
+                } label: {
+                    Label("Pair with Apple TV", systemImage: "qrcode.viewfinder")
+                }
+                .accessibilityIdentifier("settingsBackup.directSyncPair")
+
+                NavigationLink {
+                    KyroDirectSyncPreviewView()
+                } label: {
+                    Label("Preview transfer to Apple TV", systemImage: "tv.and.iphone")
+                }
+                .accessibilityIdentifier("settingsBackup.directSyncPreview")
+            } header: {
+                Text("Direct Sync")
+            } footer: {
+                Text("Pairing verifies both devices over an encrypted local connection. Snapshot transfer is not enabled yet; the separate walkthrough is demo-only.")
+            }
+            .listRowBackground(Color.siloGroupedCell)
             restoreSection
             #if KYRO_ROOMS_EXPERIMENTAL || KYRO_PERSONAL_BUILD
             Section {

@@ -9,6 +9,10 @@ enum RequestsRouteVisibility {
         switch route {
         case .requestsHub, .myRequests, .requestDetail, .requestDiscoverRow:
             return true
+        #if os(iOS)
+        case .discover:
+            return true
+        #endif
         default:
             return false
         }

@@ -27,6 +27,16 @@ enum LiveTVBrowserScrollPolicy {
     }
 }
 
+/// Build 170: a temporary channel-search query must not stick after playback starts, after
+/// leaving the browser, or after an explicit cancel. Category and Favorites filters are preserved.
+enum LiveTVBrowserSearchPolicy {
+    static func shouldClearAfterSelection(selectedChannelID: String, activeChannelID: String?,
+                                          isSearching: Bool) -> Bool {
+        guard isSearching, let activeChannelID else { return false }
+        return activeChannelID == selectedChannelID
+    }
+}
+
 /// Build 82: the browsing state behind Live TV Home's Categories page and channel browser.
 ///
 /// Live TV Home lives inside the Live TV tab, beneath the shell's `NavigationStack`. Categories and
@@ -323,6 +333,17 @@ final class LiveTVBrowseModel {
         selectedCategory = nil
         favoritesOnly = false
         resetBrowserListPosition()
+    }
+
+    /// Clears only the temporary query after a successful channel selection. The selected
+    /// category, Favorites choice and playback are untouched; the same list returns to its top.
+    func clearTemporarySearchAfterChannelSelection() {
+        guard !searchText.isEmpty || isSearchPresented else { return }
+        browsingContextToRestore = nil
+        isSearchPresented = false
+        if !searchText.isEmpty { searchText = "" }
+        resetBrowserListPosition()
+        updateSearch()
     }
 
     /// Clears the shared list `ScrollPosition` so a new category cannot inherit another list's offset.
@@ -1026,7 +1047,14 @@ struct LiveTVChannelBrowserScreen: View {
     private func channelRow(_ channel: LiveTVChannel) -> some View {
         HStack(spacing: 12) {
             Button {
-                service.choose(channel, from: .list)
+                let wasSearching = !browse.searchText.isEmpty || browse.isSearchPresented
+                let selected = service.choose(channel, from: .list)
+                if LiveTVBrowserSearchPolicy.shouldClearAfterSelection(
+                    selectedChannelID: channel.id,
+                    activeChannelID: selected ? service.presentation.activeChannel?.id : nil,
+                    isSearching: wasSearching) {
+                    browse.clearTemporarySearchAfterChannelSelection()
+                }
             } label: {
                 HStack(spacing: 12) {
                     LiveTVChannelLogo(channel: channel, size: CGSize(width: 52, height: 42))

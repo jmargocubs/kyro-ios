@@ -33,6 +33,7 @@ final class KyroSidebarNavigator {
         if let global = destination.global { return kyroUnpinnedRoute(for: global) }
         switch destination {
         case .search: return .search
+        case .discover: return .discover
         case .downloads: return .secondaryDestination(.app(.downloads))
         case .calendar: return .secondaryDestination(.app(.calendar))
         case .requests: return .requestsHub
@@ -47,6 +48,7 @@ final class KyroSidebarNavigator {
     static func item(for route: Route) -> KyroSidebarItemID? {
         switch route {
         case .search, .secondaryDestination(.app(.search)): return .destination(.search)
+        case .discover: return .destination(.discover)
         case .settings, .secondaryDestination(.app(.settings)): return .destination(.settings)
         case .requestsHub, .secondaryDestination(.app(.requests)): return .destination(.requests)
         case .liveTV: return .destination(.liveTV)

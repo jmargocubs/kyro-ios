@@ -192,6 +192,10 @@ final class LiveTVService {
     @ObservationIgnored private var sportsAssociations = KyroSportsAssociationCache()
     @ObservationIgnored private(set) lazy var sportsManualLearning = KyroSportsManualLearning()
     @ObservationIgnored private var upcomingSportsLookups = KyroSportsUpcomingLookupCache<SportsCandidateLookup>()
+    /// Scoped, bounded pregame summary cache and the summaries currently visible to Sports Hub.
+    /// Summaries carry counts/status only; a tap still uses the live matching path.
+    @ObservationIgnored private var pregameCache = KyroSportsPregameCacheStore()
+    private(set) var upcomingPregameEntries: [KyroGameID: KyroSportsPregameCacheEntry] = [:]
     /// Build 165: catch-up capability, listings and verification. Created on first use.
     @ObservationIgnored private(set) lazy var archive = LiveTVArchiveCenter(service: self)
     @ObservationIgnored private var sportsPrepare: (token: UUID, finished: Bool)?
@@ -261,6 +265,7 @@ final class LiveTVService {
             selectedProviderID = saved.first?.id
             #if os(iOS)
             for provider in saved {
+                LiveTVCategoryPreferences.normalizeLegacyOrder(providerID: provider.id, from: defaults)
                 hiddenCategoriesByProvider[provider.id] = LiveTVCategoryPreferences.load(providerID: provider.id, from: defaults).hidden
             }
             #endif
@@ -1163,17 +1168,28 @@ final class LiveTVService {
         }
 
         var categoryNames: [String: String] = [:]
+        var categoryOrder: [String] = []
         if let categoryURL = try? XtreamURLBuilder.apiURL(server: server, username: username, password: password,
                                                           action: "get_live_categories"),
            let categoryData = try? await fetch(categoryURL, maximumBytes: 4 * 1024 * 1024) {
-            categoryNames = await Task.detached(priority: .utility) {
-                guard let records = try? XtreamResponseParser.categories(from: categoryData) else { return [:] }
-                return Dictionary(records.compactMap { record in
+            let parsed = await Task.detached(priority: .utility) {
+                () -> (names: [String: String], order: [String]) in
+                guard let records = try? XtreamResponseParser.categories(from: categoryData) else {
+                    return ([:], [])
+                }
+                var names: [String: String] = [:]
+                var order: [String] = []
+                var seenNames = Set<String>()
+                for record in records {
                     guard let id = record.categoryID, let name = record.categoryName,
-                          !id.isEmpty, !name.isEmpty else { return nil }
-                    return (id, name)
-                }, uniquingKeysWith: { first, _ in first })
+                          !id.isEmpty, !name.isEmpty else { continue }
+                    if names[id] == nil { names[id] = name }
+                    if seenNames.insert(name).inserted { order.append(name) }
+                }
+                return (names, order)
             }.value
+            categoryNames = parsed.names
+            categoryOrder = parsed.order
         }
 
         let streamsURL = try XtreamURLBuilder.apiURL(server: server, username: username, password: password,
@@ -1184,7 +1200,7 @@ final class LiveTVService {
             try await LiveTVChannelCatalogImporter.stageXtream(
                 data: streamsData, providerID: providerID, in: store, server: server,
                 username: username, password: password, outputFormats: outputFormats,
-                categories: categoryNames, limit: channelLimit
+                categories: categoryNames, categoryOrder: categoryOrder, limit: channelLimit
             )
         }
         let imported = try await withTaskCancellationHandler {
@@ -1558,16 +1574,18 @@ final class LiveTVService {
     }
 
     /// A channel was chosen in the list or the guide. Opens the player, or retunes the Picture in
-    /// Picture window in place.
-    func choose(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) {
+    /// Picture window in place. Returns false when visibility, stream validation or a restore
+    /// refused the selection, so callers only clear temporary search state on a real selection.
+    @discardableResult
+    func choose(_ channel: LiveTVChannel, from presenter: LiveTVPresenter) -> Bool {
         #if os(iOS)
-        guard isChannelVisible(channel) else { return }
+        guard isChannelVisible(channel) else { return false }
         #endif
         let startupTrace = LiveTVStartupTrace(channelID: channel.id,
                                               backend: activeEPGStorageMode == .sqlite ? "sqlite" : "memory",
                                               kind: playerSession.controller.holdsAudio ? .channelSwitch : .fresh)
         startupTrace.record("channel_tap_received")
-        guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return }
+        guard isPlayable(channel) else { startupTrace.record("playback_failed"); rejectCachedPlayback(); return false }
         startupTrace.record("stream_url_available_and_validated")
         refreshShortEPGAfterJoin(for: channel)
         // Ordinary Live TV playback never carries a Sports Hub event's Other Streams.
@@ -1575,6 +1593,7 @@ final class LiveTVService {
         if sportsPlaybackIsActive { cancelSportsPlayback(); sportsPlayback.ordinaryPlaybackStarted() }
         #endif
         let selection = presentation.select(channel, from: presenter)
+        if selection == .ignored { return false }
         if selection == .playInPlace {
             playerSession.play(channel, startupTrace: startupTrace)
         } else if selection == .present {
@@ -1595,6 +1614,7 @@ final class LiveTVService {
             pendingStartupTraces = [channel.id: startupTrace]
             #endif
         }
+        return true
     }
 
     #if os(iOS)
@@ -1821,20 +1841,85 @@ final class LiveTVService {
         }
     }
 
+    private var sportsAccountScopeKey: String {
+        let server = ServerRegistry.shared.activeServerId ?? "local"
+        let profile = ServerRegistry.shared.activeProfileId ?? "none"
+        return String("\(server)|\(profile)".prefix(160))
+    }
+
+    private func pregameScope(for revision: KyroSportsLiveNowRevision) -> KyroSportsPregameCacheScope {
+        KyroSportsPregameCacheScope(account: sportsAccountScopeKey, providerID: revision.providerID,
+                                    catalogRevision: revision.catalogRevision,
+                                    guideGeneration: revision.guideGeneration)
+    }
+
+    private func publishCachedPregameSummaries(for games: [KyroSportsGame], now: Date) {
+        guard case .ready(let revision) = liveNowAvailability else { return }
+        let scope = pregameScope(for: revision)
+        pregameCache.synchronize(scope: scope, games: games, now: now)
+        var entries: [KyroGameID: KyroSportsPregameCacheEntry] = [:]
+        for game in games where game.status.isScheduled {
+            if let entry = pregameCache.entry(for: game, scope: scope, now: now) { entries[game.id] = entry }
+        }
+        if upcomingPregameEntries != entries { upcomingPregameEntries = entries }
+    }
+
+    /// The fresh cached pregame status for one event, if it belongs to the current account,
+    /// provider, catalog/guide generations and unchanged schedule. Never permits playback.
+    func pregameSummary(for game: KyroSportsGame, now: Date = .now) -> KyroSportsPregameSummary? {
+        guard game.status.isScheduled, !game.isStartTimeTBD,
+              case .ready(let revision) = liveNowAvailability else { return nil }
+        let scope = pregameScope(for: revision)
+        guard let entry = upcomingPregameEntries[game.id],
+              entry.scope == scope,
+              entry.scheduleSignature == KyroSportsPregameCache.signature(of: game),
+              entry.computedAt <= now, now < entry.validUntil else { return nil }
+        return entry.summary
+    }
+
+    /// Records a pregame classification from an existing match result, updating the scoped
+    /// persistent cache and visible summaries when the event is still scheduled.
+    @discardableResult
+    func recordPregameSummary(for game: KyroSportsGame, result: KyroSportsStreamMatchResult,
+                              now: Date = .now) -> KyroSportsPregameSummary {
+        let summary = KyroSportsPregamePolicy.summary(for: game, result: result, now: now)
+        guard game.status.isScheduled, !result.indexWasCancelled,
+              case .ready(let revision) = liveNowAvailability else { return summary }
+        let scope = pregameScope(for: revision)
+        if let entry = pregameCache.store(summary, for: game, scope: scope, now: now) {
+            if upcomingPregameEntries[game.id] != entry { upcomingPregameEntries[game.id] = entry }
+        }
+        return summary
+    }
+
     /// Invoked only by the visible Sports Hub task. Sequential utility reads of the
-    /// already-ready SQLite generation; no playlist/guide refresh or player work.
+    /// already-ready SQLite generation; no playlist/guide refresh, player work or stream probe.
+    /// A fresh persisted summary is a cache hit and skips both lookup warming and matching.
     func warmUpcomingSports(_ games: [KyroSportsGame], now: Date) async {
         guard case .ready(let revision) = liveNowAvailability,
               channelStoreFreshProviderIDs.contains(revision.providerID), !sportsPlayback.isBusy else { return }
-        for game in KyroSportsUpcomingLookupCache<SportsCandidateLookup>.targets(in: games, now: now) {
+        let targets = KyroSportsPregameRefreshPolicy.targets(in: games, now: now)
+        publishCachedPregameSummaries(for: targets, now: now)
+        for game in targets {
             guard !Task.isCancelled, !sportsPlayback.isBusy,
                   case .ready(let current) = liveNowAvailability, current == revision else { return }
-            if upcomingSportsLookups.value(for: game, revision: revision, now: now) != nil { continue }
-            var request = KyroSportsStreamMatchRequest(game: game, now: now)
-            request.useIntelligence = true
-            guard let lookup = await sportsChannelIndex(for: revision.providerID, request: request, priority: .utility),
-                  !Task.isCancelled, case .ready(let latest) = liveNowAvailability, latest == revision else { return }
-            upcomingSportsLookups.store(lookup, for: game, revision: revision, now: now)
+            let scope = pregameScope(for: revision)
+            if pregameCache.entry(for: game, scope: scope, now: now) != nil { continue }
+            if upcomingSportsLookups.value(for: game, revision: revision, now: now) == nil {
+                var request = KyroSportsStreamMatchRequest(game: game, now: now)
+                request.useIntelligence = true
+                guard let lookup = await sportsChannelIndex(for: revision.providerID, request: request, priority: .utility),
+                      !Task.isCancelled, !sportsPlayback.isBusy,
+                      case .ready(let latest) = liveNowAvailability, latest == revision else { return }
+                upcomingSportsLookups.store(lookup, for: game, revision: revision, now: now)
+            }
+            guard let result = await liveNowMatches(for: game, now: now),
+                  !Task.isCancelled, !sportsPlayback.isBusy,
+                  case .ready(let latest) = liveNowAvailability, latest == revision else { return }
+            let summary = KyroSportsPregamePolicy.summary(for: game, result: result, now: now)
+            if let entry = pregameCache.store(summary, for: game, scope: pregameScope(for: latest), now: now) {
+                if upcomingPregameEntries[game.id] != entry { upcomingPregameEntries[game.id] = entry }
+            }
         }
     }
 

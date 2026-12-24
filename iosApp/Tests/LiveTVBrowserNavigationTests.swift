@@ -111,6 +111,17 @@ final class LiveTVBrowserNavigationTests: XCTestCase {
         XCTAssertFalse(home.shouldPresentBrowser)
     }
 
+    func testTemporarySearchClearsOnlyAfterSuccessfulChannelSelection() {
+        XCTAssertTrue(LiveTVBrowserSearchPolicy.shouldClearAfterSelection(
+            selectedChannelID: "a", activeChannelID: "a", isSearching: true))
+        XCTAssertFalse(LiveTVBrowserSearchPolicy.shouldClearAfterSelection(
+            selectedChannelID: "a", activeChannelID: "b", isSearching: true))
+        XCTAssertFalse(LiveTVBrowserSearchPolicy.shouldClearAfterSelection(
+            selectedChannelID: "a", activeChannelID: "a", isSearching: false))
+        XCTAssertFalse(LiveTVBrowserSearchPolicy.shouldClearAfterSelection(
+            selectedChannelID: "a", activeChannelID: nil, isSearching: true))
+    }
+
     func testGuideAndTabSwitchingDoNotTouchTheBrowserFlag() {
         // The Guide is its own push (`isShowingGuide`); Home stays Home when it opens.
         var model = Model()

@@ -168,7 +168,7 @@ struct KyroRoomSidebarGroup: Equatable, Identifiable, Sendable {
             destinations.filter { row in members.contains(row) && !(row.global.map(isHidden) ?? false) }
         }
         return [
-            Self(title: nil, destinations: rows([.home, .search]), holdsLibraries: false),
+            Self(title: nil, destinations: rows([.home, .search, .discover]), holdsLibraries: false),
             Self(title: KyroRoom.watch.title,
                  destinations: rows([.forYou, .movies, .series, .favorites, .calendar, .requests, .watchParty, .letterboxd]),
                  holdsLibraries: true),

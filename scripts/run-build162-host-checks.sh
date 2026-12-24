@@ -27,10 +27,12 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV_HOST_TESTS -D KYRO_CHANNEL_
   -parse-as-library -Onone -o "$OUTPUT/build162" \
   iosApp/Tests/KyroBuild162HostChecks.swift \
   iosApp/Tests/KyroBuild162SportsHostChecks.swift \
+  iosApp/Tests/KyroLiveTVCategoryOrderHostChecks.swift \
   "$OUTPUT/LegacyLiveTVPagedChannelModel.swift" \
   "$OUTPUT/LiveTVModels.swift" \
   "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline}.swift \
-  "$LIVE"/LiveTV{PagedChannelModel,ChannelCatalogStore,PlayerChromeLayout,EventChannel}.swift \
+  "$LIVE"/LiveTV{PagedChannelModel,ChannelCatalogStore,ChannelCatalogImporter,ChannelSnapshot,CategoryOrder,PlayerChromeLayout,EventChannel}.swift \
+  "$LIVE"/XtreamJSONStreamScanner.swift \
   "$LIVE"/Home/LiveTVHomeLayout.swift \
   "$LIVE"/EPG/*.swift "$LIVE"/LiveTVChannelSearchIndex.swift \
   "$SPORTS"/Playback/KyroSports{PlaybackCoordinator,StreamPresentation}.swift \

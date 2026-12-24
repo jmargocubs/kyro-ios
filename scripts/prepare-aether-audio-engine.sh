@@ -5,6 +5,7 @@ root="$(cd "$(dirname "$0")/.." && pwd -P)"
 checkout="$root/Packages/AetherEngine"
 patch="$root/Packages/Patches/aether-audio-only-pcm.patch"
 video_patch="$root/Packages/Patches/aether-musicchoice-video.patch"
+resume_patch="$root/Packages/Patches/aether-pip-interruption-resume.patch"
 revision=f470d8dc610537929c83ef31877287e9d2ad9d28
 upstream=https://github.com/Silo-Server/AetherEngine
 
@@ -15,6 +16,7 @@ if [[ ! -e "$checkout" && ! -L "$checkout" ]]; then
     git -C "$checkout" checkout --quiet --detach "$revision"
     git -C "$checkout" apply --index "$patch"
     git -C "$checkout" apply --index "$video_patch"
+    git -C "$checkout" apply --index "$resume_patch"
 fi
 
 scratch="$(mktemp -d)"
@@ -23,6 +25,7 @@ trap 'rm -f -- "$index" "$index.lock"; rmdir -- "$scratch"' EXIT
 GIT_INDEX_FILE="$index" git -C "$checkout" read-tree "$revision"
 GIT_INDEX_FILE="$index" git -C "$checkout" apply --cached "$patch"
 GIT_INDEX_FILE="$index" git -C "$checkout" apply --cached "$video_patch"
+GIT_INDEX_FILE="$index" git -C "$checkout" apply --cached "$resume_patch"
 expected="$(GIT_INDEX_FILE="$index" git -C "$checkout" write-tree)"
 
 if [[ -L "$checkout" || ! -d "$checkout/.git" ]] ||

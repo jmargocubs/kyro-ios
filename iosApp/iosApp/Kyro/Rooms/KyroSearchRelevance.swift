@@ -139,6 +139,19 @@ extension Sequence {
         }
         return groups.sorted { $0.key > $1.key }.flatMap(\.value)
     }
+
+    /// Keeps the first element for each ID in source order, up to `limit`.
+    func unique(by id: (Element) -> String, limit: Int) -> [Element] {
+        guard limit > 0 else { return [] }
+        var seen = Set<String>()
+        var result: [Element] = []
+        result.reserveCapacity(Swift.min(limit, underestimatedCount))
+        for element in self where seen.insert(id(element)).inserted {
+            result.append(element)
+            if result.count == limit { break }
+        }
+        return result
+    }
 }
 
 /// The groups of results "All" lists, in their usual order.

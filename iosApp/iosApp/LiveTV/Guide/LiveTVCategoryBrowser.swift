@@ -575,7 +575,8 @@ struct LiveTVCategoryBrowserPage: View {
             }
         }
         .sheet(isPresented: $showingManage) {
-            NavigationStack { LiveTVManageCategoriesView(categories: Self.unique(directory.categories), preferences: $preferences) }
+            NavigationStack { LiveTVManageCategoriesView(categories: Self.unique(directory.categories),
+                                                          preferences: $preferences, providerID: providerID) }
         }
         .sheet(isPresented: $showingDiagnostics) { LiveTVNavigationDiagnosticsView() }
         .accessibilityIdentifier("liveTVCategoriesPage")
@@ -648,9 +649,11 @@ struct LiveTVCategoryBrowserPage: View {
         let matching = visible.filter { LiveTVCategorySearch.matches($0, query: searchTokens) }
         let pinned = preferences.availablePinned(in: matching)
         let recent = isSearching ? [] : preferences.availableRecent(in: matching)
-        let excluded = Set(pinned + recent)
+        let recentSet = Set(recent)
+        let remaining = preferences.effectiveUnpinnedOrder(in: matching, providerID: providerID)
+            .filter { !recentSet.contains($0) }
         let next = LiveTVGuideCategoryPickerModel.Projection(frequent: pinned + recent,
-                                                              remaining: matching.filter { !excluded.contains($0) })
+                                                              remaining: remaining)
         if next != projection { projection = next }
     }
 
@@ -904,8 +907,10 @@ struct LiveTVManageCategoriesView: View {
     let categories: [String]
     @Binding var preferences: LiveTVCategoryPreferences
     var offersProviderOrderEditing = false
+    var providerID: UUID? = nil
     @Environment(\.dismiss) private var dismiss
     private var availablePins: [String] { preferences.pinned.filter { categories.contains($0) } }
+    private var orderingProviderID: UUID? { providerID ?? LiveTVService.shared.selectedProviderID }
 
     var body: some View {
         List {
@@ -924,10 +929,13 @@ struct LiveTVManageCategoriesView: View {
             }
             if offersProviderOrderEditing {
                 Section("Unpinned — drag to reorder") {
-                    ForEach(preferences.orderedUnpinned(in: categories), id: \.self) { name in
+                    ForEach(preferences.effectiveUnpinnedOrder(in: categories, providerID: orderingProviderID), id: \.self) { name in
                         Text(verbatim: name)
                     }
-                    .onMove { preferences.moveUnpinned(in: categories, from: $0, to: $1) }
+                    .onMove { source, destination in
+                        preferences.moveUnpinnedCustomizingOrder(in: categories, from: source, to: destination,
+                                                                 providerID: orderingProviderID)
+                    }
                 }
             }
             Section("Categories") {
@@ -969,6 +977,7 @@ struct LiveTVManageCategoriesView: View {
                 Button("Reset Appearance and Organization") {
                     preferences.appearance = .hybrid
                     preferences.grouping = .provider
+                    preferences.useProviderCategoryOrder(providerID: orderingProviderID)
                 }
             }
         }

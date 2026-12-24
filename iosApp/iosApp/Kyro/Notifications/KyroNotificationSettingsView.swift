@@ -869,6 +869,41 @@ struct KyroSportsAlertMenu: View {
     }
 }
 
+/// An explicit label for the same one-time local game reminder. Shown in Event Details' pregame
+/// area and the upcoming-streams sheet; permission and scheduling stay in KyroNotifications.
+struct KyroSportsNotifyMeButton: View {
+    let game: KyroSportsGame
+    private var center: KyroNotifications { .shared }
+
+    var body: some View {
+        let existing = center.reminder(game: game.id.stringValue)
+        if game.status == .scheduled, !game.isStartTimeTBD, let start = game.startTime, start > Date() {
+            Menu {
+                Text("One-time local reminder. Schedule updates refresh when Kyro runs; background timing is best-effort.")
+                ForEach([0, 15, 30, 60], id: \.self) { lead in
+                    Button(KyroNotificationAreaSections.lead(lead)) {
+                        Task {
+                            if let existing { center.removeReminder(existing.id) }
+                            await center.addReminder(center.gameReminder(game, lead: lead), category: .sportsUpcoming)
+                        }
+                    }
+                }
+                if let existing {
+                    Button("Cancel Game Reminder", systemImage: "bell.slash", role: .destructive) { center.removeReminder(existing.id) }
+                }
+            } label: {
+                Label(existing == nil ? "Notify Me" : "Reminder Set · \(KyroNotificationAreaSections.lead(existing?.leadMinutes ?? 0))",
+                      systemImage: existing == nil ? "bell" : "bell.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("kyroSportsNotifyMe")
+            .modifier(KyroNotificationProblemAlert())
+        }
+    }
+}
+
 /// Series details › More: follow a series for new-episode alerts.
 struct KyroSeriesNotifyButton: View {
     let contentID: String

@@ -56,9 +56,10 @@ struct KyroSportsEventPreview: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var matches: [KyroSportsStreamMatch] = []
-    @State private var upcomingBroadcasts: [KyroSportsUpcomingBroadcastRow] = []
+    @State private var upcomingBroadcasts: [KyroSportsPregameMatchRow] = []
+    @State private var pregameSummary: KyroSportsPregameSummary?
     private var visibleMatches: [KyroSportsStreamMatch] { matches.filter { service.isChannelVisible($0.channel) } }
-    private var visibleUpcomingBroadcasts: [KyroSportsUpcomingBroadcastRow] {
+    private var visibleUpcomingBroadcasts: [KyroSportsPregameMatchRow] {
         upcomingBroadcasts.filter { service.isChannelVisible($0.match.channel) }
     }
     @State private var isChecking = false
@@ -145,17 +146,20 @@ struct KyroSportsEventPreview: View {
         .task(id: matchKey) {
             matches = []
             upcomingBroadcasts = []
+            pregameSummary = nil
             isChecking = false
             let key = matchKey
             guard (mode == .upcoming || mode == .live), let revision = key.revision else { return }
             isChecking = true
-            let result = await service.liveNowMatches(for: game, now: .now)
+            let now = Date()
+            let result = await service.liveNowMatches(for: game, now: now)
             guard !Task.isCancelled, matchKey == key,
                   case .ready(let current) = service.liveNowAvailability,
                   current == revision else { return }
             if let result {
                 if mode == .upcoming {
-                    upcomingBroadcasts = KyroSportsUpcomingBroadcastPolicy.rows(from: result)
+                    upcomingBroadcasts = KyroSportsPregamePolicy.rows(from: result, game: game, now: now)
+                    pregameSummary = service.recordPregameSummary(for: game, result: result, now: now)
                 } else {
                     matches = KyroSportsEventPreviewPolicy.liveStreams(from: result)
                 }
@@ -163,7 +167,8 @@ struct KyroSportsEventPreview: View {
             isChecking = false
         }
         .sheet(isPresented: $isShowingUpcomingStreams) {
-            KyroSportsUpcomingStreamsSheet(game: game, rows: visibleUpcomingBroadcasts, isChecking: isChecking)
+            KyroSportsUpcomingStreamsSheet(game: game, rows: visibleUpcomingBroadcasts,
+                                           summary: pregameSummary, isChecking: isChecking)
                 .presentationDetents([.medium, .large])
         }
         .accessibilityIdentifier("kyroSportsEventPreview")
@@ -359,6 +364,16 @@ struct KyroSportsEventPreview: View {
                 }
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("kyroSportsUpcomingStreams")
+                if let pregameSummary {
+                    Text(pregameSummary.statusLine)
+                        .font(.caption.weight(.semibold)).foregroundStyle(KyroTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !pregameSummary.listedBroadcasters.isEmpty {
+                        Text("Listed broadcaster: \(pregameSummary.listedBroadcasters.joined(separator: ", "))")
+                            .font(.caption).foregroundStyle(KyroTheme.textSecondary)
+                    }
+                }
+                KyroSportsNotifyMeButton(game: game)
                 Text("Guide listings are tentative. Streams are not tested or playable before the event starts.")
                     .font(.caption).foregroundStyle(KyroTheme.textSecondary)
             } else if isChecking {
@@ -413,7 +428,8 @@ struct KyroSportsEventPreview: View {
 /// playable stream; the normal Live Now flow reevaluates current evidence after start.
 private struct KyroSportsUpcomingStreamsSheet: View {
     let game: KyroSportsGame
-    let rows: [KyroSportsUpcomingBroadcastRow]
+    let rows: [KyroSportsPregameMatchRow]
+    let summary: KyroSportsPregameSummary?
     let isChecking: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -423,10 +439,24 @@ private struct KyroSportsUpcomingStreamsSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(game.away.team.shortName) at \(game.home.team.shortName)")
                         .font(.headline).foregroundStyle(KyroTheme.textPrimary)
+                    if let summary {
+                        Text(summary.statusLine)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(KyroTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !summary.listedBroadcasters.isEmpty {
+                            Text("Scheduled broadcaster: \(summary.listedBroadcasters.joined(separator: ", "))")
+                                .font(.caption).foregroundStyle(KyroTheme.textSecondary)
+                        }
+                        if summary.alternateFeedCount > 0 {
+                            Text("\(summary.alternateFeedCount) alternate feed\(summary.alternateFeedCount == 1 ? "" : "s")")
+                                .font(.caption).foregroundStyle(KyroTheme.textSecondary)
+                        }
+                        KyroSportsNotifyMeButton(game: game)
+                    }
                     if isChecking {
                         ProgressView("Checking your guide…")
                     } else if rows.isEmpty {
-                        Text("No event-specific stream evidence is available yet. This does not establish that the event has no broadcast.")
+                        Text("No event-specific channel evidence is available yet. This does not establish that the event has no broadcast.")
                             .font(.subheadline).foregroundStyle(KyroTheme.textSecondary)
                     } else {
                         ForEach(rows) { row in
@@ -448,7 +478,7 @@ private struct KyroSportsUpcomingStreamsSheet: View {
                             .accessibilityElement(children: .combine)
                         }
                     }
-                    Text("These are schedule/guide hints, not verified playable streams. Kyro rechecks event and stream evidence when you choose to watch after play begins.")
+                    Text("Scheduled broadcaster, verified event association and likely candidate are schedule/guide evidence, not tested playable streams. Kyro rechecks event and stream evidence when you choose to watch after play begins.")
                         .font(.footnote).foregroundStyle(KyroTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                 }
@@ -464,15 +494,16 @@ private struct KyroSportsUpcomingStreamsSheet: View {
         .accessibilityIdentifier("kyroSportsUpcomingStreamsSheet")
     }
 
-    private func status(for row: KyroSportsUpcomingBroadcastRow) -> String {
+    private func status(for row: KyroSportsPregameMatchRow) -> String {
         switch row.evidence {
-        case .expectedInGuide:
-            return "Scheduled in guide · event-specific · stream unverified"
-        case .unconfirmed where row.match.isStale:
-            return "Stale guide evidence · recheck before relying on it"
-        case .unconfirmed:
-            if case .broadcaster = row.match.source { return "Possible broadcaster · this event is not confirmed" }
-            return "Possible event match · not confirmed or tested"
+        case .verifiedAssociation:
+            return row.isAlternateFeed
+                ? "Verified event association · alternate feed · not playable until start"
+                : "Verified event association · not playable until start"
+        case .likelyCandidate:
+            if row.match.isStale { return "Likely candidate · stale guide evidence · not confirmed" }
+            if case .broadcaster = row.match.source { return "Likely candidate · listed broadcaster channel · not confirmed for this event" }
+            return "Likely candidate · not confirmed or tested"
         }
     }
 }

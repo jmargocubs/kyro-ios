@@ -1,53 +1,62 @@
-# Kyro X iOS: opt-in sync design (not enabled)
+# Kyro X cross-platform iCloud sync contract (foundation only)
 
-Local state is authoritative until the user opts in. This design does not add
-a container, entitlement, account discovery, network request, or sync setting.
-Do not use the existing explicit encrypted migration payload: it can include
-Keychain-backed provider credentials. The portable settings backup registry is
-a useful boundary reference, not a cloud transport or blanket allowlist.
+This is the shared iOS/tvOS cloud wire-contract proposal and iOS implementation reference. It does **not** enable cloud reads/writes. The source entitlements currently contain no iCloud/CloudKit container/service capability, and no CloudKit transport exists. Keep the app local-first.
 
-## Proposed v1 schema
+## Signing and identity gate
 
-Use a private, account-scoped namespace for Kyro-owned preferences on iOS/iPadOS.
-An envelope has schema version, namespaced record key, typed value (or delete
-marker), logical revision counter and a random sync-writer UUID. The writer is
-not a hardware ID, account identifier, or email. A strict adapter must reject
-unknown schemas or invalid revisions without updating local state, and must
-only emit the following records:
+- iOS and stable tvOS source configurations have shared App Group/Keychain group identifiers, but those are device-local sharing capabilities, not CloudKit authorization. The published MarqueeTV identity has a separate bundle/storage group.
+- Do not use synchronizable Keychain as a tvOS credential-transfer mechanism. Never put credentials, tokens, provider URLs, stream URLs, private feed URLs, or server settings in cloud records.
+- Before enabling transport, verify a CloudKit container identifier and iCloud capability for both app identifiers, matching provisioning, and whether the actual Nullsign re-sign keeps the needed entitlements. Do not fabricate an entitlement, container, team identity, or provisioning claim. If unavailable, remain local-only and retain manual/file backup paths.
+- A private CloudKit database is Apple-account scoped. The `product` scope therefore needs no separate account identifier. A future `profile` scope may be used only with stable opaque UUIDs supplied by authenticated identity and shared by both clients. Never derive them from a server URL or independently generate per-device IDs. If unavailable, omit that profile-scoped record.
+- Apple's setup requires an active Apple Developer Program membership/admin, the iCloud capability, a registered iCloud container associated with each App ID, and a provisioning profile carrying the capability. Apple says the container name is based on the bundle ID and cannot be renamed/deleted after creation; do not create a container until the owner confirms the intended shared container and app IDs. See [Enabling CloudKit](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app), [Configuring iCloud services](https://developer.apple.com/documentation/Xcode/configuring-icloud-services), and [CloudKit container identity](https://developer.apple.com/documentation/cloudkit/ckcontainer/init(identifier:)).
+- Build 32 is an unsigned IPA listed by Nullsign, not evidence of the signer/profile Feather will apply. No nonsecret repository/catalog source proves that the actual re-signing team/profile preserves the CloudKit container entitlement or can access the same container. The exact installed-signature entitlement check remains pending and cannot be performed here (no device/session, no profile access, and no account changes authorized). Treat CloudKit as unavailable until verified; do not guess a team, profile, container ID, or change an Apple account.
+- **Feasibility audit (2026-12-17):** the checked-in iOS `Silo.entitlements` contains APNs, App Group, and Keychain group entries, but no `com.apple.developer.icloud-*` CloudKit container/service entitlement. `Signing/Rooms.xcconfig` fixes the release bundle identity; it does not declare a CloudKit container. No CloudKit framework transport or container configuration was found in the iOS source. This confirms CloudKit is not configured in the available source, not that the owner's developer account has no container. The published catalog documents its IPAs as unsigned and says users install with their own compatible signing setup; it does not identify that user's signing team/profile or guarantee preservation of new iCloud-container entitlements. Therefore CloudKit-through-Nullsign remains **unverified and not a shippable assumption**. No Apple account, App ID, profile, or signing material was accessed or changed.
+- **Available alternatives and limits:** the existing Silo API-backed settings adapter synchronizes only server-supported settings for a verified Silo server/profile; it is not Apple-account sync, does not provide a general provider/credential transfer, and depends on both devices reaching the same configured server/profile. The existing password-protected migration file is explicit/manual and supports offline transfer but is not continuous sync. The approved Direct Sync direction can securely move an explicitly selected snapshot between foreground devices on the same reachable local network; Bonjour discovery can fail under client isolation/offline conditions, and it cannot provide unattended continuous background sync while devices are apart. Keep retry/skip/manual fallback. No public relay, paid backend, or new cloud service is approved.
 
-| Key | Value | Restore |
-| --- | --- | --- |
-| `radio.libraryGrid` | Boolean, or reset marker | Reset means use the local factory default, not the older synced value. |
-| `radio.favorite.browser/<stationuuid>` | Membership, or deletion marker | Resolve the canonical UUID via the existing public Radio Browser directory when available. Preserve unresolved membership; do not upload name, play count, timestamps, or URLs. A custom source does not qualify merely because it looks like a UUID. |
+## Version 2 envelope
 
-Keep recordings, song/station history, custom-source URLs, provider-scoped IPTV
-favorites, hidden categories, pins, credentials, private URLs, downloads and
-server-owned preferences out of v1. Provider-scoped records require a separately
-reviewed stable identity, migration, deduplication and visibility policy before
-they can enter a schema. There is no tvOS scope.
+Implementation: `iosApp/iosApp/Kyro/Sync/KyroCloudSyncContract.swift`. Keep this file transport-independent so tvOS can mirror the contract without importing iOS UI or storage.
 
-## Conflicts, deletion, and consent
+```json
+{
+  "schemaVersion": 2,
+  "namespaceGeneration": "11111111-2222-4333-8444-555555555555",
+  "scope": { "kind": "product" },
+  "key": "radio.favorite.browser/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "value": { "kind": "membership", "boolean": true },
+  "revision": 1,
+  "observedRevision": null,
+  "writerID": "66666666-7777-4888-8999-aaaaaaaaaaaa"
+}
+```
 
-- Compare revisions per record (not wall-clock timestamps). Use the larger
-  counter; for equal counters prefer a tombstone, then the stable writer
-  UUID ordering. Same exact revision with conflicting values is malformed.
-  Merging committed records should be idempotent and deterministic.
-- Use an atomic record-version precondition for favorite adds: a queued add
-  with an unknown or older baseline cannot overwrite a remote tombstone even
-  if its proposed counter happens to be higher. An intentional re-add must
-  observe that exact tombstone and advance the revision. Do not automatically
-  rebase a queued add onto a tombstone after a write conflict.
-- Retain tombstones in v1; expiry can resurrect an offline replica. Explicit
-  cloud erasure needs a namespace generation change or equivalent stale-writer
-  barrier before connected clients can upload again. Do not conflate erase
-  with opt-out. No automatic erasure or cross-account copying.
-- Opt-out stops reads/writes and cancels in-flight work. Keep local preferences
-  and favorites. Discard staged remote state so a completion from an old
-  consent or account epoch cannot be applied. On first opt-in show the small
-  whitelist and reconcile local data without treating absent records as deletes.
-  Account/container unavailable leaves the app operating in local-only mode.
-- Host prototype in `KyroRadioPremiumPolicyHostChecks.swift` covers convergence,
-  retries, stale adds, explicit re-add, opt-out and malformed payloads. It
-  neither encodes data to disk nor models transport entitlements, account
-  isolation, cloud erasure, or an actual compare-and-set implementation.
-  Those are acceptance gates before turning the service on.
+The other scope form is `{ "kind":"profile", "serverPrincipal":"<opaque UUID>", "account":"<opaque UUID>", "profile":"<opaque UUID>" }`. Keys are canonical, typed allowlist members, never arbitrary setting strings or URLs. Current pilot keys are `radio.libraryGrid` (boolean/reset) and `radio.favorite.browser/<canonical Radio Browser UUID>` (membership/reset; `false` is a retained tombstone). Unknown schema, key, value/key pairing, scope, zero revision, zero writer/generation, invalid UUID, or malformed record is rejected before local mutation. Payloads are bounded to 20,000 records and 2 MiB encoded.
+
+## Merge, deletion, account changes, and consent
+
+- Compare revisions per `(generation, scope, key)`, never wall-clock timestamps. Highest revision wins. At equal revision, a tombstone/reset wins over a live value. Different non-tombstone payloads at the same revision are malformed; identical values use stable writer UUID ordering. Merge is deterministic and idempotent.
+- Canonical output sorts by namespace generation, tagged scope identity, and canonical key, then encodes JSON object keys in sorted order. Equal keys in different scopes therefore remain stable across input order and dictionary iteration.
+- An intentional favorite re-add carries `observedRevision` equal to the exact tombstone revision it observed and advances beyond it. A queued add with missing/older baseline is rejected rather than rebased onto a tombstone, even if its proposed revision is numerically higher. The transport must enforce an atomic record-version precondition; host merge tests alone do not implement CloudKit compare-and-set.
+- A generation is one namespace epoch; never merge different generations. Retain tombstones so offline replicas cannot resurrect deleted entries. A deliberate re-add must observe the tombstone and advance revision. Cloud erasure requires a reviewed generation barrier; opt-out is not erasure.
+- Each asynchronous read/apply captures account and consent epochs. Apply only if both still match; account switch, sign-out, or opt-out invalidates late completion. Opt-out stops/cancels cloud work and preserves all local data. Unavailable account/container means local-only operation and retry/manual fallback, not app startup failure.
+- Reconciliation on first opt-in must not interpret absent cloud records as deletions. Never delete local state on a partial, unavailable, or mismatched cloud response.
+
+## Scope rollout
+
+The owner request includes providers/connections, favorites/categories, Radio/Podcast subscriptions, history, Sports preferences and compatible settings. Do not silently add these to the pilot: each domain needs stable cross-platform IDs, explicit consent, deletion/restore semantics, bounds and migration policy. Credentials, URLs, downloads, server-owned settings, artwork and bulk catalogs are excluded. History needs separate consent. Existing encrypted migration backup is not cloud-safe because it can include Keychain-backed credentials; the file-backup allowlist is a reference, not permission to upload every registered setting.
+
+## Onboarding and truthful progress
+
+The iOS foundation includes account/consent epoch fencing and a progress value whose percentage exists only when a real transport supplies a known, valid count. Settings → Backup & Restore retains the three-record, manually stepped walkthrough explicitly marked **Demo**; it does not scan, connect, access account data, or import anything. Following tvOS lead approval on 2026-12-18, the iOS phone path now includes an actual QR scanner, strict QR/hello validation, named-service Bonjour browse, transcript-bound ECDH/HKDF, AES-GCM frames, and bilateral SAS confirmation. The camera and local-network UI does not imply snapshot restore: export selection, production snapshot construction, consent-aware data adapters, receiver validation, and atomic import remain disabled pending implementation. Progress remains tied to real transport counts; no timer-driven progress or false “restored” status.
+
+## Direct Sync local-network fallback (protocol jointly approved; implementation in progress)
+
+The owner authorized QR-based direct pairing when CloudKit provisioning or sideload capabilities are unavailable. The tvOS lead explicitly approved the complete v1 proposal and canonical fixture on 2026-12-18; the canonical snapshot vector SHA-256 is `b039c171a7b78f065e99f690d7f2d52b0b69ae1cc6af58dfa5ef3b5f80eff089`. The agreed pairing uses a separate `_kyrosync._tcp` service, a 120-second monotonic one-use session, exact QR/hello formats, transcript-bound CryptoKit ECDH/HKDF, specified six-digit SAS, bilateral authenticated confirmation, AES-GCM frames with replay sequencing, and bounded/digested snapshot chunks. Direction byte values, RFC/network-order session UUID header bytes, QR UTC expiry and three failed pre-auth attempts are normative. The tvOS lead owns QR display/receiver; iOS owns scanner/phone confirmation/export. iOS now browses only the QR-named Bonjour service instance, validates the peer's QR-bound key and nonce echo, compares the code locally, and requires phone confirmation before its authenticated confirmation frame. The current screen explicitly states that snapshot transfer is not yet enabled. Frame/chunk codecs and host tests exist, but no snapshot is built or transmitted, and no import is connected.
+
+The iOS `Info.plist` includes `NSLocalNetworkUsageDescription`, `_kyrosync._tcp`, and a camera-use description restricted to user-initiated QR scanning. The camera string is currently English-only; complete standard `silo-translations` localization before release. The local-network copy also needs its normal translation review before release. Apple [TN3179](https://developer.apple.com/documentation/Technotes/tn3179-understanding-local-network-privacy) says iOS Bonjour operations require local-network permission, the usage string, and declared service types; this specific-service design does not use multicast/browse-all. tvOS has no Local Network privacy prompt, but its app still needs the matching Bonjour service declaration. Denial, Wi-Fi client isolation, offline mode, or expired pairing must leave manual/file fallback available.
+
+The direct snapshot proposal uses a separate v1 schema from the secret-free CloudKit v2 records. V1 supports only its listed typed Cloud settings/favorites and separately opted-in Live TV provider/credential records; future domains do not enter v1 implicitly. Silo endpoints are reserved and must remain consent=false/count zero, omitted from v1 export UI; a future schema may transfer only safe server ID/display name/base URL metadata without tokens or credentials. Provider endpoint URL fields reject userinfo, query, or fragment; credentials are separate bounded fields and are included only in the post-SAS AEAD payload after both provider and credential consent. No catalogs/artwork/downloads. Snapshot export/import remains pending: the planned sender must show exact per-kind counts and credentials inclusion, TV validates/stages the entire snapshot and previews it, then commits atomically only after final local approval. The schema approval does not authorize treating pairing success as data transfer.
+
+## Current tests and gaps
+
+`scripts/run-kyro-cloud-sync-contract-checks.sh` exercises strict merge/tombstone rules, malformed scope rejection, idempotence, generation mismatch, deterministic encoding across scopes/input order, size/count limits, stale account/consent epochs and count-backed progress. This is only a host contract test: it does not prove CloudKit compare-and-set, account isolation, transport entitlements, data migration, offline transport behavior, or large-catalog restore. Those remain acceptance gates before enabling a backend.

@@ -71,9 +71,11 @@ xcrun swiftc ${FLAGS[@]+"${FLAGS[@]}"} -D KYRO_STANDALONE_TESTS -D KYRO_SPORTS_R
   "$SPORTS/Matching/KyroSportsExtendedIdentity.swift" \
   iosApp/Tests/KyroSportsIdentityBatch2HostChecks.swift \
   iosApp/Tests/KyroSportsBatch3HostChecks.swift \
+  iosApp/Tests/KyroSportsPregameHostChecks.swift \
   "$SPORTS"/Models/KyroSports{Models,DateBrowsing}.swift \
   "$SPORTS/Models/KyroSportsExtendedSchedule.swift" \
-  "$SPORTS"/Providers/KyroSportsProvider.swift "$SPORTS"/LiveNow/KyroSportsLiveNow.swift
+  "$SPORTS"/Providers/KyroSportsProvider.swift "$SPORTS"/LiveNow/KyroSportsLiveNow.swift \
+  "$SPORTS/LiveNow/KyroSportsPregameMatching.swift"
 if [[ ${1:-} == --sqlite-name || ${1:-} == --sqlite-category ]]; then
   mkdir "$OUTPUT/before" "$OUTPUT/after"
   /usr/bin/time -l "$OUTPUT/ranking" "$1-before" "$OUTPUT/before"

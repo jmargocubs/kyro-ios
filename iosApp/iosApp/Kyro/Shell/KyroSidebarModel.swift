@@ -18,6 +18,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
     case forYou
     case favorites
     case search
+    case discover
     case downloads
     case calendar
     case requests
@@ -41,7 +42,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
         case .podcasts: .podcasts
         case .forYou: .forYou
         case .favorites: .favorites
-        case .search, .downloads, .calendar, .requests, .watchParty, .letterboxd, .settings: nil
+        case .search, .discover, .downloads, .calendar, .requests, .watchParty, .letterboxd, .settings: nil
         }
     }
 
@@ -49,6 +50,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
         switch self {
         case .sports: "Sports Hub"
         case .search: "Search"
+        case .discover: "Discover"
         case .downloads: "Downloads"
         case .calendar: "Calendar"
         case .requests: "Requests"
@@ -62,6 +64,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
     var systemImage: String {
         switch self {
         case .search: "magnifyingglass"
+        case .discover: "sparkles"
         case .downloads: "arrow.down.circle"
         case .calendar: "calendar"
         case .requests: "sparkles.rectangle.stack"
@@ -77,7 +80,7 @@ enum KyroSidebarDestination: String, Codable, CaseIterable, Identifiable, Sendab
 
     /// Shown only while the server or device offers it.
     var isConditional: Bool {
-        self == .downloads || self == .requests || self == .watchParty || self == .letterboxd
+        self == .discover || self == .downloads || self == .requests || self == .watchParty || self == .letterboxd
     }
 }
 

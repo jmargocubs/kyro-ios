@@ -1,0 +1,118 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index dfa4ca5..b23b0c0 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -14,6 +14,13 @@ the public-API contract.
+ 
+ Changes this fork carries on top of upstream.
+ 
++- **A video playing in Picture in Picture gets its audio back after an interruption.**
++  The interruption-ended resume treated every backgrounded app as unsafe for video, so a
++  PiP window had its audio muted by another app and never resumed when the system granted
++  `shouldResume`. A PiP or background-audio native session now counts as safe to resume,
++  and the native path explicitly reactivates `AVAudioSession` before `play()` because a
++  bare `AVPlayerLayer` host has no `AVPlayerViewController` to do it.
++
+ - **Opt-in metadata stills reuse the decoded audio-only session on iOS and macOS.**
+   Bounded keyframe-led video bursts run off the audio worker, without another source connection.
+ 
+diff --git a/Sources/AetherEngine/AetherEngine.swift b/Sources/AetherEngine/AetherEngine.swift
+index ee4e0ec..c7c7f4b 100644
+--- a/Sources/AetherEngine/AetherEngine.swift
++++ b/Sources/AetherEngine/AetherEngine.swift
+@@ -1278,6 +1278,18 @@ public final class AetherEngine: ObservableObject {
+         enabled && (pipActive || state == .playing)
+     }
+ 
++    /// Pure: may an interruption-ended resume run while the app is backgrounded? Audio
++    /// backends hold focus on their own, and a video session kept alive on purpose (PiP or
++    /// allowed background audio) is still seen by the viewer, so the system's shouldResume
++    /// applies to it too. Native video with no PiP and no background audio stays parked.
++    nonisolated static func interruptionResumeIsBackgroundSafe(
++        isBackgrounded: Bool, isAudioBackend: Bool, backgroundPlaybackEnabled: Bool,
++        hasSoftwareHost: Bool, nativeSessionKeptForAudio: Bool
++    ) -> Bool {
++        !isBackgrounded || isAudioBackend
++            || (backgroundPlaybackEnabled && (hasSoftwareHost || nativeSessionKeptForAudio))
++    }
++
+     /// tvOS keepalive: ONLY an active PiP window keeps the app genuinely running in the background (there
+     /// is no tvOS background-audio case for video sessions); everything else keeps the wedge-safe
+     /// unconditional teardown that protects mediaserverd across multi-hour suspensions.
+@@ -8975,10 +8987,19 @@ public final class AetherEngine: ObservableObject {
+                     EngineLog.emit("[AetherEngine] AVAudioSession interruption BEGAN reason=\(reason) resumeArmed=\(self.resumeAfterInterruption) otherAudio=\(session.isOtherAudioPlaying) silenceHint=\(session.secondaryAudioShouldBeSilencedHint)", category: .engine)
+                 } else {
+                     let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
+-                    // Background: only audio backends may resume (video is torn down / must not restart unseen).
++                    // Background: only audio backends or a video session the app deliberately
++                    // keeps alive (PiP, background audio) may resume. A torn-down video must
++                    // not restart unseen.
+                     #if os(iOS)
+-                    let backgroundSafe = !self.isBackgrounded
+-                        || self.audioAVPlayerActive || self.audioHost != nil || self.softwareHost != nil
++                    let backgroundSafe = Self.interruptionResumeIsBackgroundSafe(
++                        isBackgrounded: self.isBackgrounded,
++                        isAudioBackend: self.audioAVPlayerActive || self.audioHost != nil,
++                        backgroundPlaybackEnabled: self.backgroundPlaybackEnabled,
++                        hasSoftwareHost: self.softwareHost != nil,
++                        nativeSessionKeptForAudio: self.pictureInPictureActive
++                            || (self.playbackBackend == .native && self.nativeHost != nil
++                                && self.state == .playing)
++                    )
+                     #else
+                     let backgroundSafe = true
+                     #endif
+@@ -9001,6 +9022,22 @@ public final class AetherEngine: ObservableObject {
+                             EngineLog.emit("[AetherEngine] AE#549: reactivating the renderer audio session before the resume",
+                                            category: .engine)
+                             await self.activateRendererAudioSession()
++                        } else if self.nativeHost != nil {
++                            #if os(iOS)
++                            // A bare AVPlayerLayer host has no AVPlayerViewController to
++                            // reactivate the session after an interruption. Reactivate it
++                            // before play() so a picture that kept running in PiP gets its
++                            // audio back.
++                            EngineLog.emit("[AetherEngine] reactivating the native audio session before the interruption resume",
++                                           category: .engine)
++                            await self.enqueueAudioSessionTransition {
++                                do { try AVAudioSession.sharedInstance().setActive(true) }
++                                catch {
++                                    EngineLog.emit("[AetherEngine] native audio session activation error: \(error)",
++                                                   category: .engine)
++                                }
++                            }.value
++                            #endif
+                         }
+                         // A pause pressed while the session was being reactivated wins.
+                         guard self.userPauseCount == pausesBefore, self.loadGeneration == loadBefore else { return }
+diff --git a/Tests/AetherEngineTests/InterruptionPlayGuardTests.swift b/Tests/AetherEngineTests/InterruptionPlayGuardTests.swift
+index a9a5684..a39197e 100644
+--- a/Tests/AetherEngineTests/InterruptionPlayGuardTests.swift
++++ b/Tests/AetherEngineTests/InterruptionPlayGuardTests.swift
+@@ -143,6 +143,26 @@ struct InterruptionPlayGuardTests {
+         #expect(!f(true, true, true, false), "background-unsafe never plays")
+     }
+ 
++    @Test("background safety allows audio backends and a video session kept alive for PiP or background audio")
++    func backgroundSafeDecision() {
++        let f = AetherEngine.interruptionResumeIsBackgroundSafe
++        #expect(f(isBackgrounded: false, isAudioBackend: false, backgroundPlaybackEnabled: false,
++                  hasSoftwareHost: false, nativeSessionKeptForAudio: false),
++                "foreground always resumes")
++        #expect(f(isBackgrounded: true, isAudioBackend: true, backgroundPlaybackEnabled: false,
++                  hasSoftwareHost: false, nativeSessionKeptForAudio: false),
++                "audio backends resume in the background")
++        #expect(f(isBackgrounded: true, isAudioBackend: false, backgroundPlaybackEnabled: true,
++                  hasSoftwareHost: false, nativeSessionKeptForAudio: true),
++                "a native PiP or background-audio session resumes")
++        #expect(!f(isBackgrounded: true, isAudioBackend: false, backgroundPlaybackEnabled: false,
++                   hasSoftwareHost: false, nativeSessionKeptForAudio: true),
++                "disabled background playback never resumes")
++        #expect(!f(isBackgrounded: true, isAudioBackend: false, backgroundPlaybackEnabled: true,
++                   hasSoftwareHost: false, nativeSessionKeptForAudio: false),
++                "torn-down video stays parked")
++    }
++
+     @Test("pause() counts, so an await in the end path can see it")
+     func pauseIsCounted() throws {
+         let engine = try engine()

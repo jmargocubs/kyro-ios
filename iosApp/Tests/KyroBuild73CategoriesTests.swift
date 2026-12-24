@@ -23,6 +23,50 @@ final class KyroBuild73CategoriesTests: XCTestCase {
         XCTAssertEqual(LiveTVCategoryPreferences.load(providerID: UUID(), from: defaults).orderedUnpinned(in: catalog), catalog)
     }
 
+    func testProviderOrderDefaultAndLegacyUSAFirstVersusUserOverride() throws {
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let provider = UUID()
+        let catalog = ["Sports", "USA | News", "Movies"]
+        var value = LiveTVCategoryPreferences()
+        XCTAssertEqual(value.effectiveUnpinnedOrder(in: catalog, providerID: provider, defaults: defaults), catalog,
+                       "default unpinned order is exact provider order")
+        // An old automatic USA-first record has an order but no explicit-customization marker.
+        value.order = ["USA | News", "Sports", "Movies"]
+        value.save(providerID: provider, to: defaults)
+        LiveTVCategoryPreferences.normalizeLegacyOrder(providerID: provider, from: defaults)
+        let normalized = LiveTVCategoryPreferences.load(providerID: provider, from: defaults)
+        XCTAssertNil(normalized.order, "normalization removes only the old automatic USA-first order")
+        XCTAssertEqual(normalized.orderedUnpinned(in: catalog), catalog,
+                       "the protected default path uses provider order after normalization")
+        // An old stored order that does not look like the automatic one remains a user override.
+        var legacyExplicit = LiveTVCategoryPreferences()
+        legacyExplicit.order = ["Movies", "USA | News", "Sports"]
+        legacyExplicit.save(providerID: provider, to: defaults)
+        LiveTVCategoryPreferences.normalizeLegacyOrder(providerID: provider, from: defaults)
+        XCTAssertEqual(LiveTVCategoryPreferences.load(providerID: provider, from: defaults).orderedUnpinned(in: catalog),
+                       ["Movies", "USA | News", "Sports"],
+                       "a non-automatic stored order remains an explicit user override")
+        // A new drag records the explicit marker and survives reload and refresh.
+        var dragged = LiveTVCategoryPreferences()
+        dragged.moveUnpinnedCustomizingOrder(in: catalog, from: IndexSet(integer: 2), to: 0,
+                                              providerID: provider, defaults: defaults)
+        dragged.save(providerID: provider, to: defaults)
+        let reloaded = LiveTVCategoryPreferences.load(providerID: provider, from: defaults)
+        XCTAssertEqual(reloaded.effectiveUnpinnedOrder(in: catalog + ["New"], providerID: provider, defaults: defaults),
+                       ["Movies", "Sports", "USA | News", "New"])
+        // An explicit user order is not normalized away even if it resembles USA-first.
+        dragged.order = ["USA | News", "Sports", "Movies"]
+        dragged.save(providerID: provider, to: defaults)
+        LiveTVCategoryPreferences.normalizeLegacyOrder(providerID: provider, from: defaults)
+        XCTAssertEqual(LiveTVCategoryPreferences.load(providerID: provider, from: defaults).order,
+                       ["USA | News", "Sports", "Movies"])
+        // Explicit reset returns to provider order.
+        dragged.useProviderCategoryOrder(providerID: provider, defaults: defaults)
+        dragged.save(providerID: provider, to: defaults)
+        XCTAssertEqual(LiveTVCategoryPreferences.load(providerID: provider, from: defaults)
+            .effectiveUnpinnedOrder(in: catalog, providerID: provider, defaults: defaults), catalog)
+    }
+
     func testBuild78PreferencesAndHistory() {
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let providerID = UUID()

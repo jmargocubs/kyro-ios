@@ -70,6 +70,8 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kyro X uses your local network to find Silo servers, and to set up, find, and control Silo on your TV.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kyro X uses the camera only when you choose to scan an Apple TV Direct Sync pairing code.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_silopair._tcp</string>
@@ -78,6 +80,7 @@
 		<string>_silocast-roku._tcp</string>
 		<string>_silo._tcp</string>
 		<string>_kyrolive._tcp</string>
+		<string>_kyrosync._tcp</string>
 	</array>
 	<key>SiloBuildChannel</key>
 	<string>$(SILO_BUILD_CHANNEL)</string>

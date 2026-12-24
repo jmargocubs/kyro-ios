@@ -3841,6 +3841,7 @@ struct MainTabView: View {
         }
         let destinations = sidebar.preferences.visible { destination in
             switch destination {
+            case .discover: RequestsFeatureStore.shared.isEnabled
             case .downloads: DownloadManager.shared.downloadsEnabled
             case .requests: RequestsFeatureStore.shared.isEnabled
             case .watchParty: WatchPartyEntry.isAvailable
@@ -4521,6 +4522,10 @@ struct MainTabView: View {
             #else
             EmptyView()
             #endif
+        #if os(iOS)
+        case .discover:
+            KyroDiscoverView()
+        #endif
         case .requestsHub:
             RequestsHubView()
         case .requestDetail(let mediaType, let tmdbId):

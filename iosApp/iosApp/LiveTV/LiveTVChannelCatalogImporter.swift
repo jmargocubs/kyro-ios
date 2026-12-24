@@ -83,7 +83,7 @@ enum LiveTVChannelCatalogImporter {
         return result.channelCount
     }
 
-    #if os(iOS)
+    #if os(iOS) || KYRO_CHANNEL_HOST_TESTS
     /// Parses and stages an M3U body without constructing a full catalog array. The downloaded
     /// bytes remain the largest transient allocation; the parser retains only deduplication keys
     /// and one 1,024-channel batch until atomic promotion.
@@ -104,6 +104,7 @@ enum LiveTVChannelCatalogImporter {
     static func stageXtream(data: Data, providerID: UUID, in store: LiveTVChannelCatalogStore,
                             server: String, username: String, password: String,
                             outputFormats: [String], categories: [String: String],
+                            categoryOrder: [String] = [],
                             limit: Int = LiveTVCatalogLimits.maximumChannels,
                             generation: String = UUID().uuidString) async throws -> XtreamResult {
         guard limit > 0 else { throw LiveTVError.invalidXtreamResponse }
@@ -195,6 +196,9 @@ enum LiveTVChannelCatalogImporter {
             accepted += inserted
         }
         guard accepted > 0 else { throw LiveTVError.noChannels }
+        if !categoryOrder.isEmpty {
+            try await store.setCategoryOrder(categoryOrder, providerID: providerID, generation: generation)
+        }
         return XtreamResult(generation: generation, channelCount: accepted,
                             hitChannelLimit: hitChannelLimit)
     }

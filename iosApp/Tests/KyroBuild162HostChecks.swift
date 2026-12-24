@@ -27,6 +27,7 @@ enum KyroBuild162HostChecks {
         chromeLayout()
         eventChannels()
         sportsChecks()
+        try await KyroLiveTVCategoryOrderHostChecks.run()
         try contracts()
         print("Build 162: \(count) checks passed.")
     }
@@ -475,6 +476,19 @@ enum KyroBuild162HostChecks {
               "the List hosting the search field keeps its identity while the search text changes")
         let views = try source("LiveTV/LiveTVViews.swift")
         check(views.contains("!LiveTVEventChannel.isPlaceholderTitle(current.title)"), "Home never shows placeholder titles")
+        let clearSearch = browse.range(of: "func clearTemporarySearchAfterChannelSelection").map {
+            String(browse[$0.lowerBound...].prefix(900)) } ?? ""
+        check(clearSearch.contains("browsingContextToRestore = nil")
+                && clearSearch.contains("isSearchPresented = false")
+                && clearSearch.contains("searchText = \"\"")
+                && clearSearch.contains("resetBrowserListPosition()")
+                && clearSearch.contains("updateSearch()")
+                && !clearSearch.contains("selectedCategory =")
+                && !clearSearch.contains("favoritesOnly ="),
+              "clearing a temporary search preserves category/Favorites and resets the list position")
+        check(browse.contains("LiveTVBrowserSearchPolicy.shouldClearAfterSelection(")
+                && browse.contains("browse.clearTemporarySearchAfterChannelSelection()"),
+              "a successful channel selection clears only the temporary search")
     }
 
     private static func reset(_ model: LiveTVPagedChannelModel, _ source: StoreSource, category: String?,

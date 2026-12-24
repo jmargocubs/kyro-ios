@@ -45,6 +45,7 @@ enum KyroSportsBroadcastRankingHostChecks {
         KyroSportsReferenceCorpus.compare()
         KyroSportsIdentityBatch2HostChecks.run()
         KyroSportsBatch3HostChecks.run()
+        KyroSportsPregameHostChecks.run()
         scopedManualLearning()
         #endif
         KyroSportsReliabilityHostBenchmarks.run(measure: CommandLine.arguments.contains("--benchmark"),

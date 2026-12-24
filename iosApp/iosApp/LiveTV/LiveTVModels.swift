@@ -331,25 +331,31 @@ enum LiveTVChannelFiltering {
     ) -> LiveTVChannelSearchResults {
         var groups: [String: [LiveTVChannel]] = [:]
         var matches: [LiveTVChannel] = []
+        var categoryOrder: [String] = []
+        var seenCategories = Set<String>()
         for (index, channel) in channels.enumerated() {
-            if index.isMultiple(of: 256), Task.isCancelled { return LiveTVChannelSearchResults(groups: [:], matches: []) }
+            if index.isMultiple(of: 256), Task.isCancelled {
+                return LiveTVChannelSearchResults(groups: [:], matches: [], orderedCategories: [])
+            }
             guard (!favoritesOnly || favoriteIDs.contains(channel.id)),
                   (category == nil || category == channel.category),
                   (query.isEmpty || channel.name.localizedStandardContains(query)
                     || channel.category.localizedStandardContains(query)) else { continue }
             if includeGroups {
                 groups[channel.category, default: []].append(channel)
+                if seenCategories.insert(channel.category).inserted { categoryOrder.append(channel.category) }
             } else {
                 matches.append(channel)
             }
         }
-        return LiveTVChannelSearchResults(groups: groups, matches: matches)
+        return LiveTVChannelSearchResults(groups: groups, matches: matches, orderedCategories: categoryOrder)
     }
 }
 
 struct LiveTVChannelSearchResults: Sendable {
     let groups: [String: [LiveTVChannel]]
     let matches: [LiveTVChannel]
+    let orderedCategories: [String]
 }
 
 @MainActor
@@ -413,7 +419,7 @@ final class LiveTVChannelSearchModel {
             guard !Task.isCancelled, current == generation else { return }
             groups = results.groups
             matches = results.matches
-            orderedCategories = results.groups.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            orderedCategories = results.orderedCategories
             resultCount = snapshots.5
                 ? results.groups.values.reduce(0) { $0 + $1.count }
                 : results.matches.count

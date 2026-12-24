@@ -100,6 +100,7 @@ struct KyroSportsHubView: View {
     @State private var feedDriver = KyroSportsFeedScrollDriver()
     @State private var feedCoordinator = KyroSportsFeedScrollCoordinator()
     @Environment(\.scenePhase) private var scenePhase
+    @State private var accountRegistry = ServerRegistry.shared
     private let liveTV = LiveTVService.shared
 
     private var playback: KyroSportsPlaybackCoordinator { liveTV.sportsPlayback }
@@ -122,7 +123,7 @@ struct KyroSportsHubView: View {
     #if os(iOS)
     private var upcomingWarmTargets: [KyroSportsGame] {
         guard scenePhase == .active, isFeedVisible, dashboardSettings.value.showLive, !playback.isBusy else { return [] }
-        return KyroSportsUpcomingLookupCache<Void>.targets(
+        return KyroSportsPregameRefreshPolicy.targets(
             in: store.upcomingDiscoveryGames(now: store.clockNow).filter(dashboardSettings.value.includes),
             now: store.clockNow)
     }
@@ -130,8 +131,9 @@ struct KyroSportsHubView: View {
     private var upcomingWarmKey: [String] {
         let games = upcomingWarmTargets
         guard !games.isEmpty, case .ready(let scope) = liveTV.liveNowAvailability else { return [] }
-        return [scope.providerID.uuidString, String(scope.catalogRevision), String(scope.guideGeneration)]
-            + games.flatMap { [$0.id.description, KyroSportsPlaybackEligibility.signature(of: $0)] }
+        return [scope.providerID.uuidString, String(scope.catalogRevision), String(scope.guideGeneration),
+                accountRegistry.activeServerId ?? "local", accountRegistry.activeProfileId ?? "none"]
+            + games.flatMap { [$0.id.description, KyroSportsPregameCache.signature(of: $0)] }
     }
     #endif
 
@@ -260,7 +262,11 @@ struct KyroSportsHubView: View {
         #if os(iOS)
         .task(id: upcomingWarmKey) {
             guard !upcomingWarmKey.isEmpty else { return }
+            // The schedule, catalog, guide or account changed: replace the old wake plan.
+            cancelRefreshLoop()
             await liveTV.warmUpcomingSports(upcomingWarmTargets, now: store.clockNow)
+            guard !Task.isCancelled else { return }
+            startRefreshLoopIfNeeded()
         }
         .onChange(of: store.selectedCategory) { expandedScheduleLeagues.removeAll() }
         .onChange(of: store.selectedDay) { expandedScheduleLeagues.removeAll() }
@@ -306,7 +312,7 @@ struct KyroSportsHubView: View {
             loadSelection()
         }
         .onChange(of: store.refreshInterval) { _, _ in
-            startRefreshLoopIfNeeded()
+            if refreshTask == nil { startRefreshLoopIfNeeded() }
         }
         .onAppear {
             dashboardSettings.reload()
@@ -334,6 +340,8 @@ struct KyroSportsHubView: View {
                 if !targets.isEmpty {
                     Task { await liveTV.warmUpcomingSports(targets, now: store.clockNow) }
                 }
+                cancelRefreshLoop()
+                startRefreshLoopIfNeeded()
                 #endif
             }
         }
@@ -561,6 +569,7 @@ struct KyroSportsHubView: View {
                 DisclosureGroup(isExpanded: $upcomingDiscoveryExpanded) {
                     VStack(spacing: 8) {
                         ForEach(games) { game in
+                            let summary = liveTV.pregameSummary(for: game, now: store.clockNow)
                             Button { eventPreview = KyroSportsEventSelection(game: game) } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: game.league.symbolName)
@@ -572,9 +581,12 @@ struct KyroSportsHubView: View {
                                             .foregroundStyle(KyroTheme.textPrimary)
                                             .lineLimit(2)
                                         if let start = game.startTime {
-                                            Text("\(game.league.shortName) · \(start.formatted(date: .abbreviated, time: .shortened)) · Find streams")
+                                            Text("\(game.league.shortName) · \(start.formatted(date: .abbreviated, time: .shortened))")
                                                 .font(.caption).foregroundStyle(KyroTheme.textSecondary)
                                         }
+                                        Text(summary?.statusLine ?? "Find streams · match status checks in background")
+                                            .font(.caption).foregroundStyle(KyroTheme.textSecondary)
+                                            .fixedSize(horizontal: false, vertical: true)
                                     }
                                     Spacer(minLength: 4)
                                     Image(systemName: "chevron.right")
@@ -690,17 +702,51 @@ struct KyroSportsHubView: View {
         }
     }
 
-    /// Start a single coalesced refresh loop when the page wants one. Each tick
-    /// re-reads `refreshInterval`, so a game going final ends the loop and a
-    /// game going live tightens it, without another timer.
+    /// Wakes for score polling and pregame matching on one coalesced schedule. A pregame wake
+    /// happens at the adaptive cadence (six hours, one hour, 15 minutes, start) and never starts
+    /// another timer beside the score poll; whichever is due first wakes the shared loop.
     private func startRefreshLoopIfNeeded() {
-        guard store.shouldPoll, refreshTask == nil else { return }
+        let now = store.clockNow
+        let hasScorePoll = store.refreshInterval != nil
+        #if os(iOS)
+        let hasPregame = KyroSportsPregameRefreshPolicy.nextRefresh(for: upcomingWarmTargets, now: now) != nil
+        #else
+        let hasPregame = false
+        #endif
+        guard hasScorePoll || hasPregame, refreshTask == nil else { return }
         refreshTask = Task { @MainActor in
-            defer { refreshTask = nil }
-            while !Task.isCancelled, let interval = store.refreshInterval {
-                try? await Task.sleep(for: .seconds(interval))
+            defer { if !Task.isCancelled { refreshTask = nil } }
+            var nextScore: Date? = store.refreshInterval.map { now.addingTimeInterval($0) }
+            #if os(iOS)
+            var nextPregame: Date? = KyroSportsPregameRefreshPolicy.nextRefresh(for: upcomingWarmTargets, now: now)
+            #else
+            var nextPregame: Date? = nil
+            #endif
+            while !Task.isCancelled {
+                let current = store.clockNow
+                if let interval = store.refreshInterval {
+                    if nextScore == nil { nextScore = current.addingTimeInterval(interval) }
+                } else {
+                    nextScore = nil
+                }
+                guard let wake = [nextScore, nextPregame].compactMap({ $0 }).min() else { return }
+                let delay = max(0.05, wake.timeIntervalSince(current))
+                try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
-                await store.poll()
+                let firedAt = store.clockNow
+                if let score = nextScore, score <= firedAt {
+                    await store.poll()
+                    nextScore = store.refreshInterval.map { firedAt.addingTimeInterval($0) }
+                }
+                #if os(iOS)
+                if let pregame = nextPregame, pregame <= firedAt {
+                    let targets = upcomingWarmTargets
+                    if !targets.isEmpty {
+                        await liveTV.warmUpcomingSports(targets, now: store.clockNow)
+                    }
+                    nextPregame = KyroSportsPregameRefreshPolicy.nextRefresh(for: upcomingWarmTargets, now: store.clockNow)
+                }
+                #endif
             }
         }
     }

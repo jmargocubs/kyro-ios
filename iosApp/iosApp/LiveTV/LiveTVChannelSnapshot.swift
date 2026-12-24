@@ -164,9 +164,10 @@ actor LiveTVChannelSnapshotStore {
 }
 
 extension LiveTVChannel {
-    /// The one category order used for both cached and refreshed channels.
+    /// The one category order used for cached and refreshed M3U channels: the provider's source
+    /// sequence (first appearance), never alphabetical or region-sorted.
     nonisolated static func orderedCategories(of channels: [LiveTVChannel]) -> [String] {
-        Array(Set(channels.map(\.category))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        LiveTVCategoryOrder.firstAppearance(of: channels)
     }
 }
 

@@ -296,6 +296,11 @@ enum KyroRoomsHostChecks {
               "server-ordered titles at .word still sit below an exact channel")
         check(KyroSearchGroup.ordered([.titles: .word, .channels: .metadata]) == [.titles, .channels],
               "server-ordered titles lead a metadata-only channel")
+        let stationIDs = (0..<100).map { "station-\($0)" }
+        check(stationIDs.unique(by: { $0 }, limit: 60).count == 60,
+              "ranked station deduplication stops at 60 without indexing past the limit")
+        check(["a", "b", "a", "c"].unique(by: { $0 }, limit: 2) == ["a", "b"],
+              "ranked station deduplication keeps the first ID in source order")
         var revision = KyroSearchRevision()
         let first = revision.advance(), second = revision.advance(), latest = revision.advance()
         check(!revision.contains(first) && !revision.contains(second) && revision.contains(latest),

@@ -320,8 +320,7 @@ final class KyroRoomsSearchModel {
                     alternateTitles: [station.name], metadata: [station.librarySourceName, station.location] + station.tags,
                     normalized: term)
             }
-            var seen = Set<String>()
-            return Array(ranked.lazy.filter { seen.insert($0.id).inserted }.prefix(60))
+            return ranked.unique(by: \.id, limit: 60)
         }
         return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
     }

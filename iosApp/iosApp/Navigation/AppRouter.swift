@@ -1688,6 +1688,8 @@ private extension Route {
         #if os(iOS)
         case .letterboxd:
             return "letterboxd"
+        case .discover:
+            return "discover"
         #endif
         case .requestDetail:
             return "requestDetail"
