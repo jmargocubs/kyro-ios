@@ -768,7 +768,7 @@ struct LiveTVChannelBrowserScreen: View {
                 if !isPushed {
                     HStack {
                         Spacer()
-                        Text(browse.browserTitle).font(.headline).foregroundStyle(Color.siloOnSurface)
+                        Text(browse.browserTitle).font(.headline).foregroundStyle(Color.kyroOnSurface)
                     }
                 }
                 providerMenu
@@ -777,7 +777,7 @@ struct LiveTVChannelBrowserScreen: View {
             #if os(iOS)
             .listRowBackground(Color.clear)
             #else
-            .listRowBackground(Color.siloBackground)
+            .listRowBackground(Color.kyroBackground)
             #endif
             browserStatus
             if !service.providers.isEmpty {
@@ -790,7 +790,7 @@ struct LiveTVChannelBrowserScreen: View {
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.up.chevron.down")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
@@ -806,7 +806,7 @@ struct LiveTVChannelBrowserScreen: View {
                     Section {
                         HStack(spacing: 12) {
                             ProgressView()
-                            Text("Loading channels…").foregroundStyle(Color.siloSecondaryText)
+                            Text("Loading channels…").foregroundStyle(Color.kyroSecondaryText)
                         }
                         .liveDirectoryListRow()
                     }
@@ -831,7 +831,7 @@ struct LiveTVChannelBrowserScreen: View {
                                 Text(verbatim: section.category)
                                     .textCase(nil)
                                     .kyroSectionHeading()
-                                    .foregroundStyle(Color.siloOnSurface)
+                                    .foregroundStyle(Color.kyroOnSurface)
                             }
                         }
                     }
@@ -908,7 +908,7 @@ struct LiveTVChannelBrowserScreen: View {
                     if !isPushed {
                         Text("Favorite Channels")
                             .kyroSectionHeading()
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("liveTVFavoritesTitle")
                     }
@@ -916,7 +916,7 @@ struct LiveTVChannelBrowserScreen: View {
                     if case .populated(let count) = favoritesState {
                         Text(count == 1 ? "1 channel" : "\(count) channels")
                             .font(.subheadline)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                     }
                 }
                 .listRowSeparator(.hidden)
@@ -925,7 +925,7 @@ struct LiveTVChannelBrowserScreen: View {
             #if os(iOS)
             .listRowBackground(Color.clear)
             #else
-            .listRowBackground(Color.siloBackground)
+            .listRowBackground(Color.kyroBackground)
             #endif
             browserStatus
             switch favoritesState {
@@ -935,7 +935,7 @@ struct LiveTVChannelBrowserScreen: View {
                 Section {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text("Loading Favorites…").foregroundStyle(Color.siloSecondaryText)
+                        Text("Loading Favorites…").foregroundStyle(Color.kyroSecondaryText)
                     }
                     .liveDirectoryListRow()
                 }
@@ -982,7 +982,7 @@ struct LiveTVChannelBrowserScreen: View {
             Section {
                 HStack(spacing: 12) {
                     ProgressView()
-                    Text("Loading channels…").foregroundStyle(Color.siloSecondaryText)
+                    Text("Loading channels…").foregroundStyle(Color.kyroSecondaryText)
                 }
                 .liveDirectoryListRow()
             }
@@ -1024,7 +1024,7 @@ struct LiveTVChannelBrowserScreen: View {
         if service.selectedChannelCount > 0, let error = LiveTVHomeErrorPresentation.message(service.errorMessage) {
             Section {
                 Label(error, systemImage: "exclamationmark.circle")
-                    .font(.footnote).foregroundStyle(Color.siloErrorInk)
+                    .font(.footnote).foregroundStyle(Color.kyroErrorInk)
                     .liveDirectoryListRow()
             }
         }
@@ -1038,12 +1038,12 @@ struct LiveTVChannelBrowserScreen: View {
                 HStack(spacing: 12) {
                     LiveTVChannelLogo(channel: channel, size: CGSize(width: 40, height: 36))
                         .frame(width: 44, height: 44)
-                        .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(Color.kyroSurfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(channel.name)
                             .fontWeight(.medium)
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         programmeSummary(for: channel)
@@ -1071,7 +1071,7 @@ struct LiveTVChannelBrowserScreen: View {
                 service.toggleFavorite(channel)
             } label: {
                 Image(systemName: service.isFavorite(channel) ? "star.fill" : "star")
-                    .foregroundStyle(service.isFavorite(channel) ? LiveTVAccent.ember : Color.siloSecondaryText)
+                    .foregroundStyle(service.isFavorite(channel) ? LiveTVAccent.ember : Color.kyroSecondaryText)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -1086,7 +1086,7 @@ struct LiveTVChannelBrowserScreen: View {
         if service.isGuideStale {
             Text("Program guide unavailable")
                 .font(.caption)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .lineLimit(1)
         } else {
             TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -1099,7 +1099,7 @@ struct LiveTVChannelBrowserScreen: View {
                                 .foregroundStyle(LiveTVAccent.live)
                             Text(current.title)
                                 .font(.caption)
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                                 .lineLimit(1)
                         }
                         GeometryReader { geometry in
@@ -1114,12 +1114,12 @@ struct LiveTVChannelBrowserScreen: View {
                     } else if let next = pair.next {
                         Text("Up next · \(next.title)")
                             .font(.caption)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .lineLimit(1)
                     } else {
                         Text("Program information unavailable")
                             .font(.caption)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .lineLimit(1)
                     }
                 }

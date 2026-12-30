@@ -67,8 +67,8 @@ struct SettingsBackupView: View {
         }
         .settingsListChrome()
         .navigationTitle("Backup & Restore")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .fileExporter(isPresented: $showsExporter, document: exportDocument,
                       contentType: SettingsBackupFileType.exportType, defaultFilename: model.exportFilename) { result in
             switch result {
@@ -113,12 +113,12 @@ struct SettingsBackupView: View {
             DisclosureGroup("Choose what to include", isExpanded: $showsOptions) {
                 ForEach(model.availablePortableGroups) { group in exportToggle(group) }
                 Text("Synced settings require the same verified server and profile on the destination. They are read from the server; an offline export fails rather than using cached values.")
-                    .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                    .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                 Text("Device-specific settings")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.siloSecondaryText)
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.kyroSecondaryText)
                 ForEach(model.availableDeviceGroups) { group in exportToggle(group) }
                 Text("Device-specific settings restore only to the same kind of device.")
-                    .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                    .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                 Button {
                     Task {
                         if let data = await model.exportUnifiedDocument() {
@@ -149,11 +149,11 @@ struct SettingsBackupView: View {
             }
         )) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(group.title).foregroundStyle(Color.siloOnSurface)
-                Text(group.summary).font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                Text(group.title).foregroundStyle(Color.kyroOnSurface)
+                Text(group.summary).font(.footnote).foregroundStyle(Color.kyroSecondaryText)
             }
         }
-        .tint(.siloSwitchOn)
+        .tint(.kyroSwitchOn)
     }
 
     private var restoreSection: some View {
@@ -247,11 +247,11 @@ private struct SettingsBackupReviewScreen: View {
                     }
                     if preview.isNewerThanSupported {
                         Text("This backup came from a newer Kyro. Only supported settings are shown.")
-                            .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                            .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                     }
                     if preview.skippedCount > 0 {
                         Text("\(preview.skippedCount) setting\(preview.skippedCount == 1 ? "" : "s") will be skipped.")
-                            .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                            .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                     }
                 }
                 .kyroSettingsRowSurface()
@@ -265,12 +265,12 @@ private struct SettingsBackupReviewScreen: View {
                                     set: { model.setImport(item.id, enabled: $0) }
                                 )) {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(item.title).foregroundStyle(Color.siloOnSurface)
+                                        Text(item.title).foregroundStyle(Color.kyroOnSurface)
                                         Text("\(item.current ?? "—") → \(item.incoming)")
-                                            .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                                            .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                                     }
                                 }
-                                .tint(.siloSwitchOn)
+                                .tint(.kyroSwitchOn)
                                 .accessibilityIdentifier("settingsBackup.change.\(item.id)")
                             }
                         }
@@ -285,7 +285,7 @@ private struct SettingsBackupReviewScreen: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title)
                                     Text(detail(for: item))
-                                        .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                                        .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                                 }
                             }
                         }
@@ -305,7 +305,7 @@ private struct SettingsBackupReviewScreen: View {
                         Text("Privacy consent, diagnostics switches and last-opened screens are intentionally not restored.")
                     }
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                 }
                 .kyroSettingsRowSurface()
 
@@ -331,8 +331,8 @@ private struct SettingsBackupReviewScreen: View {
         }
         .settingsListChrome()
         .navigationTitle(model.lastRestoredCount == nil ? "Review Backup" : "Restore Complete")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .confirmationDialog("Restore \(model.selectedChangeCount) setting\(model.selectedChangeCount == 1 ? "" : "s")?",
                             isPresented: $confirmsRestore, titleVisibility: .visible) {
             Button("Restore Settings") { Task { await model.applyUnifiedSelected() } }

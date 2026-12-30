@@ -92,7 +92,7 @@ struct StatusColumnBar: View {
             topBarActions
                 .padding(.vertical, 4)
                 .frame(width: pillWidth)
-                .siloGlass(in: Capsule())
+                .kyroGlass(in: Capsule())
 
             Spacer().frame(height: Self.pillSpacing)
 
@@ -106,7 +106,7 @@ struct StatusColumnBar: View {
             }
             .padding(.vertical, 4)
             .frame(width: pillWidth)
-            .siloGlass(in: Capsule())
+            .kyroGlass(in: Capsule())
             .animation(.snappy(duration: 0.25), value: selection)
         }
         .padding(.bottom, Self.bottomMargin)
@@ -157,7 +157,7 @@ struct StatusColumnBar: View {
     private func itemLabel(systemImage: String, isSelected: Bool) -> some View {
         Image(systemName: systemImage)
             .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(isSelected ? Color.siloOnSurface : Color.siloOnSurface.opacity(0.72))
+            .foregroundStyle(isSelected ? Color.kyroOnSurface : Color.kyroOnSurface.opacity(0.72))
             .frame(width: pillWidth - 8, height: itemHeight - 6)
             .background {
                 if isSelected {

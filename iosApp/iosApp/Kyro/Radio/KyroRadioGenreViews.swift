@@ -13,7 +13,7 @@ struct KyroRadioGenreChips: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Browse by Genre").font(.headline).padding(.horizontal, SiloTheme.padding)
+            Text("Browse by Genre").font(.headline).padding(.horizontal, KyroLayout.padding)
                 .accessibilityAddTraits(.isHeader)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -33,7 +33,7 @@ struct KyroRadioGenreChips: View {
                         .accessibilityHint("Opens \(genre.title) stations from every source")
                     }
                 }
-                .padding(.horizontal, SiloTheme.padding)
+                .padding(.horizontal, KyroLayout.padding)
             }
         }
         .padding(.vertical, 4)
@@ -187,7 +187,7 @@ struct KyroRadioGenrePage: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .siloPageBackground()
+        .kyroPageBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
         }

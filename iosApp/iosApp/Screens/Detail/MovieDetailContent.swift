@@ -94,7 +94,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
         } belowFold: {
             belowFold
         }
-        .siloResumePlaybackAlert(
+        .kyroResumePlaybackAlert(
             isPresented: Binding(
                 get: { pendingResumePosition != nil },
                 set: { if !$0 { pendingResumePosition = nil } }
@@ -331,7 +331,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
             if let id = detail.tmdbId.flatMap(Int.init) {
                 let opinions = LetterboxdSocialStore.shared.opinions(onMovie: id)
                 if !opinions.isEmpty {
-                    LetterboxdMovieReviews(opinions: opinions).padding(.horizontal, SiloTheme.safePadding)
+                    LetterboxdMovieReviews(opinions: opinions).padding(.horizontal, KyroLayout.safePadding)
                 }
             }
             #endif
@@ -345,7 +345,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
             // A seed's facts are a partial list; show the detail's whole one.
             if !isProvisional {
                 detailsSection
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
             }
 
             PhoneMediaInfoSection(version: effectiveVersion, isExpanded: $showsMediaInfo)
@@ -387,7 +387,7 @@ struct MovieDetailContent<BelowOverview: View>: View {
     private func castSection(cast: [CastMember]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             PhoneSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
             PhoneCastRail(cast: cast, onTap: onPersonTap)
         }
     }

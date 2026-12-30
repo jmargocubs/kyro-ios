@@ -48,7 +48,7 @@ struct LiveTVCatchUpBrowser: View {
         VStack(spacing: 0) {
             if service.selectedProvider?.kind == .xtream {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Color.siloSecondaryText).accessibilityHidden(true)
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.kyroSecondaryText).accessibilityHidden(true)
                     TextField("Find catch-up channels", text: $query)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -57,7 +57,7 @@ struct LiveTVCatchUpBrowser: View {
                     if !query.isEmpty {
                         Button { query = "" } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
@@ -86,14 +86,14 @@ struct LiveTVCatchUpBrowser: View {
                             HStack(spacing: 12) {
                                 LiveTVChannelLogo(channel: channel, size: CGSize(width: 40, height: 36))
                                     .frame(width: 44, height: 44)
-                                    .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
+                                    .background(Color.kyroSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(channel.name).fontWeight(.medium).foregroundStyle(Color.siloOnSurface)
-                                    Text(channel.category).font(.caption).foregroundStyle(Color.siloSecondaryText)
+                                    Text(channel.name).fontWeight(.medium).foregroundStyle(Color.kyroOnSurface)
+                                    Text(channel.category).font(.caption).foregroundStyle(Color.kyroSecondaryText)
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "chevron.forward").font(.caption)
-                                    .foregroundStyle(Color.siloSecondaryText).accessibilityHidden(true)
+                                    .foregroundStyle(Color.kyroSecondaryText).accessibilityHidden(true)
                             }
                             .frame(minHeight: 56)
                             .contentShape(Rectangle())
@@ -176,10 +176,10 @@ private struct LiveTVCatchUpProgrammes: View {
                         Text("No earlier programmes were found for this channel.")
                     } else if let earliest = timeline.entries.first(where: { $0.phase == .past && $0.isPlayable }) {
                         Text("Earliest replay listed: \(earliest.start.formatted(date: .abbreviated, time: .shortened)).")
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                     } else {
                         Text("Earlier programmes are listed, but none are marked as available for replay.")
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                     }
                 }
                 .liveDirectoryListRow()
@@ -201,7 +201,7 @@ private struct LiveTVCatchUpProgrammes: View {
                         }
                     } header: {
                         Text(day.title).textCase(nil).kyroSectionHeading()
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                     }
                     .liveDirectoryListRow()
                 }
@@ -214,9 +214,9 @@ private struct LiveTVCatchUpProgrammes: View {
 
     private func programme(_ entry: LiveTVProgrammeTimeline.Entry) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(entry.title).foregroundStyle(Color.siloOnSurface)
+            Text(entry.title).foregroundStyle(Color.kyroOnSurface)
             Text(entry.start.formatted(date: .omitted, time: .shortened) + (entry.isPlayable ? "" : " · Unavailable"))
-                .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
         }
         .frame(minHeight: 44, alignment: .leading)
     }

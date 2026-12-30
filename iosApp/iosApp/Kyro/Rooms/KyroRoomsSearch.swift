@@ -42,9 +42,9 @@ struct KyroRoomsSearchFilters: View {
                     chip(item.title, isSelected: scope == item) { scope = item; filter = .all }
                 }
             }
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
         }
-        .padding(.horizontal, -SiloTheme.padding)
+        .padding(.horizontal, -KyroLayout.padding)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search filter")
     }
@@ -68,10 +68,10 @@ struct KyroRoomsSearchSection: View {
     private func shown<Item>(_ items: [Item]) -> [Item] { isPreview ? Array(items.prefix(4)) : items }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SiloTheme.smallPadding) {
+        VStack(alignment: .leading, spacing: KyroLayout.smallPadding) {
             Text(item.title)
-                .font(.siloHeadline)
-                .foregroundStyle(Color.siloOnSurface)
+                .font(.kyroHeadline)
+                .foregroundStyle(Color.kyroOnSurface)
                 .accessibilityAddTraits(.isHeader)
             if model.isEmpty(item) {
                 if model.isSearching {
@@ -134,12 +134,12 @@ struct KyroRoomsSearchRow<Artwork: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(detail)
-                    .font(.siloCaption)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)

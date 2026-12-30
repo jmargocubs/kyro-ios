@@ -146,7 +146,7 @@ struct KyroPodcastEpisodeDetailPage: View {
         }
         .foregroundStyle(.white)
         .tint(KyroModernStyle.crimson)
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle("Episode").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

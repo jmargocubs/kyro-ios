@@ -181,7 +181,7 @@ enum KyroBuild140HostChecks {
         // Mini-player.
         let chrome = theme.components(separatedBy: "struct KyroAudioMiniChrome").last?
             .components(separatedBy: "enum KyroAudioMiniLayout").first ?? ""
-        check(!chrome.contains("Material") && !chrome.contains(".blur(") && !chrome.contains("siloGlass"),
+        check(!chrome.contains("Material") && !chrome.contains(".blur(") && !chrome.contains("kyroGlass"),
               "Signature card draws no backdrop blur")
         check(chrome.contains(".opacity(0.97)") && chrome.contains("NowPlayingBarChrome(style: style)"),
               "near-opaque Signature card; Classic keeps Silo chrome")

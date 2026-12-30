@@ -100,11 +100,11 @@ private struct KyroLibraryCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Image(systemName: library.navigationIcon)
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.7))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.7))
                     .accessibilityHidden(true)
                 Text(library.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }

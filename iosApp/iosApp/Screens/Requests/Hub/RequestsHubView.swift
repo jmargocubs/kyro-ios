@@ -43,22 +43,22 @@ private struct PhoneRequestsHubView: View {
     var body: some View {
         @Bindable var model = viewModel
         ScrollView {
-            VStack(alignment: .leading, spacing: SiloTheme.largePadding) {
+            VStack(alignment: .leading, spacing: KyroLayout.largePadding) {
                 content
             }
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.top, SiloTheme.smallPadding)
-            .padding(.bottom, SiloTheme.largePadding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.top, KyroLayout.smallPadding)
+            .padding(.bottom, KyroLayout.largePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         #if os(iOS)
         .kyroRememberRootScroll()
         #endif
-        .siloPageBackground()
+        .kyroPageBackground()
         .navigationTitle(.requestsTitle)
-        .siloNavigationTitleDisplayMode(.large)
-        .siloToolbarColorSchemeDark()
-        .siloSearchable(text: $model.query, prompt: AppLanguage.string(.requestsSearchPlaceholder))
+        .kyroNavigationTitleDisplayMode(.large)
+        .kyroToolbarColorSchemeDark()
+        .kyroSearchable(text: $model.query, prompt: AppLanguage.string(.requestsSearchPlaceholder))
         .task {
             await viewModel.load()
         }
@@ -133,10 +133,10 @@ private struct PhoneRequestsHubView: View {
             )
             .padding(.top, 80)
         } else {
-            VStack(alignment: .leading, spacing: SiloTheme.padding) {
+            VStack(alignment: .leading, spacing: KyroLayout.padding) {
                 Text(.requestsSearchResultCount(count: viewModel.searchTotal, LocaleFormat.integer(viewModel.searchTotal)))
-                    .font(.siloCaption)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(.kyroSecondaryText)
                 searchGrid(placeholderCount: 0)
             }
         }
@@ -186,7 +186,7 @@ private struct PhoneRequestsHubView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                     if !parts.isEmpty {
                         HStack(spacing: 12) {
                             ForEach(parts, id: \.1) { tint, text in
@@ -197,23 +197,23 @@ private struct PhoneRequestsHubView: View {
                             }
                         }
                         .font(.caption)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                     }
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.siloChromeRestingFill)
+                    .fill(Color.kyroChromeRestingFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.siloChromeRestingBorder, lineWidth: 1)
+                    .stroke(Color.kyroChromeRestingBorder, lineWidth: 1)
             )
         }
         .buttonStyle(.plain)

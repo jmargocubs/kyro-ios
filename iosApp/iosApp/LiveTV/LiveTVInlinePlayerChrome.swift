@@ -228,7 +228,7 @@ struct LiveTVInlineStatusOverlay<Actions: View>: View {
 struct LiveTVInlinePillButton: View {
     let title: String
     let symbol: String
-    var tint: Color = Color.siloOnSurface
+    var tint: Color = Color.kyroOnSurface
     var identifier: String?
     let action: () -> Void
 
@@ -240,7 +240,7 @@ struct LiveTVInlinePillButton: View {
                 Image(systemName: symbol).foregroundStyle(tint)
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .padding(.horizontal, 12)
             .frame(height: LiveTVInlineChromeMetrics.pillHeight)
             .background(LiveTVSurface.row, in: Capsule())

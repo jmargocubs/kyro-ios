@@ -44,6 +44,6 @@ struct DescriptionTranslationView: View {
             Text(.detailTranslationTranslate)
         }
         .font(.subheadline.weight(.semibold))
-        .foregroundStyle(Color.siloPrimary)
+        .foregroundStyle(Color.kyroPrimary)
     }
 }

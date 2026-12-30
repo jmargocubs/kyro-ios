@@ -106,7 +106,7 @@ struct ServerSetupView: View {
             if !recentServers.isEmpty, focusedField == nil, !(viewModel.isLoading && submittedWithKeyboard) {
                 Text(.setupRecent)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.62))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.62))
                     .padding(.top, 22)
                     .padding(.leading, 2)
                     .padding(.bottom, 10)
@@ -124,7 +124,7 @@ struct ServerSetupView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: viewModel.error)
         .animation(.easeInOut(duration: 0.2), value: viewModel.discoveryError)
-        .animation(SiloTheme.springAnimation, value: viewModel.showsAdvancedOptions)
+        .animation(KyroLayout.springAnimation, value: viewModel.showsAdvancedOptions)
         .animation(.easeOut(duration: 0.25), value: focusedField)
         .animation(.easeInOut(duration: 0.2), value: discovery.servers)
         .sensoryFeedback(.error, trigger: viewModel.error) { _, error in error != nil }
@@ -158,7 +158,7 @@ struct ServerSetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Server type")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.62))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.62))
                 .padding(.leading, 2)
             Picker("Server type", selection: $viewModel.selectedServerKind) {
                 ForEach(MediaServerKind.allCases) { kind in
@@ -170,7 +170,7 @@ struct ServerSetupView: View {
             if !viewModel.selectedServerKind.isSupported {
                 Text(viewModel.selectedServerKind.unsupportedMessage)
                     .font(.system(size: 13))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .padding(.leading, 2)
             }
         }
@@ -191,7 +191,7 @@ struct ServerSetupView: View {
                     .rotationEffect(.degrees(viewModel.showsAdvancedOptions ? 180 : 0))
             }
             .font(.system(size: 14))
-            .foregroundStyle(Color.siloOnSurface.opacity(0.62))
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.62))
             .padding(.leading, 4)
             .frame(minHeight: 32)
         }
@@ -232,7 +232,7 @@ struct ServerSetupView: View {
                     .frame(height: MarqueeMetrics.fieldHeight)
                 }
                 .font(.system(size: MarqueeMetrics.fieldFont))
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .background(
                     RoundedRectangle(cornerRadius: MarqueeMetrics.fieldCorner, style: .continuous)
                         .fill(Color.white.opacity(0.07))
@@ -243,7 +243,7 @@ struct ServerSetupView: View {
                 )
                 Text(.setupAdvancedHint)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
                     .padding(.leading, 4)
             }
             .padding(.top, 8)

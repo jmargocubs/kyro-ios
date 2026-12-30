@@ -79,7 +79,7 @@ struct SeriesDownloadSheet: View {
                          ? .downloadsSeriesSheetOneTimeHint
                          : LocalizedStringResource.downloadsSeriesSheetMonitorHint(Self.deviceName))
                         .font(.footnote)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                         .padding(.horizontal, 4)
 
                     if kind == .oneTime {
@@ -108,7 +108,7 @@ struct SeriesDownloadSheet: View {
                     if !summary.isEmpty {
                         Text(summary)
                             .font(.subheadline)
-                            .foregroundColor(.siloSecondaryText)
+                            .foregroundColor(.kyroSecondaryText)
                             .frame(maxWidth: .infinity, alignment: .center)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 8)
@@ -124,7 +124,7 @@ struct SeriesDownloadSheet: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .siloSheetBackground()
+            .kyroSheetBackground()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(.commonCancel) { dismiss() }
@@ -174,20 +174,20 @@ struct SeriesDownloadSheet: View {
     private func optionList(_ options: [Option]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                if index > 0 { Divider().overlay(Color.siloDivider).padding(.leading, 52) }
+                if index > 0 { Divider().overlay(Color.kyroDivider).padding(.leading, 52) }
                 Button(action: option.select) {
                     HStack(spacing: 14) {
                         Image(systemName: option.selected ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 22))
-                            .foregroundColor(option.selected ? .siloOnSurface : .siloSecondaryText.opacity(0.6))
+                            .foregroundColor(option.selected ? .kyroOnSurface : .kyroSecondaryText.opacity(0.6))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.title)
                                 .font(.system(size: 16.5, weight: .semibold))
-                                .foregroundColor(.siloOnSurface)
+                                .foregroundColor(.kyroOnSurface)
                             Text(option.detail)
                                 .font(.footnote)
-                                .foregroundColor(.siloSecondaryText)
+                                .foregroundColor(.kyroSecondaryText)
                         }
                         Spacer(minLength: 0)
                     }
@@ -244,12 +244,12 @@ struct SeriesDownloadSheet: View {
         return HStack {
             // The menu carries its own "Quality" label for VoiceOver.
             Text(.downloadsSettingsQuality)
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
                 .accessibilityHidden(isMenu)
             Spacer()
             if !isMenu {
                 Text(locked ? DownloadFormat.original.displayName : qualityLabel(selection.wrappedValue))
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                     .padding(.trailing, 10)
                     .padding(.vertical, 7)
             } else {
@@ -262,7 +262,7 @@ struct SeriesDownloadSheet: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .tint(.siloSecondaryText)
+                .tint(.kyroSecondaryText)
                 // At its natural width: sharing the row with the label wraps
                 // a value like "1 Mbps · up to 480p" out of the row.
                 .fixedSize()
@@ -278,17 +278,17 @@ struct SeriesDownloadSheet: View {
         card {
             qualityRow(selection: $monitorQuality, locked: !manager.canChooseMonitorQuality,
                        keeping: existing.map { $0.quality ?? DownloadFormat.original.rawValue })
-            Divider().overlay(Color.siloDivider).padding(.leading, 16)
+            Divider().overlay(Color.kyroDivider).padding(.leading, 16)
             Toggle(isOn: $deleteWatched) { Text(.downloadsSettingsDeleteWatched) }
-                .tint(.siloSwitchOn)
-                .foregroundColor(.siloOnSurface)
+                .tint(.kyroSwitchOn)
+                .foregroundColor(.kyroOnSurface)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-            Divider().overlay(Color.siloDivider).padding(.leading, 16)
+            Divider().overlay(Color.kyroDivider).padding(.leading, 16)
             HStack {
                 // The menu carries its own "Storage limit" label for VoiceOver.
                 Text(.downloadsSeriesSheetStorageLimit)
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .accessibilityHidden(true)
                 Spacer()
                 Picker(selection: $maxStorageBytes) {
@@ -301,7 +301,7 @@ struct SeriesDownloadSheet: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .tint(.siloSecondaryText)
+                .tint(.kyroSecondaryText)
                 // At its natural width, like the Quality menu.
                 .fixedSize()
             }
@@ -332,7 +332,7 @@ struct SeriesDownloadSheet: View {
             .font(.system(size: 17))
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(Color.siloOnSurface)
+            .background(Color.kyroOnSurface)
             .foregroundColor(.black)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
         }

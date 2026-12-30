@@ -18,12 +18,12 @@ struct DownloadUnavailableButton: View {
             VStack(spacing: 6) {
                 Image(systemName: "arrow.down.to.line")
                     .font(.system(size: 19, weight: .regular))
-                    .foregroundColor(Color.siloOnSurface.opacity(0.4))
+                    .foregroundColor(Color.kyroOnSurface.opacity(0.4))
                     .frame(width: 42, height: 42)
                     .background(Circle().fill(Color.white.opacity(0.05)))
                 Text(.audiobookDetailDownload)
-                    .siloScaledFont(size: 10, weight: .medium, relativeTo: .caption2)
-                    .foregroundColor(Color.siloOnSurface.opacity(0.6))
+                    .kyroScaledFont(size: 10, weight: .medium, relativeTo: .caption2)
+                    .foregroundColor(Color.kyroOnSurface.opacity(0.6))
                     .phoneActionCaption()
             }
             .frame(maxWidth: .infinity, minHeight: 58)

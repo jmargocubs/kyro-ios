@@ -33,12 +33,12 @@ struct SiloControlModeButton: View {
     private func buttonLabel(isActive: Bool) -> some View {
         Image(systemName: isActive ? "appletvremote.gen4.fill" : "appletvremote.gen4")
             .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(isActive ? Color.siloBackground : Color.siloOnSurface)
-            .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+            .foregroundStyle(isActive ? Color.kyroBackground : Color.kyroOnSurface)
+            .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
             .background {
                 if isActive {
                     Circle()
-                        .fill(Color.siloOnSurface)
+                        .fill(Color.kyroOnSurface)
                         .frame(width: Self.activeDiscSize, height: Self.activeDiscSize)
                 }
             }
@@ -103,7 +103,7 @@ extension View {
         SiloControlModeButton(controller: SiloControlClient(), onChooseTarget: {})
     }
     .padding()
-    .background(Color.siloBackground)
+    .background(Color.kyroBackground)
 }
 #endif
 #endif

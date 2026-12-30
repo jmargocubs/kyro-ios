@@ -100,7 +100,7 @@ struct PhonePlaybackSelectorSkeleton: View {
 
     private func icon(_ kind: PhonePlaybackSelectorKind) -> some View {
         Image(systemName: kind.icon)
-            .siloScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
+            .kyroScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
             .foregroundStyle(Color.white.opacity(0.24))
             .frame(width: iconWidth, alignment: .leading)
     }
@@ -112,10 +112,10 @@ struct PhonePlaybackSelectorSkeleton: View {
             HStack(spacing: PhonePlaybackSelectorMetrics.iconSpacing) {
                 icon(kind)
                 Text(kind.title)
-                    .siloScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
+                    .kyroScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
             }
             Text(.commonLoading)
-                .siloScaledFont(size: 14, weight: .semibold, relativeTo: .subheadline)
+                .kyroScaledFont(size: 14, weight: .semibold, relativeTo: .subheadline)
         }
         .foregroundStyle(Color.white.opacity(0.16))
         .redacted(reason: .placeholder)
@@ -305,20 +305,20 @@ struct PhonePlaybackSelectorRow: View {
 
     private func selectorIcon(_ kind: PhonePlaybackSelectorKind) -> some View {
         Image(systemName: kind.icon)
-            .siloScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
+            .kyroScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
             .foregroundColor(.white.opacity(0.55))
             .frame(width: iconWidth, alignment: .leading)
     }
 
     private func selectorTitle(_ kind: PhonePlaybackSelectorKind) -> some View {
         Text(kind.title)
-            .siloScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
+            .kyroScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
             .foregroundColor(.white.opacity(0.72))
     }
 
     private func selectorValue(_ kind: PhonePlaybackSelectorKind) -> some View {
         Text(value(for: kind))
-            .siloScaledFont(size: 14, weight: .semibold, relativeTo: .subheadline)
+            .kyroScaledFont(size: 14, weight: .semibold, relativeTo: .subheadline)
             .foregroundColor(.white)
     }
 
@@ -333,7 +333,7 @@ struct PhonePlaybackSelectorRow: View {
     private func selectorChevron(_ kind: PhonePlaybackSelectorKind) -> some View {
         if isInteractive(kind) {
             Image(systemName: Self.chevronSymbol)
-                .siloScaledFont(size: 11, weight: .bold, relativeTo: .caption2)
+                .kyroScaledFont(size: 11, weight: .bold, relativeTo: .caption2)
                 .foregroundColor(.white.opacity(0.35))
         }
     }
@@ -557,7 +557,7 @@ private struct PhonePlaybackSelectorOptions: View {
         .frame(height: macRowsHeight.map { min($0, Self.macMaxListHeight) })
         // The default glass takes on whatever is behind it, and the white
         // Play button just below the selectors washes out the rows.
-        .presentationBackground(Color.siloSurfaceVariant.opacity(0.94))
+        .presentationBackground(Color.kyroSurfaceVariant.opacity(0.94))
     }
     #endif
 
@@ -721,21 +721,21 @@ private struct PhonePlaybackSelectorOptions: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .siloScaledFont(size: 16, weight: .semibold, relativeTo: .callout)
-                        .foregroundColor(.siloOnSurface)
+                        .kyroScaledFont(size: 16, weight: .semibold, relativeTo: .callout)
+                        .foregroundColor(.kyroOnSurface)
                         .lineLimit(2)
                     if let detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.siloCaption)
-                            .foregroundColor(.siloSecondaryText)
+                            .font(.kyroCaption)
+                            .foregroundColor(.kyroSecondaryText)
                             .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
                 if isSelected {
                     Image(systemName: "checkmark")
-                        .siloScaledFont(size: 14, weight: .bold, relativeTo: .subheadline)
-                        .foregroundColor(.siloOnSurface)
+                        .kyroScaledFont(size: 14, weight: .bold, relativeTo: .subheadline)
+                        .foregroundColor(.kyroOnSurface)
                 }
             }
             .padding(.vertical, 8)

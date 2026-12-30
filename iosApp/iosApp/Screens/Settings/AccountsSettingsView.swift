@@ -22,14 +22,14 @@ struct AccountsSettingsView: View {
                     router.resetToServerSetup()
                 } label: {
                     Label(.accountsAddAServer, systemImage: "plus")
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                 }
             }
             .kyroSettingsRowSurface()
         }
         .settingsListChrome()
         .navigationTitle(Text(.accountsTitle))
-        .siloNavigationTitleDisplayMode(.inline)
+        .kyroNavigationTitleDisplayMode(.inline)
         .task(id: directory.accounts.map(\.id)) {
             directory.reload()
             await downloads.load(directory.accounts)
@@ -66,7 +66,7 @@ struct AccountsSettingsView: View {
                 router.beginAddAccount(onServer: server.id)
             } label: {
                 Label(.accountsAddAccountOnServer(server.displayName), systemImage: "person.badge.plus")
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
             }
 
             Button(role: .destructive) {
@@ -118,7 +118,7 @@ private struct ServerSectionHeader: View {
             Text(server.displayName)
                 .lineLimit(1)
         }
-        .foregroundColor(.siloSecondaryText)
+        .foregroundColor(.kyroSecondaryText)
         .accessibilityElement(children: .combine)
     }
 }
@@ -133,16 +133,16 @@ private struct AccountRow: View {
         HStack(spacing: 12) {
             Image(systemName: isInUse ? "checkmark.circle.fill" : "person.crop.circle")
                 .font(.system(size: 20, weight: .medium))
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.username.map { LocalizedStringResource.verbatim($0) } ?? .settingsAccountsAccount)
-                    .font(.siloSubheadline)
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroSubheadline)
+                    .foregroundColor(.kyroOnSurface)
                     .lineLimit(1)
                 Text(details)
-                    .font(.siloCaption)
-                    .foregroundColor(account.needsSignIn ? .siloOnSurface : .siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(account.needsSignIn ? .kyroOnSurface : .kyroSecondaryText)
                     .lineLimit(1)
             }
         }
@@ -228,7 +228,7 @@ private struct AccountDetailView: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(account?.username.map { LocalizedStringResource.verbatim($0) } ?? .settingsAccountsAccount))
-        .siloNavigationTitleDisplayMode(.inline)
+        .kyroNavigationTitleDisplayMode(.inline)
         .onChange(of: account == nil) { _, gone in
             // Signed out from here: nothing left to show.
             if gone { dismiss() }

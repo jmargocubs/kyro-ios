@@ -31,7 +31,7 @@ struct AutoDownloadsView: View {
                 list
             }
         }
-        .background(Color.siloBackground.ignoresSafeArea())
+        .background(Color.kyroBackground.ignoresSafeArea())
         .navigationTitle(Text(.downloadsMonitoredTitle))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
@@ -40,7 +40,7 @@ struct AutoDownloadsView: View {
         .sheet(item: $editing) { subscription in
             SeriesDownloadSheet(seriesId: subscription.seriesId, seriesTitle: title(for: subscription), startsOnMonitor: true)
         }
-        .siloToolbarColorSchemeDark()
+        .kyroToolbarColorSchemeDark()
     }
 
     private var list: some View {
@@ -78,7 +78,7 @@ struct AutoDownloadsView: View {
 
                 Text(DownloadSettings.shared.wifiOnly ? .downloadsMonitorListFooterWifi : LocalizedStringResource.downloadsMonitorListFooter)
                     .font(.footnote)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 32)
                     .padding(.top, 8)
@@ -112,11 +112,11 @@ struct AutoDownloadRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .lineLimit(1)
                 Text(rule)
                     .font(.subheadline)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                     .lineLimit(1)
                 Label {
                     Text(AutoDownloadRules.statusLine(status))
@@ -131,7 +131,7 @@ struct AutoDownloadRow: View {
             Spacer(minLength: 8)
             Image(systemName: "chevron.forward")
                 .font(.footnote.weight(.semibold))
-                .foregroundColor(.siloSecondaryText.opacity(0.7))
+                .foregroundColor(.kyroSecondaryText.opacity(0.7))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -152,7 +152,7 @@ struct AutoDownloadRow: View {
                 )
             } else {
                 Image(systemName: "antenna.radiowaves.left.and.right")
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
             }
         }
         .frame(width: 48, height: 72)
@@ -183,22 +183,22 @@ struct AutoDownloadsEntryRow: View {
             HStack(spacing: 13) {
                 Image(systemName: "antenna.radiowaves.left.and.right")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.siloIconTile))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.kyroIconTile))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(.downloadsMonitoredTitle)
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(.siloSecondaryText.opacity(0.7))
+                    .foregroundColor(.kyroSecondaryText.opacity(0.7))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -229,10 +229,10 @@ enum AutoDownloadStatusStyle {
 
     static func color(for status: AutoDownloadStatus) -> Color {
         switch status {
-        case .storageLimit: return .siloWarning
-        case .downloading: return .siloBrandOrange
-        case .next: return .siloOnSurface
-        default: return .siloSecondaryText
+        case .storageLimit: return .kyroWarning
+        case .downloading: return .kyroBrandOrange
+        case .next: return .kyroOnSurface
+        default: return .kyroSecondaryText
         }
     }
 }

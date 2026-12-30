@@ -379,7 +379,7 @@ enum KyroBuild164HostChecks {
               && sidebarButton.contains(".font(.system(size: 18, weight: .semibold))")
               && actions.contains(".font(.system(size: 18, weight: .semibold))"),
               "every header glyph is 18 pt")
-        check(pageMenu.contains("frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)"),
+        check(pageMenu.contains("frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)"),
               "and every header control has the same 44 pt target")
     }
 

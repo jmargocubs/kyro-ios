@@ -477,7 +477,7 @@ private struct TVAnchoredEpisodeButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.96 : 1)
             .focusEffectDisabled()
             .animation(
-                .easeOut(duration: SiloTheme.fastDuration),
+                .easeOut(duration: KyroLayout.fastDuration),
                 value: configuration.isPressed
             )
     }
@@ -766,7 +766,7 @@ private struct EpisodeCardLabel: View {
 
     private var still: some View {
         ZStack(alignment: .bottom) {
-            Color.siloSurfaceElevated
+            Color.kyroSurfaceElevated
                 .frame(width: cardWidth, height: stillHeight)
 
             AsyncImageView(
@@ -868,7 +868,7 @@ struct TVEpisodeRailPlaceholder: View {
                 ForEach(0..<4, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: TVEpisodeCardCaptionMetrics.gap) {
                         RoundedRectangle(cornerRadius: 18)
-                            .fill(Color.siloSurfaceElevated)
+                            .fill(Color.kyroSurfaceElevated)
                             .frame(width: cardWidth, height: stillHeight)
                         VStack(alignment: .leading, spacing: 13) {
                             RoundedRectangle(cornerRadius: 4)

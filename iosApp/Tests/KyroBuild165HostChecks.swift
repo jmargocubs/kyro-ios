@@ -38,7 +38,7 @@ enum KyroBuild165HostChecks {
               && placement.contains("Dismiss search keyboard")
               && placement.contains("Clear search"),
               "inline field keeps query, Done and clear affordances")
-        check(placement.contains("siloSearchable(text: query")
+        check(placement.contains("kyroSearchable(text: query")
               && placement.contains("searchFocused(focus)"),
               "non-utility Search still uses the native searchable drawer")
 
@@ -57,21 +57,21 @@ enum KyroBuild165HostChecks {
     private static func utilityRootThemeAndHeaders() throws {
         let extensions = try source("Extensions/ViewExtensions.swift")
         let helper = extensions.components(separatedBy: "func siloPinnedTopHeader").last?
-            .components(separatedBy: "func siloTabBarMinimizeOnScroll").first ?? ""
+            .components(separatedBy: "func kyroTabBarMinimizeOnScroll").first ?? ""
         check(helper.contains("VStack(spacing: 0)") && !helper.contains("safeAreaInset")
               && !helper.contains(".background("),
               "the shared pinned header is a transparent sibling band above the content")
 
         let search = try source("Screens/Search/SearchView.swift")
         let placement = search.components(separatedBy: "private struct SearchFieldPlacement").last ?? ""
-        check(!placement.contains("siloPageCanvas"), "the Search field band no longer paints a fixed charcoal")
+        check(!placement.contains("kyroPageCanvas"), "the Search field band no longer paints a fixed charcoal")
         let body = search.components(separatedBy: "var body: some View {").dropFirst().first ?? ""
         let placementCall = body.range(of: ".modifier(SearchFieldPlacement(")
-        let backdropCall = body.range(of: ".siloPageBackground(feature: true)\n        .onSubmit")
+        let backdropCall = body.range(of: ".kyroPageBackground(feature: true)\n        .onSubmit")
         check(placementCall != nil && backdropCall != nil
               && placementCall!.lowerBound < backdropCall!.lowerBound,
               "iOS Search applies its themed backdrop outside the field placement, behind header, field and results")
-        check(body.contains("#elseif os(macOS)\n        .siloPageBackground(feature: true)"),
+        check(body.contains("#elseif os(macOS)\n        .kyroPageBackground(feature: true)"),
               "macOS keeps its backdrop; iOS no longer draws a second one under the results only")
 
         let calendar = try source("Screens/Calendar/CalendarView.swift")
@@ -80,7 +80,7 @@ enum KyroBuild165HostChecks {
         check(phone.contains(".siloPinnedTopHeader {") && phone.contains("phoneWeekStrip(proxy: proxy)")
               && !phone.contains("safeAreaInset(edge: .top"),
               "the Calendar week card is a pinned header above the agenda, not an inset it scrolls behind")
-        check(calendar.contains("phoneContent\n            .siloPageBackground()"),
+        check(calendar.contains("phoneContent\n            .kyroPageBackground()"),
               "Calendar keeps one themed backdrop behind the header and agenda")
         check(phone.contains(".kyroRememberRootScroll()") && phone.contains("CalendarFilterBar("),
               "Calendar keeps root scroll restoration and its scope filter")
@@ -90,7 +90,7 @@ enum KyroBuild165HostChecks {
               "week navigation and day selection are unchanged")
 
         let content = try source("ContentView.swift")
-        check(content.contains(".siloTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)"),
+        check(content.contains(".kyroTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)"),
               "the shell keeps one native tab-bar minimize policy for every page, Search and Calendar included")
         check(content.contains(".toolbar(statusColumn == nil && !isSettingsUtilityOpen ? .automatic : .hidden, for: .tabBar)"),
               "Settings keeps its intentional hidden tab bar")
@@ -121,7 +121,7 @@ enum KyroBuild165HostChecks {
 
         let phone = calendar.components(separatedBy: "private var phoneContent: some View").last?
             .components(separatedBy: "private func phoneWeekStrip").first ?? ""
-        check(!phone.contains(".siloScrollEdgeEffect()") && phone.contains(".siloPinnedTopHeader {"),
+        check(!phone.contains(".kyroScrollEdgeEffect()") && phone.contains(".siloPinnedTopHeader {"),
               "the agenda sits below the card with no soft top edge left from the old inset")
         check(calendar.contains("proxy.scrollTo(day, anchor: .top)") && calendar.contains("proxy.scrollTo(today, anchor: .top)"),
               "day selection and Today still scroll the chosen shelf to the top")

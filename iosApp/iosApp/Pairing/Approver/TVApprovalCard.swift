@@ -107,50 +107,50 @@ struct TVApprovalCard: View {
                         Text(.signInTvCardTitleGeneric)
                     }
                 }
-                .font(.siloTitle)
+                .font(.kyroTitle)
                 .fixedSize(horizontal: false, vertical: true)
                 if let platform = request.platformLabel,
                    request.deviceName.map({ platform.caseInsensitiveCompare($0) != .orderedSame }) ?? true {
-                    Text(platform).font(.siloCaption).foregroundStyle(.secondary)
+                    Text(platform).font(.kyroCaption).foregroundStyle(.secondary)
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(.signInTvCheckCode).font(.siloCaption).foregroundStyle(.secondary)
+                Text(.signInTvCheckCode).font(.kyroCaption).foregroundStyle(.secondary)
                 Text(request.code)
-                    .font(.siloPIN)
+                    .font(.kyroPIN)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .accessibilityLabel(Text(DeviceUserCode.spokenCharacters(request.code)).speechSpellsOutCharacters())
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(signInLine(request)).font(.siloBody).fixedSize(horizontal: false, vertical: true)
+                Text(signInLine(request)).font(.kyroBody).fixedSize(horizontal: false, vertical: true)
                 if offersAnotherAccount {
                     Button(.tvPairApprovalNotYou) { choosesAccount = true }
-                        .font(.siloCaption)
+                        .font(.kyroCaption)
                         .disabled(busy)
                 }
             }
 
             Label(Self.profilesLine, systemImage: "person.2")
-                .font(.siloCaption)
+                .font(.kyroCaption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Label(Self.onlyApproveInFrontLine, systemImage: "exclamationmark.shield")
-                .font(.siloCaption)
+                .font(.kyroCaption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let line = requestedLine(request) {
-                Text(line).font(.siloCaption).foregroundStyle(.secondary)
+                Text(line).font(.kyroCaption).foregroundStyle(.secondary)
             }
 
             Button {
                 Task { await model.approve() }
             } label: {
                 HStack {
-                    if busy && !declining { ProgressView().tint(Color.siloBackground) }
-                    Text(.signInTvApprove).font(.siloHeadline)
+                    if busy && !declining { ProgressView().tint(Color.kyroBackground) }
+                    Text(.signInTvApprove).font(.kyroHeadline)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -168,7 +168,7 @@ struct TVApprovalCard: View {
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
             .disabled(busy)
         }
     }
@@ -216,7 +216,7 @@ struct TVApprovalCard: View {
                    title: Text(.tvPairApprovalNotFoundOn(serverName)),
                    detail: Text(.tvPairApprovalNotFoundDetail))
             if !otherServers.isEmpty {
-                Text(.tvPairApprovalTryAnotherServer).font(.siloCaption).foregroundStyle(.secondary)
+                Text(.tvPairApprovalTryAnotherServer).font(.kyroCaption).foregroundStyle(.secondary)
                 ForEach(otherServers) { server in
                     Button {
                         onChooseServer(server)
@@ -229,7 +229,7 @@ struct TVApprovalCard: View {
             }
             if let onEnterAnotherCode {
                 Button(action: onEnterAnotherCode) {
-                    Text(.tvPairApprovalEnterAnotherCode).font(.siloHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text(.tvPairApprovalEnterAnotherCode).font(.kyroHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .pairingPrimaryButton()
             }
@@ -240,9 +240,9 @@ struct TVApprovalCard: View {
     private func result(symbol: String, tint: Color, title: Text, detail: Text?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol).font(.system(size: 36)).foregroundStyle(tint).accessibilityHidden(true)
-            title.font(.siloHeadline).fixedSize(horizontal: false, vertical: true)
+            title.font(.kyroHeadline).fixedSize(horizontal: false, vertical: true)
             if let detail {
-                detail.font(.siloCaption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                detail.font(.kyroCaption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
@@ -250,7 +250,7 @@ struct TVApprovalCard: View {
 
     private func closeButton(_ title: LocalizedStringResource) -> some View {
         Button(action: onClose) {
-            Text(title).font(.siloHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
+            Text(title).font(.kyroHeadline).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
         .buttonStyle(.bordered)
         .controlSize(.large)

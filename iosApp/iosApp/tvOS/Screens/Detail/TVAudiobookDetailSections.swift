@@ -312,13 +312,13 @@ private struct AboutBlockBody: View {
         configuration.label
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
                     .fill(Color.white.opacity(isFocused ? 0.08 : 0))
                     .padding(.horizontal, -32)
                     .padding(.vertical, -20)
             )
             .scaleEffect(configuration.isPressed ? 0.99 : 1)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 }
 

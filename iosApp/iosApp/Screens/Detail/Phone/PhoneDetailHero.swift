@@ -317,7 +317,7 @@ private struct PhoneDetailParallaxArtwork: View {
             if let url, !url.isEmpty {
                 AsyncImageView(url: url, thumbhash: thumbhash, contentMode: .fill, fallbackUrl: fallbackUrl)
             } else {
-                Color.siloSurface
+                Color.kyroSurface
             }
         case .cover(let aspectRatio, let placeholderSymbol):
             // The cover clears the floating top controls and leaves the lower
@@ -565,11 +565,11 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
                     .padding(.top, 2)
 
                 // The column's width, inside the padding below.
-                overviewBlock(width: layoutWidth - 2 * SiloTheme.safePadding)
+                overviewBlock(width: layoutWidth - 2 * KyroLayout.safePadding)
                 creditBlock(alignment: .leading)
                 belowOverview()
             }
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
             .padding(.top, 8)
             .padding(.bottom, 12)
         }
@@ -705,9 +705,9 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
         VStack(alignment: .leading, spacing: 15) {
             if let eyebrow, !eyebrow.isEmpty {
                 Text(eyebrow.uppercased(with: locale))
-                    .siloScaledFont(size: 11, weight: .bold, relativeTo: .caption2)
+                    .kyroScaledFont(size: 11, weight: .bold, relativeTo: .caption2)
                     .tracking(1.2)
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.7))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.7))
             }
 
             titleBlock(textAlignment: .leading, logoHeight: 122)
@@ -794,7 +794,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
         return macContent(detailsOffset: offset)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(alignment: .top) {
-                macBackdrop(detailsTop: SiloTheme.macDetailTopInset + offset)
+                macBackdrop(detailsTop: KyroLayout.macDetailTopInset + offset)
             }
     }
 
@@ -810,26 +810,26 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
               case .backdrop = artworkStyle,
               nonEmpty(backdropUrl) != nil,
               macPageHeight > 0 else { return 0 }
-        let inset = SiloTheme.macDetailTopInset
+        let inset = KyroLayout.macDetailTopInset
         let preferredTop = min(
-            macPageHeight * SiloTheme.macDetailColumnTopFraction,
-            SiloTheme.macDetailColumnMaxTop
+            macPageHeight * KyroLayout.macDetailColumnTopFraction,
+            KyroLayout.macDetailColumnMaxTop
         )
         let roomBelow = macPageHeight - inset - macDetailsHeight
-            - SiloTheme.padding - SiloTheme.macDetailBelowHeaderReserve
+            - KyroLayout.padding - KyroLayout.macDetailBelowHeaderReserve
         return max(0, min(preferredTop - inset, roomBelow))
     }
 
     private func macContent(detailsOffset: CGFloat) -> some View {
-        HStack(alignment: .top, spacing: SiloTheme.largePadding) {
+        HStack(alignment: .top, spacing: KyroLayout.largePadding) {
             macPoster
 
             VStack(alignment: .leading, spacing: 12) {
                 if let eyebrow, !eyebrow.isEmpty {
                     Text(eyebrow.uppercased(with: locale))
-                        .font(.siloCaption.weight(.bold))
-                        .tracking(SiloTheme.macSidebarHeadingTracking)
-                        .foregroundStyle(Color.siloOnSurface.opacity(0.7))
+                        .font(.kyroCaption.weight(.bold))
+                        .tracking(KyroLayout.macSidebarHeadingTracking)
+                        .foregroundStyle(Color.kyroOnSurface.opacity(0.7))
                 }
 
                 macTitle
@@ -839,7 +839,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
                 belowOverview()
                 actions()
             }
-            .frame(maxWidth: SiloTheme.macDetailTextWidth, alignment: .leading)
+            .frame(maxWidth: KyroLayout.macDetailTextWidth, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 guard abs(height - macDetailsHeight) > 1 else { return }
                 macDetailsHeight = height
@@ -847,9 +847,9 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
             .padding(.top, detailsOffset)
         }
         // Same gutter as the rows below, so the poster lines up with them.
-        .padding(.horizontal, SiloTheme.padding)
-        .padding(.top, SiloTheme.macDetailTopInset)
-        .padding(.bottom, SiloTheme.padding)
+        .padding(.horizontal, KyroLayout.padding)
+        .padding(.top, KyroLayout.macDetailTopInset)
+        .padding(.bottom, KyroLayout.padding)
     }
 
     /// The backdrop behind the whole header, open above the details column.
@@ -861,7 +861,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
     @ViewBuilder
     private func macBackdrop(detailsTop: CGFloat) -> some View {
         if case .backdrop = artworkStyle, let url = nonEmpty(backdropUrl) {
-            let parallax = reduceMotion ? 0 : SiloTheme.macDetailBackdropParallax
+            let parallax = reduceMotion ? 0 : KyroLayout.macDetailBackdropParallax
             GeometryReader { proxy in
                 // Where the details column starts, as a fraction of the backdrop.
                 let detailsStart = min(max(detailsTop / max(proxy.size.height, 1), 0), 0.8)
@@ -896,8 +896,8 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
     /// The details column's trailing edge, measured from the header's
     /// leading edge, when the column is at its widest.
     private var macDetailsTrailingEdge: CGFloat {
-        SiloTheme.padding + SiloTheme.macDetailPosterWidth + SiloTheme.largePadding
-            + SiloTheme.macDetailTextWidth
+        KyroLayout.padding + KyroLayout.macDetailPosterWidth + KyroLayout.largePadding
+            + KyroLayout.macDetailTextWidth
     }
 
     /// A light shade at the very top for the toolbar's back button, nothing
@@ -954,14 +954,14 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
                 fallbackUrl: fallbackPosterUrl
             )
             .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cardCornerRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cardCornerRadius, style: .continuous))
             .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
             .accessibilityHidden(true)
         }
     }
 
     private var macPosterSize: CGSize {
-        let width = SiloTheme.macDetailPosterWidth
+        let width = KyroLayout.macDetailPosterWidth
         if case .cover(let aspectRatio, _) = artworkStyle, aspectRatio > 0 {
             return CGSize(width: width, height: width / aspectRatio)
         }
@@ -973,7 +973,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
         if let logoUrl = displayedLogoUrl {
             MacTitleLogo(
                 url: logoUrl,
-                size: CGSize(width: SiloTheme.macHeroLogoWidth, height: SiloTheme.macHeroLogoHeight)
+                size: CGSize(width: KyroLayout.macHeroLogoWidth, height: KyroLayout.macHeroLogoHeight)
             )
             .accessibilityLabel(title)
         } else {
@@ -996,7 +996,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
                     fallbackUrl: fallbackArtworkUrl
                 )
             } else {
-                Color.siloSurface
+                Color.kyroSurface
             }
         case .cover(let aspectRatio, let placeholderSymbol):
             GeometryReader { geometry in
@@ -1104,7 +1104,7 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
                             RatingsRow(ratings: ratings, size: ratingSize, alignment: stackAlignment)
                         }
                     }
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .frame(maxWidth: .infinity, alignment: alignment)
                 }
             }
@@ -1113,8 +1113,8 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
 
     private func metadataText(textAlignment: TextAlignment) -> some View {
         Text(metadataTokens.joined(separator: "  ·  "))
-            .siloScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
-            .foregroundStyle(Color.siloOnSurface.opacity(0.84))
+            .kyroScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.84))
             .multilineTextAlignment(textAlignment)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             .fixedSize(horizontal: false, vertical: true)
@@ -1128,14 +1128,14 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
             HStack(spacing: 6) {
                 ForEach(Array(ratingChips.enumerated()), id: \.offset) { _, chip in
                     Text(chip)
-                        .siloScaledFont(size: 11, weight: .heavy, relativeTo: .caption2)
+                        .kyroScaledFont(size: 11, weight: .heavy, relativeTo: .caption2)
                         .tracking(0.7)
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .overlay(
                             RoundedRectangle(cornerRadius: 4)
-                                .stroke(Color.siloOnSurface.opacity(0.55), lineWidth: 1)
+                                .stroke(Color.kyroOnSurface.opacity(0.55), lineWidth: 1)
                         )
                 }
             }
@@ -1177,8 +1177,8 @@ struct PhoneDetailHero<Actions: View, BelowOverview: View>: View {
     private func creditBlock(alignment: Alignment) -> some View {
         if let creditText, !creditText.isEmpty {
             Text(creditText)
-                .siloScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
-                .foregroundStyle(Color.siloOnSurface.opacity(0.58))
+                .kyroScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.58))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .frame(maxWidth: .infinity, alignment: alignment)
         }
@@ -1257,7 +1257,7 @@ private struct PhoneDetailOverview: View {
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                withAnimation(.easeInOut(duration: SiloTheme.normalDuration)) {
+                withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) {
                     isExpanded.toggle()
                 }
             }
@@ -1265,8 +1265,8 @@ private struct PhoneDetailOverview: View {
 
     private var styledText: some View {
         Text(text)
-            .siloScaledFont(size: 15, relativeTo: .subheadline)
-            .foregroundStyle(Color.siloOnSurface.opacity(0.80))
+            .kyroScaledFont(size: 15, relativeTo: .subheadline)
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.80))
             .lineSpacing(Self.lineSpacing)
             .multilineTextAlignment(.leading)
     }
@@ -1304,14 +1304,14 @@ private struct PhoneDetailOverview: View {
 
     private var morePill: some View {
         Button {
-            withAnimation(.easeInOut(duration: SiloTheme.normalDuration)) {
+            withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) {
                 isExpanded = true
             }
         } label: {
             Text(.detailOverviewMore)
-                .siloScaledFont(size: 10, weight: .heavy, relativeTo: .caption2)
+                .kyroScaledFont(size: 10, weight: .heavy, relativeTo: .caption2)
                 .tracking(0.6)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(Capsule().fill(Color.black.opacity(0.54)))
@@ -1438,7 +1438,7 @@ private struct PhoneDetailCoverArtwork: View {
                 .overlay(Color.black.opacity(0.26))
                 .clipped()
         } else {
-            Color.siloSurface
+            Color.kyroSurface
         }
     }
 
@@ -1474,16 +1474,16 @@ private struct PhoneHeroTitle: View {
         let parts = PhoneHeroMetadata.splitTitle(title)
         VStack(spacing: 4) {
             Text(parts.primary)
-                .siloScaledFont(size: 32, weight: .heavy, relativeTo: .largeTitle)
-                .foregroundStyle(Color.siloOnSurface)
+                .kyroScaledFont(size: 32, weight: .heavy, relativeTo: .largeTitle)
+                .foregroundStyle(Color.kyroOnSurface)
                 .lineLimit(2)
                 .multilineTextAlignment(textAlignment)
                 .fixedSize(horizontal: false, vertical: true)
             if let subtitle = parts.subtitle {
                 Text(subtitle.uppercased())
-                    .siloScaledFont(size: 13, weight: .heavy, relativeTo: .footnote)
+                    .kyroScaledFont(size: 13, weight: .heavy, relativeTo: .footnote)
                     .tracking(1.2)
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.80))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.80))
                     .lineLimit(2)
                     .multilineTextAlignment(textAlignment)
             }

@@ -288,8 +288,8 @@ struct PhoneDetailTopChrome: View {
                 .foregroundStyle(isActive ? Color.black : Color.white)
         }
         .frame(
-            width: SiloTheme.topBarIconHitSize,
-            height: SiloTheme.topBarIconHitSize
+            width: KyroLayout.topBarIconHitSize,
+            height: KyroLayout.topBarIconHitSize
         )
         .contentShape(Circle())
     }
@@ -327,7 +327,7 @@ private struct PhoneDetailStaticSoftEdge: View, Equatable {
     let reduceTransparency: Bool
 
     /// The buttons' row: their 9pt top inset, the buttons, and 9pt below.
-    private static let rowHeight: CGFloat = SiloTheme.topBarIconHitSize + 18
+    private static let rowHeight: CGFloat = KyroLayout.topBarIconHitSize + 18
     /// How far below the buttons' row the blur and dim reach before they
     /// have faded out completely.
     private static let fadeTail: CGFloat = 56
@@ -380,7 +380,7 @@ private struct PhoneDetailScrollTitle: View {
                 .padding(.horizontal, 96)
                 .frame(
                     maxWidth: .infinity,
-                    minHeight: SiloTheme.topBarIconHitSize,
+                    minHeight: KyroLayout.topBarIconHitSize,
                     alignment: .center
                 )
                 .padding(.top, 9)
@@ -395,10 +395,10 @@ private struct PhoneDetailStaticControlGlass: View, Equatable {
     var body: some View {
         Color.clear
             .frame(
-                width: SiloTheme.topBarIconHitSize,
-                height: SiloTheme.topBarIconHitSize
+                width: KyroLayout.topBarIconHitSize,
+                height: KyroLayout.topBarIconHitSize
             )
-            .siloGlass(in: Circle(), interactive: true)
+            .kyroGlass(in: Circle(), interactive: true)
     }
 }
 
@@ -599,18 +599,18 @@ private struct ItemDetailPhoneContent: View {
         // The Mac's pages share one charcoal canvas, so a loading detail
         // page must not flash black. The page shows its own title, and the
         // toolbar would otherwise fall back to the window's name.
-        .siloPageBackground()
+        .kyroPageBackground()
         .toolbar(removing: .title)
         #else
-        .siloBackground()
+        .kyroBackground()
         #endif
         #if os(iOS)
         // Detail chrome and selector checks stay monochrome over per-title
         // artwork; the app accent blue looked unrelated to this visual system.
         .tint(.white)
         #endif
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloNavigationBarBackgroundHidden()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroNavigationBarBackgroundHidden()
         .descriptionTranslation(viewModel)
         .phoneRatingPage(ratingController, savedScore: RatingScore(server: viewModel.userRating)) { score in
             Task { await viewModel.setRating(score) }
@@ -897,7 +897,7 @@ private struct ItemDetailPhoneContent: View {
                     Image(systemName: "appletvremote.gen4.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.black)
-                        .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+                        .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
                         .background(Circle().fill(Color.white))
                         .contentShape(Circle())
                 }
@@ -908,8 +908,8 @@ private struct ItemDetailPhoneContent: View {
                     Image(systemName: "appletvremote.gen4")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
-                        .siloGlass(in: Circle())
+                        .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
+                        .kyroGlass(in: Circle())
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)

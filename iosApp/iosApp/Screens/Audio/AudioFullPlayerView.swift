@@ -208,7 +208,7 @@ private struct PortraitPlayerLayout: View {
             .shadow(color: .black.opacity(0.55), radius: 28, y: 14)
             .scaleEffect(coverScale)
             .animation(
-                reduceMotion ? nil : SiloTheme.springAnimation,
+                reduceMotion ? nil : KyroLayout.springAnimation,
                 value: player.isPlaying
             )
     }
@@ -314,7 +314,7 @@ private struct AudioOptionChip: View {
             .font(.footnote.weight(.semibold))
             .monospacedDigit()
             .lineLimit(1)
-            .foregroundStyle(isActive ? accent : Color.siloOnSurface)
+            .foregroundStyle(isActive ? accent : Color.kyroOnSurface)
             #if os(iOS)
             .padding(.horizontal, KyroDesign.Space.inset)
             .frame(minHeight: KyroDesign.minimumTouch)
@@ -354,25 +354,25 @@ private struct TVPlayerLayout: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(.audiobookPlayerLabel)
-                        .font(.siloSmall.weight(.semibold))
+                        .font(.kyroSmall.weight(.semibold))
                         .textCase(.uppercase)
                         .kerning(2)
                         .foregroundStyle(.secondary)
 
                     Text(player.title)
-                        .font(.siloTitle)
+                        .font(.kyroTitle)
                         .lineLimit(2)
 
                     if let subtitle = player.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.siloBody)
+                            .font(.kyroBody)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
 
                     if let chapter = player.currentChapter {
                         Text(chapter.displayTitle(locale: locale))
-                            .font(.siloCaption)
+                            .font(.kyroCaption)
                             .foregroundStyle(player.palette.accent.opacity(0.9))
                             .lineLimit(1)
                             .padding(.top, 6)
@@ -466,11 +466,11 @@ private struct TVPlayerLayout: View {
                     .accessibilityLabel(Text(.audiobookPlayerStopListening))
                 }
                 .buttonStyle(.bordered)
-                .font(.siloCaption)
+                .font(.kyroCaption)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
         .padding(.vertical, 60)
     }
 }
@@ -673,7 +673,7 @@ private struct AudioTransportControls: View {
             .accessibilityLabel(Text(.audiobookTransportNextChapter))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
     }
 }
 #endif

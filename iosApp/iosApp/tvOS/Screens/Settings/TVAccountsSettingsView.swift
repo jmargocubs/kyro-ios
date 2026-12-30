@@ -50,7 +50,7 @@ struct TVAccountsSettingsView: View {
 
                 Text(.settingsAccountsFooterAppleTv)
                     .font(.system(size: 20))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .padding(.horizontal, 24)
                     .padding(.top, 14)
             }
@@ -60,7 +60,7 @@ struct TVAccountsSettingsView: View {
         .contentMargins(.horizontal, 18, for: .scrollContent)
         .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaPadding(.horizontal, SiloTheme.Skyline.safeAreaX)
+        .safeAreaPadding(.horizontal, KyroLayout.Skyline.safeAreaX)
         .safeAreaPadding(.top, 64)
         .background(SettingsBackdrop())
         .defaultFocus($focusedRow, defaultRow)
@@ -90,15 +90,15 @@ struct TVAccountsSettingsView: View {
                 .font(.system(size: 34, weight: .medium))
                 .foregroundStyle(.white)
                 .frame(width: 72, height: 72)
-                .background(Color.siloIconTile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Color.kyroIconTile, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(.accountsTitle)
                     .font(.system(size: 42, weight: .bold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(.serversAccountsBlurbAppleTv)
                     .font(.system(size: 20))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
         .padding(.horizontal, 24)

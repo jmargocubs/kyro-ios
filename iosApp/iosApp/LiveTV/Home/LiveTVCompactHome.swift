@@ -56,7 +56,7 @@ struct LiveTVCompactHome: View {
                 case .ready:
                     Button(action: search) {
                         Label("Search Channels", systemImage: "magnifyingglass")
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 48)
@@ -68,7 +68,7 @@ struct LiveTVCompactHome: View {
                     categories
                     if let error = LiveTVHomeErrorPresentation.message(service.errorMessage) {
                         Label(error, systemImage: "exclamationmark.circle")
-                            .font(.footnote).foregroundStyle(Color.siloErrorInk)
+                            .font(.footnote).foregroundStyle(Color.kyroErrorInk)
                     }
                 case .loading:
                     ProgressView("Loading channels…").padding(.vertical)
@@ -115,7 +115,7 @@ struct LiveTVCompactHome: View {
             .accessibilityLabel("Live TV provider: \(provider.name). Switch provider")
         } else {
             Text(provider.name).font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.siloSecondaryText).padding(.vertical, 6)
+                .foregroundStyle(Color.kyroSecondaryText).padding(.vertical, 6)
         }
     }
 
@@ -152,7 +152,7 @@ struct LiveTVCompactHome: View {
                 + preferences.orderedUnpinned(in: directory.categories)
             if visible.isEmpty {
                 Text("All categories are hidden. Use Manage to show them.")
-                    .font(.subheadline).foregroundStyle(Color.siloSecondaryText)
+                    .font(.subheadline).foregroundStyle(Color.kyroSecondaryText)
             }
             ForEach(visible, id: \.self) { category in
                 let count = directory.entry(for: category).channelCount
@@ -174,13 +174,13 @@ struct LiveTVCompactHome: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol).foregroundStyle(LiveTVAccent.primaryText)
                     .frame(width: 24).accessibilityHidden(true)
-                Text(title).foregroundStyle(Color.siloOnSurface).multilineTextAlignment(.leading)
+                Text(title).foregroundStyle(Color.kyroOnSurface).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
                 if let detail {
-                    Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Color.siloSecondaryText)
+                    Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Color.kyroSecondaryText)
                 }
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.siloSecondaryText).accessibilityHidden(true)
+                    .foregroundStyle(Color.kyroSecondaryText).accessibilityHidden(true)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)

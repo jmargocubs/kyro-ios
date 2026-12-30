@@ -9,7 +9,7 @@ struct SettingsSearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .accessibilityHidden(true)
 
             TextField(text: $text, prompt: Text(.settingsSearchPlaceholder)) {
@@ -17,7 +17,7 @@ struct SettingsSearchField: View {
             }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .accessibilityLabel(Text(.settingsSearchFieldLabel))
 
             if !text.isEmpty {
@@ -30,7 +30,7 @@ struct SettingsSearchField: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
             }
         }
         .kyroSearchSurface()

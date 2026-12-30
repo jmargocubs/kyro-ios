@@ -108,7 +108,7 @@ struct TVChangeAccountView: View {
                 .padding(.bottom, 30)
             Text(.accountsHeadline)
                 .font(.system(size: MarqueeMetrics.heroFont, weight: .heavy))
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 22)
             MarqueeTVBody(AppLanguage.string(.accountsBody))
@@ -324,16 +324,16 @@ private struct TVChangeAccountRailRowStyle: ButtonStyle {
             configuration.label
                 .padding(.horizontal, Layout.railInset)
                 .frame(maxWidth: .infinity, minHeight: Layout.railRow, alignment: .leading)
-                .foregroundStyle(isFocused ? Color.black : Color.siloOnSurface)
+                .foregroundStyle(isFocused ? Color.black : Color.kyroOnSurface)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(fill))
                 .scaleEffect(configuration.isPressed ? 0.98 : 1)
                 .focusEffectDisabled()
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         }
 
         private var fill: Color {
-            if isFocused { return .siloOnSurface }
-            return isSelected ? .siloChromeSelectedFill : .clear
+            if isFocused { return .kyroOnSurface }
+            return isSelected ? .kyroChromeSelectedFill : .clear
         }
     }
 }
@@ -356,17 +356,17 @@ private struct TVAccountCardStyle: ButtonStyle {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     if isFocused {
-                        shape.fill(Color.siloOnSurface)
+                        shape.fill(Color.kyroOnSurface)
                     } else {
                         shape.fill(Color.white.opacity(0.07))
                             .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-                            .siloGlass(in: shape)
+                            .kyroGlass(in: shape)
                     }
                 }
                 .scaleEffect(configuration.isPressed ? 0.98 : (isFocused ? Layout.cardFocusScale : 1))
                 .shadow(color: isFocused ? Color.black.opacity(0.45) : .clear, radius: 24, y: 12)
                 .focusEffectDisabled()
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         }
     }
 }
@@ -381,7 +381,7 @@ private struct TVAccountCardLabel<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.isFocused) private var isFocused
 
-    private var ink: Color { isFocused ? .black : .siloOnSurface }
+    private var ink: Color { isFocused ? .black : .kyroOnSurface }
 
     var body: some View {
         HStack(spacing: Layout.cardTextGap) {
@@ -426,7 +426,7 @@ private struct TVChangeAccountBadge: View {
         }
         .font(.system(size: 18, weight: .semibold))
         .kerning(0.8)
-        .foregroundStyle(warning ? Color.siloStatusWarning : Color.siloOnSurface)
+        .foregroundStyle(warning ? Color.kyroStatusWarning : Color.kyroOnSurface)
         .padding(.horizontal, 16)
         .frame(height: 36)
         .background(Capsule().fill(fill).overlay(Capsule().strokeBorder(line, lineWidth: 1)))
@@ -435,11 +435,11 @@ private struct TVChangeAccountBadge: View {
 
     private var fill: Color {
         if isFocused { return .black.opacity(0.85) }
-        return warning ? Color.siloStatusWarning.opacity(0.08) : .black.opacity(0.45)
+        return warning ? Color.kyroStatusWarning.opacity(0.08) : .black.opacity(0.45)
     }
 
     private var line: Color {
-        warning ? Color.siloStatusWarning.opacity(0.35) : Color.white.opacity(0.14)
+        warning ? Color.kyroStatusWarning.opacity(0.35) : Color.white.opacity(0.14)
     }
 }
 
@@ -480,12 +480,12 @@ private struct TVOverflowColumn<Content: View>: View {
                 Image(systemName: "chevron.down").opacity(overflow.below ? 1 : 0)
             }
             .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(Color.siloOnSurface.opacity(0.5))
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.5))
             .frame(maxWidth: .infinity)
             .frame(height: 24)
             .accessibilityHidden(true)
         }
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: overflow)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: overflow)
     }
 
     private var edgeFade: some View {

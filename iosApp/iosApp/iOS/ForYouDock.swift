@@ -278,7 +278,7 @@ struct ForYouDockedView: View {
         let sections = visibleSections
         if !sections.isEmpty {
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: SiloTheme.largePadding) {
+                LazyVStack(spacing: KyroLayout.largePadding) {
                     ForEach(sections) { section in
                         SectionRow(
                             section: section,
@@ -293,7 +293,7 @@ struct ForYouDockedView: View {
                         )
                     }
                 }
-                .padding(.bottom, SiloTheme.largePadding)
+                .padding(.bottom, KyroLayout.largePadding)
             }
             .reportsPageChromeScroll()
             .scrollsToTopOnLibraryDockRequest()
@@ -324,13 +324,13 @@ struct ForYouDockedView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(selectedPage.headerTitle)
-                    .font(.siloTitle)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .font(.kyroTitle)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(1)
                 if let caption {
                     Text(caption)
-                        .font(.siloCaption)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .font(.kyroCaption)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .lineLimit(1)
                 }
             }
@@ -349,9 +349,9 @@ struct ForYouDockedView: View {
                 chromeScrollState: pageChromeStates[selectedPage]
             )
         }
-        .padding(.horizontal, SiloTheme.padding)
-        .padding(.top, SiloTheme.smallPadding)
-        .padding(.bottom, SiloTheme.smallPadding)
+        .padding(.horizontal, KyroLayout.padding)
+        .padding(.top, KyroLayout.smallPadding)
+        .padding(.bottom, KyroLayout.smallPadding)
     }
 
     /// "9 movies": what a saved list is showing, once it has loaded.

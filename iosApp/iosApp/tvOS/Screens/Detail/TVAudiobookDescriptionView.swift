@@ -38,7 +38,7 @@ struct TVAudiobookDescriptionView: View {
                     .padding(.top, 120)
                 text
             }
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
         }
         .defaultFocus($focusedPassage, passages.first?.id)
     }
@@ -54,7 +54,7 @@ struct TVAudiobookDescriptionView: View {
                 placeholderSymbol: ArtworkPlaceholderSymbol.audiobook
             )
             .frame(width: 340, height: 340)
-            .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous))
             .shadow(color: .black.opacity(0.6), radius: 30, x: 0, y: 18)
 
             Text(model.title)
@@ -177,11 +177,11 @@ private struct PassageView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
                     .fill(Color.white.opacity(isFocused ? 0.08 : 0))
                     .padding(.horizontal, -24)
             )
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 }
 #endif

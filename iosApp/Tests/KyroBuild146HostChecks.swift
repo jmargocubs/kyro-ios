@@ -223,7 +223,7 @@ enum KyroBuild146HostChecks {
         let browser = try source("KyroPodcastBrowser")
         let page = browser.components(separatedBy: "struct KyroPodcastBrowser: View").last?
             .components(separatedBy: "struct KyroPodcastSectionBar").first ?? ""
-        check(page.contains(".siloPageBackground()") && !page.contains("KyroSignatureBackdrop") && !page.contains(".discovery :"),
+        check(page.contains(".kyroPageBackground()") && !page.contains("KyroSignatureBackdrop") && !page.contains(".discovery :"),
               "one backdrop for Discover, Library and Up Next")
         let discover = try source("KyroPodcastDiscoverHome")
         check(discover.components(separatedBy: "[KyroModernStyle.crimsonDeep, KyroModernStyle.night]").count > 1,
@@ -266,7 +266,7 @@ enum KyroBuild146HostChecks {
               "Latest Episodes stays chronological and unfiltered")
         let radio = try String(contentsOfFile: "iosApp/iosApp/Kyro/Radio/KyroRadioViews.swift", encoding: .utf8)
         check(radio.contains("KyroSignatureBackdrop(finish: .dense)") && !radio.contains(".discovery :")
-              && radio.contains("Color.siloPageCanvas.ignoresSafeArea()"), "Radio Discover uses the dark finish; Classic unchanged")
+              && radio.contains("Color.kyroPageCanvas.ignoresSafeArea()"), "Radio Discover uses the dark finish; Classic unchanged")
 
         let effects = try source("KyroPodcastAudioEffects")
         let hub = try source("KyroPodcastSettingsHub")

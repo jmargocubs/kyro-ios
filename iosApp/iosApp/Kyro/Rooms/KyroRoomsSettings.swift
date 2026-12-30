@@ -46,8 +46,8 @@ struct KyroRoomsSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("Layout")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 
     private func shows(_ section: KyroGlobalDestination) -> Binding<Bool> {
@@ -62,18 +62,18 @@ struct KyroRoomsSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(layout.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                     Text(layout == .standard
                          ? "The tabs you choose, with everything else in the sidebar."
                          : "Four rooms: Home, Watch, Live and Listen. Search is always in the tab bar.")
                         .font(.footnote)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? KyroTheme.accent : Color.siloSecondaryText)
+                    .foregroundStyle(isSelected ? KyroTheme.accent : Color.kyroSecondaryText)
                     .accessibilityHidden(true)
             }
             .frame(minHeight: KyroDesign.minimumTouch)

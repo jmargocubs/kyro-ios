@@ -68,7 +68,7 @@ enum KyroTheme {
         #if os(iOS)
         accentInk
         #else
-        Color.siloOnSurface
+        Color.kyroOnSurface
         #endif
     }
 }
@@ -155,7 +155,7 @@ extension KyroAppAppearance {
         case .studio: Color(hex: "#1A1C23")
         case .oled: .black
         case .signature: KyroSignature.card
-        case .classicDark: .siloGroupedCell
+        case .classicDark: .kyroGroupedCell
         }
     }
 
@@ -239,9 +239,9 @@ struct KyroControlSurface: View {
             shape.fill(selected ? (signature ? KyroSignature.selected
                                           : (oled ? Color.white.opacity(0.16) : KyroTheme.selectedFill))
                             : (signature ? KyroSignature.search
-                                         : (oled ? Color.white.opacity(0.06) : Color.siloChromeRestingFill)))
+                                         : (oled ? Color.white.opacity(0.06) : Color.kyroChromeRestingFill)))
             .overlay(shape.strokeBorder(signature ? KyroSignature.border
-                                                  : (oled ? Color.white.opacity(0.12) : Color.siloChromeRestingBorder)))
+                                                  : (oled ? Color.white.opacity(0.12) : Color.kyroChromeRestingBorder)))
         }
     }
 }
@@ -264,7 +264,7 @@ struct KyroVisualSettings: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Continue Watching").kyroSectionHeading()
                     Text("Season 1 · Episode 3 · 24 min left")
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
                 .padding(.vertical, 6)
                 .kyroSettingsRowSurface()
@@ -339,7 +339,7 @@ extension View {
 
     func kyroChip(selected: Bool) -> some View {
         font(KyroDesign.TypeRole.control)
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .padding(.horizontal, KyroDesign.Space.inset)
             .frame(minHeight: 40)
             .background { KyroControlSurface(selected: selected, cornerRadius: 22) }
@@ -351,12 +351,12 @@ extension View {
 #else
 extension View {
     func kyroSettingsRowSurface() -> some View {
-        listRowBackground(Color.siloGroupedCell)
+        listRowBackground(Color.kyroGroupedCell)
     }
 
     func kyroSearchSurface() -> some View {
         padding(.horizontal, 12).frame(minHeight: 40)
-            .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color.kyroSurfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 #endif
@@ -377,7 +377,7 @@ extension View {
         #if os(iOS)
         modifier(KyroEditorialHeading())
         #else
-        font(.siloHeadline)
+        font(.kyroHeadline)
         #endif
     }
 

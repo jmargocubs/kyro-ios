@@ -181,7 +181,7 @@ enum PageDockStyle: Hashable {
     /// The labels' size: one size in both slot placements, so the change
     /// between them never draws a label at two sizes.
     var labelFont: Font {
-        isFloating ? .siloCaption : .caption2
+        isFloating ? .kyroCaption : .caption2
     }
 
     /// `labelFont`'s text style and default size, for measuring the labels.
@@ -299,8 +299,8 @@ struct PageDock<Model: PageDockModel>: View {
                     // A phone in landscape keeps the dock a thumb's width, centred.
                     .frame(maxWidth: Self.maxWidth)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, SiloTheme.padding)
-                    .padding(.vertical, SiloTheme.smallPadding)
+                    .padding(.horizontal, KyroLayout.padding)
+                    .padding(.vertical, KyroLayout.smallPadding)
             } else {
                 slotRow
             }
@@ -316,7 +316,7 @@ struct PageDock<Model: PageDockModel>: View {
     @ViewBuilder
     private var glassGroup: some View {
         if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: SiloTheme.smallPadding) { floatingRow }
+            GlassEffectContainer(spacing: KyroLayout.smallPadding) { floatingRow }
         } else {
             floatingRow
         }
@@ -327,17 +327,17 @@ struct PageDock<Model: PageDockModel>: View {
         // for the room would otherwise widen the row to fit them, and the
         // dock would never see that they don't.
         PageDockOfferedWidth {
-            HStack(spacing: SiloTheme.smallPadding) {
+            HStack(spacing: KyroLayout.smallPadding) {
                 model.leadingButton(style: style)
                     .frame(width: Self.floatingHeight, height: Self.floatingHeight)
-                    .siloGlass(in: Circle(), interactive: model.leadingButtonIsInteractive)
+                    .kyroGlass(in: Circle(), interactive: model.leadingButtonIsInteractive)
                 // Capped as well as floored: the switcher takes all the
                 // height it is offered, and over the page it is offered
                 // the whole page.
                 switcher
                     .padding(edgeInset)
                     .frame(maxWidth: .infinity, minHeight: Self.floatingHeight, maxHeight: Self.floatingHeight)
-                    .siloGlass(in: Capsule())
+                    .kyroGlass(in: Capsule())
             }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -346,7 +346,7 @@ struct PageDock<Model: PageDockModel>: View {
             // As before the labels were fitted here, a row too wide for its
             // room may run into the page's side margins; the labels shrink
             // only when it would run off the screen.
-            noteAvailableWidth(width + 2 * SiloTheme.padding - Self.floatingHeight - SiloTheme.smallPadding - 2 * edgeInset)
+            noteAvailableWidth(width + 2 * KyroLayout.padding - Self.floatingHeight - KyroLayout.smallPadding - 2 * edgeInset)
         }
     }
 
@@ -362,7 +362,7 @@ struct PageDock<Model: PageDockModel>: View {
                 .frame(minWidth: style.iconBox, maxWidth: style.iconBoxMax)
                 .frame(maxHeight: .infinity)
             Rectangle()
-                .fill(Color.siloOnSurface.opacity(0.18))
+                .fill(Color.kyroOnSurface.opacity(0.18))
                 .frame(width: 1, height: style.fillHeight * 0.6)
                 .padding(.leading, style.gapBeforeHairline ?? edgeInset)
                 .padding(.trailing, style.gapAfterHairline ?? edgeInset)
@@ -560,7 +560,7 @@ struct PageDock<Model: PageDockModel>: View {
         if let x = dragX, let frame = dragFillFrame(at: x) {
             fillCapsule(at: frame) {
                 Capsule()
-                    .fill(Color.siloOnSurface)
+                    .fill(Color.kyroOnSurface)
                     .matchedGeometryEffect(id: Self.fillID, in: selection)
             }
             .allowsHitTesting(false)
@@ -581,7 +581,7 @@ struct PageDock<Model: PageDockModel>: View {
                         showsIcon: showsIcon(tab, compactsUnselected: compactsUnselected),
                         isBold: false
                     )
-                    .foregroundStyle(Color.siloBackground)
+                    .foregroundStyle(Color.kyroBackground)
                     .frame(maxHeight: .infinity)
                 }
             }
@@ -645,7 +645,7 @@ struct PageDock<Model: PageDockModel>: View {
         // During a drag every label here is unselected; the masked copy above
         // colours the part under the fill.
         let isHighlighted = dragX == nil && isSelected
-        let color = isHighlighted ? Color.siloBackground : PageDockStyle.unselectedColor
+        let color = isHighlighted ? Color.kyroBackground : PageDockStyle.unselectedColor
         return Button {
             model.select(tab)
         } label: {
@@ -656,7 +656,7 @@ struct PageDock<Model: PageDockModel>: View {
             .background {
                 if isSelected && dragX == nil {
                     Capsule()
-                        .fill(Color.siloOnSurface)
+                        .fill(Color.kyroOnSurface)
                         .matchedGeometryEffect(id: Self.fillID, in: selection)
                 }
             }

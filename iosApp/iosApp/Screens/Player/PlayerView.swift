@@ -170,7 +170,7 @@ struct PlayerView: View {
                 PlayerScreenBrightness.shared.restore()
             }
         }
-        .siloStatusBarHidden()
+        .kyroStatusBarHidden()
         .navigationBarHidden(true)
         .preferredColorScheme(.dark)
         #else
@@ -426,7 +426,7 @@ struct PlayerView: View {
                     #if os(tvOS)
                     // Below the player menu's panel while it is open, so the
                     // pill never covers its tabs.
-                    PlayerNoticeStack(pillMinY: viewModel.isHUDPresented ? Self.playerMenuPanelBottom : SiloTheme.safePadding) {
+                    PlayerNoticeStack(pillMinY: viewModel.isHUDPresented ? Self.playerMenuPanelBottom : KyroLayout.safePadding) {
                         if let identity = remoteIdentityNotice {
                             RemotePlaybackIdentityNotice(identity: identity)
                                 .transition(.opacity)
@@ -438,7 +438,7 @@ struct PlayerView: View {
                     // Slides in, and out when its timer runs out; an answer
                     // takes it down at once (see `selectBufferingPrimary`).
                     .animation(.easeOut(duration: 0.2), value: viewModel.showBufferingPill)
-                    .animation(.easeOut(duration: SiloTheme.fastDuration), value: viewModel.isHUDPresented)
+                    .animation(.easeOut(duration: KyroLayout.fastDuration), value: viewModel.isHUDPresented)
                     #else
                     // Below the top bar while it shows (two rows in portrait,
                     // one in landscape), so the pill never covers its buttons.
@@ -447,7 +447,7 @@ struct PlayerView: View {
                         PlayerNoticeStack(
                             pillMinY: viewModel.shouldShowMobilePlayerChrome
                                 ? Self.topBarBottom(portrait: portrait)
-                                : SiloTheme.safePadding
+                                : KyroLayout.safePadding
                         ) {
                             if let notice = viewModel.presentedNotice {
                                 PlayerNoticeOverlay(notice: notice)
@@ -691,7 +691,7 @@ struct PlayerView: View {
             }
             #endif
         }
-        .siloStatusBarHidden()
+        .kyroStatusBarHidden()
         #if !os(tvOS)
         .navigationBarHidden(true)
         #endif
@@ -796,7 +796,7 @@ struct PlayerView: View {
 
         timelinePreviewHideTask?.cancel()
         timelinePreviewHideTask = nil
-        withAnimation(.easeOut(duration: SiloTheme.fastDuration)) {
+        withAnimation(.easeOut(duration: KyroLayout.fastDuration)) {
             if !isTimelinePreviewVisible {
                 isTimelinePreviewVisible = true
             }
@@ -820,7 +820,7 @@ struct PlayerView: View {
         if immediately {
             isTimelinePreviewVisible = false
         } else {
-            withAnimation(.easeOut(duration: SiloTheme.fastDuration)) {
+            withAnimation(.easeOut(duration: KyroLayout.fastDuration)) {
                 isTimelinePreviewVisible = false
             }
         }
@@ -934,7 +934,7 @@ struct PlayerView: View {
         // Moves with the controls' own fade.
         .animation(.easeOut(duration: 0.18), value: loadingSpinnerSitsInControls(viewModel))
         #else
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: viewModel.isHUDPresented)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: viewModel.isHUDPresented)
         #endif
         .allowsHitTesting(false)
     }
@@ -1025,7 +1025,7 @@ struct PlayerView: View {
             .focusSection()
             // The top-trailing corner, below any notice.
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
             .transition(.move(edge: .top).combined(with: .opacity))
             .playerNoticeStackPill()
         }
@@ -1041,7 +1041,7 @@ struct PlayerView: View {
             )
             // The top-trailing corner, below any notice.
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
             .transition(.move(edge: .top).combined(with: .opacity))
             .playerNoticeStackPill()
         }
@@ -1102,7 +1102,7 @@ struct PlayerView: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+                    .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
             }
             .buttonStyle(MobilePlayerGlassButtonStyle())
             .accessibilityLabel(Text(.playerClosePlayer))
@@ -1126,10 +1126,10 @@ struct PlayerView: View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(Color.siloError)
+                .foregroundStyle(Color.kyroError)
 
             Text(error)
-                .font(.siloBody)
+                .font(.kyroBody)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal)
@@ -1137,12 +1137,12 @@ struct PlayerView: View {
             HStack(spacing: 16) {
                 if let retry {
                     Button(retry.title, action: retry.action)
-                    .siloPrimaryButton()
+                    .kyroPrimaryButton()
                     .frame(minWidth: 140)
                 }
 
                 Button(.playerGoBack, action: goBack)
-                    .siloPrimaryButton()
+                    .kyroPrimaryButton()
                     .frame(minWidth: 140)
             }
         }
@@ -1279,7 +1279,7 @@ struct PlayerNextUpScreen: View {
                 // MediaRow insets its header and cards by the safe padding,
                 // so widen its frame by that inset to share the hero's edges.
                 onDeckSection
-                    .frame(width: columnWidth + SiloTheme.safePadding * 2)
+                    .frame(width: columnWidth + KyroLayout.safePadding * 2)
                     .id(playerNextUpOnDeckScrollTarget)
             }
         }
@@ -1615,7 +1615,7 @@ struct PlayerNextUpScreen: View {
                         Label(.upNextPlayNow, systemImage: "play.fill")
                             .frame(maxWidth: .infinity, minHeight: compact ? 24 : 44)
                     }
-                    .siloPrimaryButton(isLoading: viewModel.isStartingNextUp)
+                    .kyroPrimaryButton(isLoading: viewModel.isStartingNextUp)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("next-up-play-now")
                 }
@@ -1624,7 +1624,7 @@ struct PlayerNextUpScreen: View {
                         Label(.upNextPickAnother, systemImage: "shuffle")
                             .frame(minHeight: compact ? 24 : 44)
                     }
-                    .siloSecondaryButton()
+                    .kyroSecondaryButton()
                     .frame(minHeight: 44)
                     .disabled(!viewModel.canPickAnotherShufflePick)
                     .accessibilityIdentifier("next-up-pick-another")
@@ -1640,7 +1640,7 @@ struct PlayerNextUpScreen: View {
                         Text(.upNextKeepWatching)
                             .frame(maxWidth: .infinity, minHeight: compact ? 24 : 44)
                     }
-                    .siloSecondaryButton()
+                    .kyroSecondaryButton()
                     .frame(minHeight: 44)
                     .disabled(viewModel.isStartingNextUp)
                 }
@@ -1648,7 +1648,7 @@ struct PlayerNextUpScreen: View {
                     Label(.upNextClose, systemImage: "xmark")
                         .frame(minHeight: compact ? 24 : 44)
                 }
-                .siloSecondaryButton()
+                .kyroSecondaryButton()
                 .frame(minHeight: 44)
                 if compact && hasNextEpisode && viewModel.shuffleState == nil {
                     // Keep Watching stretches, so the toggle claims its width
@@ -1838,13 +1838,13 @@ struct PlayerNextUpScreen: View {
     /// fourth card runs past the column like any other rail.
     private func contentColumnWidth(for proxy: GeometryProxy) -> CGFloat {
         let fourCards = onDeckCardWidth * 4 + tvCardSpacing * 3
-        let available = proxy.size.width - (horizontalPadding + SiloTheme.safePadding) * 2
+        let available = proxy.size.width - (horizontalPadding + KyroLayout.safePadding) * 2
         return min(available, fourCards)
     }
 
     /// Matches EpisodeThumbCard, which scales with the Poster Size setting.
     private var onDeckCardWidth: CGFloat {
-        SiloTheme.thumbnailCardWidth * uiCustomization.cardPresentation.posterSize.scale
+        KyroLayout.thumbnailCardWidth * uiCustomization.cardPresentation.posterSize.scale
     }
 
     private var isTV: Bool {
@@ -1893,8 +1893,8 @@ private struct AutoPlayToggleButtonBody: View {
             #if os(tvOS)
             .focusEffectDisabled()
             #endif
-            .animation(SiloTheme.springAnimation, value: isFocused)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+            .animation(KyroLayout.springAnimation, value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
     }
 }
 

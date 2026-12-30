@@ -35,7 +35,7 @@ struct KyroRadioStatisticsView: View {
             }
             .padding(20)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .navigationTitle("Radio Listening Statistics")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

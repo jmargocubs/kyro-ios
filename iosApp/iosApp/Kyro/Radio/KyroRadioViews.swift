@@ -143,7 +143,7 @@ struct KyroRadioView: View {
             } else if appearance.selection.isOLED {
                 Color.black
             } else {
-                Color.siloPageCanvas.ignoresSafeArea()
+                Color.kyroPageCanvas.ignoresSafeArea()
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -420,7 +420,7 @@ private struct KyroRadioDiscoverContent: View {
                     isShowingFilters = true
                 }
             }
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
             .padding(.vertical, 4)
         }
     }
@@ -1227,12 +1227,12 @@ struct KyroHomeRadioRail: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHint("Opens Radio")
                 .accessibilityIdentifier("kyroHomeRadioHeader-\(shelf.rawValue)")
-                .padding(.horizontal, SiloTheme.padding)
+                .padding(.horizontal, KyroLayout.padding)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(stations) { station in card(station) }
                     }
-                    .padding(.horizontal, SiloTheme.padding)
+                    .padding(.horizontal, KyroLayout.padding)
                 }
             }
         }

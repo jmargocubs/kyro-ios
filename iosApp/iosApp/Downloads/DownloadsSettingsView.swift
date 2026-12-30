@@ -65,7 +65,7 @@ struct DownloadsSettingsView: View {
         Form {
             Section {
                 Toggle(isOn: $settings.wifiOnly) { Text(.downloadsSettingsWifiOnly) }
-                    .tint(.siloSwitchOn)
+                    .tint(.kyroSwitchOn)
                 Picker(selection: $settings.simultaneousDownloads) {
                     ForEach(DownloadSettings.simultaneousDownloadChoices, id: \.self) { count in
                         Text(verbatim: LocaleFormat.integer(count)).tag(count)
@@ -99,7 +99,7 @@ struct DownloadsSettingsView: View {
 
             Section {
                 Toggle(isOn: $settings.defaultDeleteWatched) { Text(.downloadsSettingsDeleteWatched) }
-                    .tint(.siloSwitchOn)
+                    .tint(.kyroSwitchOn)
                 Stepper(
                     value: $settings.defaultMaxStorageGB,
                     in: 0...1000,
@@ -118,7 +118,7 @@ struct DownloadsSettingsView: View {
 
             Section {
                 Toggle(isOn: $settings.keepWatchedDownloads) { Text(.downloadsSettingsKeepWatched) }
-                    .tint(.siloSwitchOn)
+                    .tint(.kyroSwitchOn)
             } header: {
                 Text(.downloadsSettingsCleanup)
             } footer: {
@@ -135,7 +135,7 @@ struct DownloadsSettingsView: View {
                     Text(.downloadsSettingsUsed)
                     Spacer()
                     Text(DownloadFormatting.bytes(manager.totalBytesUsed))
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                 }
                 if manager.hasRecords {
                     Button(role: .destructive) {
@@ -159,11 +159,11 @@ struct DownloadsSettingsView: View {
                                     .truncationMode(.middle)
                                 Text(detail(for: group))
                                     .font(.caption)
-                                    .foregroundColor(.siloSecondaryText)
+                                    .foregroundColor(.kyroSecondaryText)
                             }
                             Spacer()
                             Text(DownloadFormatting.bytes(group.bytes))
-                                .foregroundColor(.siloSecondaryText)
+                                .foregroundColor(.kyroSecondaryText)
                             Button(role: .destructive) {
                                 pendingOtherRemoval = group
                             } label: {
@@ -207,7 +207,7 @@ struct DownloadsSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .settingsListChrome()
-        .siloToolbarColorSchemeDark()
+        .kyroToolbarColorSchemeDark()
         // Centered alert: a confirmation dialog anchors to the whole form
         // and appears at the top of the page.
         .alert(

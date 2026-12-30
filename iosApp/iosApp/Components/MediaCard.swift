@@ -110,7 +110,7 @@ struct MediaCard: View {
     var aspect: MediaCardAspect = .poster
     /// Overrides the theme's default card width, before the poster-size
     /// preference scales it. Callers pass
-    /// `SiloTheme.Skyline.densePosterCardWidth` for Skyline's dense tvOS
+    /// `KyroLayout.Skyline.densePosterCardWidth` for Skyline's dense tvOS
     /// rows, or a width fitted to a grid's columns. The poster keeps its
     /// aspect ratio.
     var cardWidthOverride: CGFloat? = nil
@@ -150,11 +150,11 @@ struct MediaCard: View {
 
     /// The size a card draws its artwork at, at the current card-size setting.
     static func artworkSize(cardWidthOverride: CGFloat?, aspect: MediaCardAspect) -> CGSize {
-        let width = (cardWidthOverride ?? SiloTheme.posterCardWidth)
+        let width = (cardWidthOverride ?? KyroLayout.posterCardWidth)
             * UICustomizationPreferences.shared.cardPresentation.posterSize.scale
         switch aspect {
         case .poster:
-            return CGSize(width: width, height: width * (SiloTheme.posterCardHeight / SiloTheme.posterCardWidth))
+            return CGSize(width: width, height: width * (KyroLayout.posterCardHeight / KyroLayout.posterCardWidth))
         case .square:
             return CGSize(width: width, height: width)
         }
@@ -401,7 +401,7 @@ struct MediaCard: View {
         .frame(width: cardWidth, height: cardHeight)
         // One mask for every layer, so overlays and the progress bar stay
         // inside the rounded corners.
-        .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
         .overlay {
             if marksCurrentFilm {
                 BoxSetCurrentFilmMarker()
@@ -463,16 +463,16 @@ struct MediaCard: View {
 
     private func titleLabel(_ text: String) -> some View {
         Text(text)
-            .kyroCaptionFont(.siloCardTitle, size: 15, style: .subheadline, title: true)
-            .foregroundColor(.siloOnSurface)
+            .kyroCaptionFont(.kyroCardTitle, size: 15, style: .subheadline, title: true)
+            .foregroundColor(.kyroOnSurface)
     }
 
     @ViewBuilder
     private var yearText: some View {
         if let secondLine = subtitle ?? year.map({ LocaleFormat.integer($0, locale: locale) }) {
             Text(secondLine)
-                .kyroCaptionFont(.siloCardMetadata, size: 12, style: .caption)
-                .foregroundColor(.siloSecondaryText)
+                .kyroCaptionFont(.kyroCardMetadata, size: 12, style: .caption)
+                .foregroundColor(.kyroSecondaryText)
                 // One line, tail-truncated: an episode title must never wrap
                 // and push the row below it.
                 .lineLimit(1)
@@ -658,7 +658,7 @@ private struct TVMediaCardCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.siloPosterTitle)
+                .font(.kyroPosterTitle)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .tvCardTitleFocus(isFocused: isFocused)
@@ -666,7 +666,7 @@ private struct TVMediaCardCaption: View {
 
             if let secondLine {
                 Text(secondLine)
-                    .font(.siloPosterMetadata)
+                    .font(.kyroPosterMetadata)
                     .tvCardSubtitleFocus(isFocused: isFocused)
                     .lineLimit(1)
                     .truncationMode(.tail)

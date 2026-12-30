@@ -302,7 +302,7 @@ struct KyroRadioRecentSongsPage: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .siloPageBackground()
+        .kyroPageBackground()
         .searchable(text: $text, prompt: "Song, artist, album or station")
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
@@ -347,7 +347,7 @@ struct KyroRadioFavoriteStationsPage: View {
         List { KyroRadioFavoritesList(searchText: text) }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .siloPageBackground()
+            .kyroPageBackground()
             .searchable(text: $text, prompt: "Search favorite stations")
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }

@@ -111,8 +111,8 @@ struct PhoneRatingLine: View {
         .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: alignment)
         .frame(height: lineHeight)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : SiloTheme.springAnimation, value: isOpen)
-        .animation(reduceMotion ? nil : SiloTheme.springAnimation, value: shownScore)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : KyroLayout.springAnimation, value: isOpen)
+        .animation(reduceMotion ? nil : KyroLayout.springAnimation, value: shownScore)
         .onChange(of: slot.score) { _, _ in controller.savedRatingChanged() }
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .medium), trigger: controller.savedCount)
@@ -146,7 +146,7 @@ struct PhoneRatingLine: View {
                 // With no room for any score the chip sits alone.
                 Color.clear.frame(width: 0, height: 0)
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
 
             PhoneRatingChip(
                 score: shownScore,
@@ -256,14 +256,14 @@ private struct PhoneRatingChip: View {
             HStack(spacing: 5) {
                 if isRated {
                     Text(.detailRatingYou)
-                        .siloScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
+                        .kyroScaledFont(size: 14, weight: .medium, relativeTo: .subheadline)
                         .foregroundStyle(RatingPalette.mutedText)
                 }
                 star
                     .frame(width: starSize, height: starSize)
                     .matchedRating(ratingStarMatchID, starSpace)
                 Text(isRated ? score.display(locale: locale) : AppLanguage.string(.detailRatingRate, locale: locale))
-                    .siloScaledFont(
+                    .kyroScaledFont(
                         size: isRated ? 16 : 14,
                         weight: valueWeight,
                         relativeTo: .subheadline
@@ -367,7 +367,7 @@ private struct PhoneRatingRow: View {
     private var clearButton: some View {
         Button { controller.clear() } label: {
             Text(.detailRatingClear)
-                .siloScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
+                .kyroScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
                 .foregroundStyle(RatingPalette.clearText)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
@@ -388,7 +388,7 @@ private struct PhoneRatingRow: View {
 
     private var readout: some View {
         Text(draft.isRated ? draft.display(locale: locale) : "")
-            .siloScaledFont(size: 16, weight: .bold, relativeTo: .callout)
+            .kyroScaledFont(size: 16, weight: .bold, relativeTo: .callout)
             .monospacedDigit()
             .foregroundStyle(Color.white)
             .lineLimit(1)

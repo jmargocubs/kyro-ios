@@ -69,21 +69,21 @@ enum LiveTVSurface {
     #if os(iOS)
     /// Flat page colour for opaque strips over scrolling content (pinned
     /// search, Guide headers), so they meet the page without a seam.
-    static let canvas = Color.siloPageCanvas
+    static let canvas = Color.kyroPageCanvas
     /// A list row, or a Guide channel cell, on the page.
-    static let row = Color.siloGroupedCell
+    static let row = Color.kyroGroupedCell
     /// A resting Home category tile.
-    static let tile = Color.siloGroupedCell
+    static let tile = Color.kyroGroupedCell
     /// An ended Guide programme: a step below `row`, a step above the page.
-    static let pastProgram = Color.siloSurfaceElevated
+    static let pastProgram = Color.kyroSurfaceElevated
     /// An upcoming Guide programme.
-    static let upcomingProgram = Color.siloGroupedCell
+    static let upcomingProgram = Color.kyroGroupedCell
     #else
-    static let canvas = Color.siloBackground
-    static let row = Color.siloSurface
-    static let tile = Color.siloSurfaceElevated
-    static let pastProgram = Color.siloSurface.opacity(0.55)
-    static let upcomingProgram = Color.siloSurfaceElevated
+    static let canvas = Color.kyroBackground
+    static let row = Color.kyroSurface
+    static let tile = Color.kyroSurfaceElevated
+    static let pastProgram = Color.kyroSurface.opacity(0.55)
+    static let upcomingProgram = Color.kyroSurfaceElevated
     #endif
 }
 
@@ -113,9 +113,9 @@ extension View {
     @ViewBuilder
     func liveTVPageBackground() -> some View {
         #if os(iOS)
-        siloPageBackground()
+        kyroPageBackground()
         #else
-        background(Color.siloBackground)
+        background(Color.kyroBackground)
         #endif
     }
 }
@@ -129,7 +129,7 @@ private struct LiveTVDirectorySurface: View {
         #if os(iOS)
         let theme = KyroAppAppearanceStore.shared.selection
         let shape = RoundedRectangle(cornerRadius: theme.surfaceRadius(radius), style: .continuous)
-        shape.fill(theme.isOLED ? Color.siloGroupedCell : theme.panel)
+        shape.fill(theme.isOLED ? Color.kyroGroupedCell : theme.panel)
             .overlay(shape.fill(selected ? LiveTVAccent.primary.opacity(0.18) : .clear))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -160,7 +160,7 @@ extension View {
         #if os(iOS)
         background { LiveTVDirectorySurface(selected: selected) }
         #else
-        background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+        background(Color.kyroSurfaceElevated, in: RoundedRectangle(cornerRadius: 12))
         #endif
     }
 
@@ -215,18 +215,18 @@ struct LiveTVChannelSearchField: View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .accessibilityHidden(true)
                 TextField("Search channels", text: $text)
                     .focused($isFocused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .accessibilityIdentifier("liveTVChannelSearch")
                 if !text.isEmpty {
                     Button { text = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.siloSecondaryText)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.kyroSecondaryText)
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -638,7 +638,7 @@ struct LiveTVChannelLogo: View {
                 .font(placeholderStyle == .clear ? .largeTitle : .title3)
                 .foregroundStyle(placeholderStyle == .clear ? Color.white.opacity(0.85) : LiveTVAccent.primaryText)
                 .frame(width: size.width, height: size.height)
-                .background(placeholderStyle == .clear ? Color.clear : Color.siloSurfaceElevated,
+                .background(placeholderStyle == .clear ? Color.clear : Color.kyroSurfaceElevated,
                             in: RoundedRectangle(cornerRadius: 8))
                 .accessibilityHidden(true)
         }
@@ -682,7 +682,7 @@ struct LiveTVSettingsView: View {
                     LabeledContent("Import limit", value: "\(LiveTVChannelSnapshotStore.maximumChannels.formatted()) channels")
                     if let notice = service.catalogNotice {
                         Label(notice, systemImage: "info.circle")
-                            .font(.footnote).foregroundStyle(Color.siloSecondaryText)
+                            .font(.footnote).foregroundStyle(Color.kyroSecondaryText)
                     }
                     LabeledContent("Catalog status", value: LiveTVCatalogStatus(truncated: provider.catalogWasTruncated).rawValue)
                     Button {
@@ -696,7 +696,7 @@ struct LiveTVSettingsView: View {
                     }
                     .disabled(service.isLoading)
                 } else {
-                    Text("Add a provider to view catalog details.").foregroundStyle(Color.siloSecondaryText)
+                    Text("Add a provider to view catalog details.").foregroundStyle(Color.kyroSecondaryText)
                 }
             }
 
@@ -721,14 +721,14 @@ struct LiveTVSettingsView: View {
             Section("Providers") {
                 if service.providers.isEmpty {
                     Text("No providers configured.")
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
                 ForEach(service.providers) { provider in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(provider.name)
                             Text("\(provider.kind == .m3u ? "M3U" : "Xtream") · \(provider.channelCount.formatted()) channels")
-                                .font(.caption).foregroundStyle(Color.siloSecondaryText)
+                                .font(.caption).foregroundStyle(Color.kyroSecondaryText)
                         }
                         Spacer()
                         if provider.id == service.selectedProviderID {
@@ -772,9 +772,9 @@ struct LiveTVSettingsView: View {
                 }
                 Text("Provider settings are fetched only when added or when you refresh Live TV.")
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                 if let errorMessage {
-                    Text(errorMessage).font(.footnote).foregroundStyle(Color.siloErrorInk)
+                    Text(errorMessage).font(.footnote).foregroundStyle(Color.kyroErrorInk)
                 }
                 Button("Save Provider") { saveProvider() }
                     .disabled(providerKind == .m3u
@@ -785,7 +785,7 @@ struct LiveTVSettingsView: View {
 
         }
         .scrollContentBackground(.hidden)
-        .background(Color.siloBackground)
+        .background(Color.kyroBackground)
         .navigationTitle("Live TV Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

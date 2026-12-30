@@ -52,7 +52,7 @@ struct TVActionPopoverMenu: View {
     static let width: CGFloat = 560
     private static let maxRows = 8
     private static let shape = RoundedRectangle(
-        cornerRadius: SiloTheme.Skyline.dropdownCornerRadius,
+        cornerRadius: KyroLayout.Skyline.dropdownCornerRadius,
         style: .continuous
     )
 
@@ -98,19 +98,19 @@ struct TVActionPopoverMenu: View {
                         .lineLimit(1)
                 }
                 .foregroundStyle(Color.white.opacity(0.55))
-                .padding(.horizontal, SiloTheme.Skyline.cascadeRowPaddingHorizontal)
+                .padding(.horizontal, KyroLayout.Skyline.cascadeRowPaddingHorizontal)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
                 .accessibilityAddTraits(.isHeader)
             }
             rows
         }
-        .padding(SiloTheme.Skyline.dropdownPadding)
+        .padding(KyroLayout.Skyline.dropdownPadding)
         .frame(width: Self.width, alignment: .leading)
         // Native tvOS context-menu look: Liquid Glass with a dark tint so
         // the page shows through, plus a faint lip so the edge reads on
         // bright backdrops.
-        .siloGlass(in: Self.shape, tint: Color.black.opacity(0.45))
+        .kyroGlass(in: Self.shape, tint: Color.black.opacity(0.45))
         .overlay(Self.shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 32, y: 18)
         .contentShape(Self.shape)
@@ -211,7 +211,7 @@ struct TVActionPopoverMenu: View {
                     Rectangle()
                         .fill(Color.white.opacity(0.10))
                         .frame(height: 1)
-                        .padding(.horizontal, SiloTheme.Skyline.cascadeRowPaddingHorizontal)
+                        .padding(.horizontal, KyroLayout.Skyline.cascadeRowPaddingHorizontal)
                         .padding(.vertical, 6)
                 }
                 Button { handleRowAction(item) } label: {
@@ -257,7 +257,7 @@ struct TVActionPopoverMenu: View {
 
     private var maxAvailableListHeight: CGFloat {
         guard let maxHeight else { return .infinity }
-        return max(0, maxHeight - SiloTheme.Skyline.dropdownPadding * 2)
+        return max(0, maxHeight - KyroLayout.Skyline.dropdownPadding * 2)
     }
 
     private var effectiveMaxListHeight: CGFloat {
@@ -308,7 +308,7 @@ private struct TVActionPopoverRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
-                    .font(.system(size: SiloTheme.Skyline.dropdownRowTextSize, weight: .semibold))
+                    .font(.system(size: KyroLayout.Skyline.dropdownRowTextSize, weight: .semibold))
                     .lineLimit(1)
                 if let detail = item.detail, !detail.isEmpty {
                     Text(detail)
@@ -328,18 +328,18 @@ private struct TVActionPopoverRow: View {
         }
         .foregroundStyle(foreground)
         .opacity(item.isEnabled ? 1 : 0.4)
-        .padding(.horizontal, SiloTheme.Skyline.cascadeRowPaddingHorizontal)
+        .padding(.horizontal, KyroLayout.Skyline.cascadeRowPaddingHorizontal)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: SiloTheme.Skyline.cascadeRowCornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: KyroLayout.Skyline.cascadeRowCornerRadius, style: .continuous)
                 .fill(isHighlighted ? Color.white : Color.clear)
         )
-        .animation(reduceMotion ? nil : SiloTheme.springAnimation, value: isHighlighted)
+        .animation(reduceMotion ? nil : KyroLayout.springAnimation, value: isHighlighted)
     }
 
     private var foreground: Color {
-        isHighlighted ? .siloBackground : .white.opacity(0.9)
+        isHighlighted ? .kyroBackground : .white.opacity(0.9)
     }
 }
 
@@ -491,7 +491,7 @@ private struct TVActionPopoverHostModifier: ViewModifier {
                 }
                 .ignoresSafeArea()
                 .animation(
-                    reduceMotion ? nil : .easeOut(duration: SiloTheme.Skyline.cascadeOpenDuration),
+                    reduceMotion ? nil : .easeOut(duration: KyroLayout.Skyline.cascadeOpenDuration),
                     value: requests.last?.id
                 )
             }

@@ -10,7 +10,7 @@ struct SettingsBackdrop: View {
 
     var body: some View {
         #if os(macOS)
-        SiloPageBackdrop()
+        KyroPageBackdrop()
         #elseif os(iOS)
         if appearance.selection == .signature {
             KyroSignatureBackdrop(finish: .dense)
@@ -19,10 +19,10 @@ struct SettingsBackdrop: View {
         } else if appearance.selection.isOLED {
             Color.black.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         } else {
-            Color.siloBackground.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            Color.kyroBackground.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }
         #else
-        Color.siloBackground
+        Color.kyroBackground
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

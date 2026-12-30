@@ -30,7 +30,7 @@ struct PhoneEpisodeCarousel: View {
                 Text(.detailEpisodesEmpty)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
                     .padding(.vertical, 12)
             } else {
                 PhoneEpisodeRail(

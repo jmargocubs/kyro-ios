@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Layout constants shared by the Design Lab variants.
 ///
-/// These deliberately diverge from `SiloTheme` in a few places — the
+/// These deliberately diverge from `KyroLayout` in a few places — the
 /// divergences *are* the proposal, and each one is called out below so the
 /// reasoning survives the experiment.
 enum HomeFeedMetrics {
@@ -13,7 +13,7 @@ enum HomeFeedMetrics {
     static let posterAspect: CGFloat = 3.0 / 2.0
 
     /// The app-wide poster width, so Home's rows match every other page.
-    static let posterWidth: CGFloat = SiloTheme.posterCardWidth
+    static let posterWidth: CGFloat = KyroLayout.posterCardWidth
     /// 16:9 still used by resume rows. Continue Watching is the row people
     /// act on most, so it reads as "one card plus a peek" rather than matching
     /// the poster rows' density — at 184 the stills felt like thumbnails and
@@ -30,7 +30,7 @@ enum HomeFeedMetrics {
     static let posterRadius: CGFloat = 10
     static let stillRadius: CGFloat = 12
 
-    /// Screen gutter. Matches `SiloTheme.safePadding` so variants stay
+    /// Screen gutter. Matches `KyroLayout.safePadding` so variants stay
     /// aligned with the rest of the app's chrome.
     static let gutter: CGFloat = 16
     static let cardSpacing: CGFloat = 10
@@ -44,7 +44,7 @@ enum HomeFeedMetrics {
     /// step larger to suit its bigger cards.
     static var captionTitleFont: Font {
         #if os(macOS)
-        .siloCardTitle
+        .kyroCardTitle
         #else
         .footnote.weight(.semibold)
         #endif
@@ -52,7 +52,7 @@ enum HomeFeedMetrics {
 
     static var captionMetadataFont: Font {
         #if os(macOS)
-        .siloCardMetadata
+        .kyroCardMetadata
         #else
         .caption2
         #endif
@@ -293,9 +293,9 @@ private struct HomeWatchedCheck: View {
         )
         Image(systemName: "checkmark")
             .font(.system(size: 9 * scale, weight: .bold))
-            .foregroundStyle(Color.siloBackground)
+            .foregroundStyle(Color.kyroBackground)
             .frame(width: 18 * scale, height: 18 * scale)
-            .background(Circle().fill(Color.siloOnSurface))
+            .background(Circle().fill(Color.kyroOnSurface))
     }
 }
 
@@ -437,7 +437,7 @@ struct HomePosterCard: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(HomeFeedMeta.cardTitle(for: item))
                 .kyroCaptionFont(HomeFeedMetrics.captionTitleFont, size: 13, style: .footnote, title: true)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 // One line, always. Reserving two lines (as the shipping card
                 // does) makes every row 17pt taller than it needs to be; letting
                 // it wrap makes row baselines ragged. Truncation is the honest
@@ -448,7 +448,7 @@ struct HomePosterCard: View {
             if let secondLine = secondLineOverride ?? HomeFeedMeta.cardSecondLine(for: item, locale: locale) {
                 Text(secondLine)
                     .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.5))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.5))
                     .monospacedDigit()
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -672,7 +672,7 @@ struct HomeStillCard: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(HomeFeedMeta.cardTitle(for: item))
                 .kyroCaptionFont(HomeFeedMetrics.captionTitleFont, size: 13, style: .footnote, title: true)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .lineLimit(1)
 
             // Episode code + title (or the year for movies). Space is
@@ -680,7 +680,7 @@ struct HomeStillCard: View {
             // movies keeps one caption height.
             Text(HomeFeedMeta.cardSecondLine(for: item, locale: locale) ?? "")
                 .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
-                .foregroundStyle(Color.siloOnSurface.opacity(0.7))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.7))
                 .monospacedDigit()
                 .lineLimit(1, reservesSpace: true)
                 .truncationMode(.tail)
@@ -690,7 +690,7 @@ struct HomeStillCard: View {
                 // The hidden placeholder only reserves the line's height.
                 Text(resumeCaption ?? AppLanguage.string(.homeTimeLeft("0m"), locale: locale))
                     .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.55))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.55))
                     .lineLimit(1)
                     .opacity(resumeCaption == nil ? 0 : 1)
                     .accessibilityHidden(resumeCaption == nil)
@@ -734,7 +734,7 @@ struct HomeSectionHeader: View {
                         label
                         Image(systemName: "chevron.forward")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color.siloOnSurface.opacity(0.5))
+                            .foregroundStyle(Color.kyroOnSurface.opacity(0.5))
                     }
                 }
                 .buttonStyle(.plain)
@@ -753,12 +753,12 @@ struct HomeSectionHeader: View {
         if let icon {
             Image(systemName: icon)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.85))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.85))
         }
 
         Text(title)
             .kyroSectionHeading()
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .lineLimit(2)
     }
 }

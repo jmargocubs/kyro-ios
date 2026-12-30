@@ -26,8 +26,8 @@ struct SubtitleSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(.settingsSubtitles))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 
     // MARK: - Metadata language (server-backed, AI-gated)
@@ -51,14 +51,14 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option.code)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
         } header: {
             Text(.settingsSectionMetadata)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(.settingsMetadataLanguageNote)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .disabled(viewModel.prefs.serverUpgradeRequired)
         .kyroSettingsRowSurface()
@@ -85,7 +85,7 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option.code)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             Picker(
@@ -99,7 +99,7 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: mode.displayLabel).tag(mode.rawValue)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             Toggle(
@@ -109,23 +109,23 @@ struct SubtitleSettingsView: View {
                     set: { isOn in Task { await viewModel.prefs.setShowForcedSubtitles(isOn) } }
                 )
             )
-            .foregroundStyle(Color.siloOnSurface)
-            .tint(.siloSwitchOn)
+            .foregroundStyle(Color.kyroOnSurface)
+            .tint(.kyroSwitchOn)
         } header: {
             Text(.settingsSubtitlesProfile)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if viewModel.subtitleMatchesSystemAppearance {
                     Text(.settingsSubtitlesFollowsDevicePrefs)
                 } else if viewModel.prefs.serverUpgradeRequired {
                     Text(ProfilePrefsEditor.serverUpgradeMessage)
-                        .foregroundStyle(Color.siloError)
+                        .foregroundStyle(Color.kyroError)
                 } else {
                     Text(.settingsSubtitlesLanguageFooter)
                     if let overrideMessage = viewModel.prefs.subtitleProfileOverrideMessage {
                         Text(.settingsSubtitlesOverrideActive(AppLanguage.string(overrideMessage, locale: locale)))
-                            .foregroundStyle(Color.siloWarning)
+                            .foregroundStyle(Color.kyroWarning)
                     }
                 }
                 if let state = viewModel.prefs.saveState,
@@ -133,7 +133,7 @@ struct SubtitleSettingsView: View {
                     saveStateView(state)
                 }
             }
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
         }
         .disabled(viewModel.prefs.serverUpgradeRequired || viewModel.subtitleMatchesSystemAppearance)
         .kyroSettingsRowSurface()
@@ -152,11 +152,11 @@ struct SubtitleSettingsView: View {
                 .listRowInsets(EdgeInsets())
         } header: {
             Text(.settingsSubtitlesAppearance)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             if !manualEditingDisabled && viewModel.subtitleAppearance.isLowLegibilityRisk {
                 Text(.settingsSubtitlesLowLegibility)
-                    .foregroundStyle(Color.siloError)
+                    .foregroundStyle(Color.kyroError)
             }
         }
         .kyroSettingsRowSurface()
@@ -169,8 +169,8 @@ struct SubtitleSettingsView: View {
                     set: { viewModel.setSubtitleMatchesSystemAppearance($0) }
                 )
             )
-            .foregroundStyle(Color.siloOnSurface)
-            .tint(.siloSwitchOn)
+            .foregroundStyle(Color.kyroOnSurface)
+            .tint(.kyroSwitchOn)
 
             Toggle(
                 .settingsSubtitlesOnlyOnThisDevice,
@@ -181,8 +181,8 @@ struct SubtitleSettingsView: View {
                     }
                 )
             )
-            .foregroundStyle(Color.siloOnSurface)
-            .tint(.siloSwitchOn)
+            .foregroundStyle(Color.kyroOnSurface)
+            .tint(.kyroSwitchOn)
             .disabled(manualEditingDisabled)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
@@ -199,7 +199,7 @@ struct SubtitleSettingsView: View {
                     Text(.settingsSubtitlesAuthoredStyle)
                 }
             }
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
 
@@ -209,7 +209,7 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             Picker(.settingsSubtitlesFontFamily, selection: appearanceBinding(\.fontFamily)) {
@@ -217,7 +217,7 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             ColorChoicePicker(
@@ -238,12 +238,12 @@ struct SubtitleSettingsView: View {
                     next.textOpacity = newValue
                     Task { await viewModel.setSubtitleAppearance(next) }
                 }
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
             }
 
             Toggle(.settingsSubtitlesTextOutline, isOn: appearanceBinding(\.textOutline))
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
 
             ColorChoicePicker(
                 title: .settingsSubtitlesOutlineColor,
@@ -254,7 +254,7 @@ struct SubtitleSettingsView: View {
             .opacity(viewModel.subtitleAppearance.textOutline ? 1 : 0.45)
         } header: {
             Text(.settingsSubtitlesText)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
@@ -266,7 +266,7 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             opacityRow
@@ -282,7 +282,7 @@ struct SubtitleSettingsView: View {
             .opacity(viewModel.subtitleAppearance.backgroundStyle == .box ? 1 : 0.45)
         } header: {
             Text(.settingsSubtitlesBackground)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
@@ -294,11 +294,11 @@ struct SubtitleSettingsView: View {
                     Text(verbatim: option.label).tag(option)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
         } header: {
             Text(.settingsSubtitlesLayout)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
@@ -334,7 +334,7 @@ struct SubtitleSettingsView: View {
             next.backgroundOpacity = newValue
             Task { await viewModel.setSubtitleAppearance(next) }
         }
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
     }
 
     private func appearanceBinding<Value: Equatable>(
@@ -360,13 +360,13 @@ struct SubtitleSettingsView: View {
             Text(.settingsSubtitlesSaved)
         case .failed(let message):
             Text(.settingsSubtitlesSaveFailed(AppLanguage.string(message, locale: locale)))
-                .foregroundStyle(Color.siloError)
+                .foregroundStyle(Color.kyroError)
         case .serverUpgradeRequired:
             Text(ProfilePrefsEditor.serverUpgradeMessage)
-                .foregroundStyle(Color.siloError)
+                .foregroundStyle(Color.kyroError)
         case .held:
             Text(.settingsSubtitlesHeldNotice)
-                .foregroundStyle(Color.siloWarning)
+                .foregroundStyle(Color.kyroWarning)
         }
     }
 }
@@ -389,7 +389,7 @@ private struct ColorChoicePicker: View {
                         .frame(width: 22, height: 22)
                         .overlay(
                             Circle()
-                                .stroke(Color.siloSecondaryText.opacity(0.35), lineWidth: 1)
+                                .stroke(Color.kyroSecondaryText.opacity(0.35), lineWidth: 1)
                         )
                     Text(verbatim: color.label)
                 }
@@ -397,7 +397,7 @@ private struct ColorChoicePicker: View {
             }
         } label: {
             Text(title)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
         }
         .settingsPickerStyle()
     }

@@ -137,7 +137,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             WatchPartySelectedItem(previewing: episode, series: detail, seasons: seasons)
         }
         #endif
-        .siloResumePlaybackAlert(
+        .kyroResumePlaybackAlert(
             isPresented: Binding(
                 get: { pendingResume != nil },
                 set: { if !$0 { pendingResume = nil } }
@@ -619,7 +619,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
             // A seed's facts are a partial list; show the detail's whole one.
             if !isProvisional {
                 detailsSection
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
             }
             similarSection
             PhoneMediaInfoSection(version: mediaInfoVersion, episode: nextUpEpisode, isExpanded: $showsMediaInfo)
@@ -678,7 +678,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                     }
                 }
                 .padding(.vertical, 4)
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
                 .opacity(isLoadingEpisodes ? 1 : 0)
                 .accessibilityHidden(!isLoadingEpisodes)
                 .accessibilityLabel(Text(.detailSeasonsLoading))
@@ -696,7 +696,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                 title: episodeSectionTitle,
                 trailingText: episodeCountSubtitle
             )
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
 
             ZStack(alignment: .topLeading) {
                 PhoneEpisodeRailSkeleton()
@@ -711,13 +711,13 @@ struct SeriesDetailContent<BelowOverview: View>: View {
                                 hierarchyRetryTask = Task { await onRetryHierarchy() }
                             }
                         }
-                        .padding(.horizontal, SiloTheme.safePadding)
+                        .padding(.horizontal, KyroLayout.safePadding)
                     }
 
                     if hierarchyError == nil && !isLoadingEpisodes && seasons.isEmpty {
                         Text(.detailEpisodesEmpty)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, SiloTheme.safePadding)
+                            .padding(.horizontal, KyroLayout.safePadding)
                     } else if hierarchyError == nil || !episodes.isEmpty {
                         PhoneEpisodeCarousel(
                             episodes: episodes,
@@ -763,7 +763,7 @@ struct SeriesDetailContent<BelowOverview: View>: View {
     private func castSection(cast: [CastMember]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             PhoneSectionHeader(title: AppLanguage.string(.detailCast, locale: locale))
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
             PhoneCastRail(cast: cast, onTap: onPersonTap)
         }
     }

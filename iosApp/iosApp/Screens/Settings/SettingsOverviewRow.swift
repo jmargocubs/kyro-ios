@@ -27,20 +27,20 @@ struct SettingsOverviewRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(subtitle)
                     .kyroCaptionFont(.footnote, size: 13, style: .footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let value, valueBelow {
                     Text(value)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Color.siloOnSurface.opacity(0.85))
+                        .foregroundStyle(Color.kyroOnSurface.opacity(0.85))
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -52,7 +52,7 @@ struct SettingsOverviewRow: View {
 
             if let value, !valueBelow {
                 Text(value)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(2)
             }
@@ -94,7 +94,7 @@ struct SettingsIconTile: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(
-                Color.siloIconTile,
+                Color.kyroIconTile,
                 in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
             )
             .accessibilityHidden(true)

@@ -45,10 +45,10 @@ struct SectionCatalogView: View {
                 )
             }
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.browseLibraryId, libraryId)
         .navigationTitle(target.displayTitle(in: locale))
-        .siloNavigationTitleDisplayMode(.large)
+        .kyroNavigationTitleDisplayMode(.large)
         #if os(iOS)
         .toolbar {
             if let onClose {
@@ -72,11 +72,11 @@ struct SectionCatalogView: View {
 
     private var content: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: SiloTheme.padding) {
+            VStack(alignment: .leading, spacing: KyroLayout.padding) {
                 if let countLabel {
                     Text(countLabel)
-                        .font(.siloCaption)
-                        .foregroundColor(.siloSecondaryText)
+                        .font(.kyroCaption)
+                        .foregroundColor(.kyroSecondaryText)
                 }
 
                 CatalogGrid(
@@ -92,9 +92,9 @@ struct SectionCatalogView: View {
                     }
                 )
             }
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.top, SiloTheme.smallPadding)
-            .padding(.bottom, SiloTheme.largePadding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.top, KyroLayout.smallPadding)
+            .padding(.bottom, KyroLayout.largePadding)
         }
     }
 

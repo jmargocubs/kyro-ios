@@ -53,7 +53,7 @@ struct PlayerSettingsSheet: View {
                 statsSection
             }
             .scrollContentBackground(.hidden)
-            .siloPageBackground()
+            .kyroPageBackground()
             .navigationTitle(Text(.playerSettingsSheetTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -238,7 +238,7 @@ struct PlayerSettingsSheet: View {
                 )) {
                     Text(.playerSubtitlesUseDeviceSettings)
                 }
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
 
                 Toggle(isOn: Binding(
                     get: { viewModel.settings.subtitleUsesDeviceAppearanceOverride },
@@ -248,7 +248,7 @@ struct PlayerSettingsSheet: View {
                 )) {
                     Text(.playerSubtitlesOnlyOnThisDevice)
                 }
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
                 .disabled(matchesSystem)
             } footer: {
                 Text(matchesSystem
@@ -288,7 +288,7 @@ struct PlayerSettingsSheet: View {
                 Toggle(isOn: appearanceBoolBinding(\.textOutline)) {
                     Text(.playerSubtitlesStyleTextOutline)
                 }
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
 
                 Picker(selection: appearanceStringBinding(\.textOutlineColor)) {
                     ForEach(SubtitleAppearance.outlineColors, id: \.hex) { color in
@@ -394,7 +394,7 @@ struct PlayerSettingsSheet: View {
                 )) {
                     Text(.settingsControlAutoplay)
                 }
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
             }
 
             sleepTimerPicker
@@ -420,7 +420,7 @@ struct PlayerSettingsSheet: View {
                 Toggle(isOn: statsOverlayVisible) {
                     Text(.playerStatsOverlayNote)
                 }
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
             }
 
             NavigationLink {

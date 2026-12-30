@@ -22,7 +22,7 @@ struct ThirdPartyCreditRow: View {
             } else {
                 Text(credit.name)
                     .font(nameFont)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
             }
             Text(credit.use)
             if let notice = credit.notice {
@@ -30,7 +30,7 @@ struct ThirdPartyCreditRow: View {
             }
         }
         .font(detailFont)
-        .foregroundStyle(Color.siloSecondaryText)
+        .foregroundStyle(Color.kyroSecondaryText)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
@@ -55,10 +55,10 @@ struct AcknowledgementsView: View {
                 }
             } header: {
                 Text(.settingsAboutServicesHeader)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text(ThirdPartyCredits.trademarkNotice)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
 
             Section {
@@ -66,21 +66,21 @@ struct AcknowledgementsView: View {
                     OpenSourceAcknowledgementsView()
                 } label: {
                     Text(.settingsAboutOpenSourceLicenses)
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                 }
                 .kyroSettingsRowSurface()
             } header: {
                 Text(.settingsAboutOpenSourceHeader)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text(.settingsAboutOpenSourceFooter)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
         .settingsListChrome()
         .navigationTitle(Text(.settingsAboutAcknowledgements))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 #endif

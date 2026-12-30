@@ -92,7 +92,7 @@ struct MediaRow: View {
     /// rows (§5.6) pass a compact width. Episode thumbs are unaffected.
     var cardWidth: CGFloat? = nil
     /// Optional unscaled width for episode thumbs; nil keeps
-    /// `SiloTheme.thumbnailCardWidth`.
+    /// `KyroLayout.thumbnailCardWidth`.
     var thumbnailCardWidth: CGFloat? = nil
     /// Optional tvOS-only vertical padding override for the card strip.
     /// Standard rows keep the default breathing room for focus lift.
@@ -409,7 +409,7 @@ struct MediaRow: View {
                         headerTitle
                         Image(systemName: "chevron.forward")
                             .font(.system(size: headerIconSize * 0.8, weight: .semibold))
-                            .foregroundColor(.siloOnSurface.opacity(0.6))
+                            .foregroundColor(.kyroOnSurface.opacity(0.6))
                     }
                 }
                 .buttonStyle(.plain)
@@ -421,7 +421,7 @@ struct MediaRow: View {
 
             Spacer()
         }
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
     }
 
     @ViewBuilder
@@ -429,14 +429,14 @@ struct MediaRow: View {
         if let icon {
             Image(systemName: icon)
                 .font(.system(size: headerIconSize, weight: .semibold))
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
         }
 
         // Server headings can be long ("Because You Watched {title}"); a
         // second line would push the cards down out of the row band.
         Text(title)
-            .font(.siloHeadline)
-            .foregroundColor(.siloOnSurface)
+            .font(.kyroHeadline)
+            .foregroundColor(.kyroOnSurface)
             .lineLimit(1)
     }
 
@@ -488,7 +488,7 @@ struct MediaRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         #if !os(tvOS)
         // A content margin, not padding, so settled cards keep the gutter.
-        .contentMargins(.horizontal, SiloTheme.safePadding, for: .scrollContent)
+        .contentMargins(.horizontal, KyroLayout.safePadding, for: .scrollContent)
         .mediaRailScrolling()
         #endif
         #if os(tvOS)
@@ -496,7 +496,7 @@ struct MediaRow: View {
         // tvOS adds the gutter to the resting offset again when focus leaves
         // the row, shifting every card sideways. An inset viewport gives
         // native focus scrolling and programmatic entry the same origin.
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
         // tvOS focus lift expands cards on focus — give them breathing room
         // so they don't clip against the row above/below.
         .scrollClipDisabled()
@@ -781,7 +781,7 @@ struct MediaRow: View {
         #if os(tvOS)
         return 40
         #else
-        return SiloTheme.spacing
+        return KyroLayout.spacing
         #endif
     }
 

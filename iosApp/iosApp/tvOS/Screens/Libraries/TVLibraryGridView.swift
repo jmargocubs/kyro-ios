@@ -54,7 +54,7 @@ struct TVLibraryGridView: View {
         subtitle: String? = nil,
         showsHeader: Bool = true,
         showsAlphabetRail: Bool = true,
-        topContentInset: CGFloat = SiloTheme.smallPadding,
+        topContentInset: CGFloat = KyroLayout.smallPadding,
         focusRequest: Int = 0,
         isTopMenuFocused: Bool = false,
         onTopMenuFocusRequest: (() -> Void)? = nil
@@ -124,7 +124,7 @@ struct TVLibraryGridView: View {
         // bar disabled nothing would be focused.
         .preference(key: TVPagePanelOpenKey.self, value: openPanel == .sort)
         .animation(.easeOut(duration: 0.18), value: openPanel)
-        .siloBackground()
+        .kyroBackground()
         .task {
             await viewModel.loadInitial()
             await viewModel.loadFacetsIfNeeded()
@@ -166,7 +166,7 @@ struct TVLibraryGridView: View {
             VStack(alignment: .leading, spacing: 32) {
                 if showsHeader {
                     header
-                        .padding(.horizontal, SiloTheme.safePadding)
+                        .padding(.horizontal, KyroLayout.safePadding)
                         .padding(.top, topContentInset)
                 } else {
                     Color.clear
@@ -187,7 +187,7 @@ struct TVLibraryGridView: View {
                     } : nil,
                     isShuffleStarting: shuffleLauncher.isStarting
                 )
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
                 .shuffleFailureAlert(shuffleLauncher)
 
                 if viewModel.items.isEmpty && viewModel.isLoading {
@@ -205,7 +205,7 @@ struct TVLibraryGridView: View {
                             PosterSkeletonCard()
                         }
                     }
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
                 } else if let error = viewModel.error, viewModel.items.isEmpty {
                     ErrorView(state: error, onRetry: { Task { await viewModel.loadInitial() } })
                 } else if viewModel.items.isEmpty {
@@ -232,7 +232,7 @@ struct TVLibraryGridView: View {
                             viewModel.setPosterRowVisibility(range, isVisible: isVisible)
                         }
                     )
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
                 }
             }
             .padding(.bottom, 48)
@@ -310,21 +310,21 @@ struct TVLibraryGridView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(libraryName)
                 .font(.system(size: 64, weight: .bold))
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
 
             if let prefix = selectedPrefix {
                 // "#" is the rail's number-or-symbol prefix (data).
                 Text(prefix == "#" ? LocalizedStringResource.libraryStartsWithSymbol : .libraryStartsWithLetter(prefix))
-                    .font(.siloHeadline)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroHeadline)
+                    .foregroundColor(.kyroSecondaryText)
             } else if let subtitle {
                 Text(subtitle)
-                    .font(.siloHeadline)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroHeadline)
+                    .foregroundColor(.kyroSecondaryText)
             } else if let total = totalLabel {
                 Text(total)
-                    .font(.siloHeadline)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroHeadline)
+                    .foregroundColor(.kyroSecondaryText)
             }
         }
     }

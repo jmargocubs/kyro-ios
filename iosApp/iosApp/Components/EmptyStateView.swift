@@ -10,18 +10,18 @@ struct EmptyStateView: View {
         VStack(spacing: 12) {
             Image(systemName: icon)
                 .kyroStateSymbol()
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
 
             Text(title)
                 .kyroSectionHeading()
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.siloBody)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroBody)
+                    .foregroundColor(.kyroSecondaryText)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, SiloTheme.largePadding)
+                    .padding(.horizontal, KyroLayout.largePadding)
             }
         }
         .kyroReadingColumn()

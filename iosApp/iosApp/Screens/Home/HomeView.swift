@@ -69,7 +69,7 @@ struct HomeView: View {
     /// Beside the iPhone Duo's status column there is no action cluster, and
     /// the extra room keeps the logo's glass pill off the screen's corner.
     private var headerTopInset: CGFloat {
-        SiloTheme.smallPadding + (statusColumn == nil ? 0 : 6)
+        KyroLayout.smallPadding + (statusColumn == nil ? 0 : 6)
     }
     @Environment(\.statusColumn) private var statusColumn
     #endif
@@ -175,10 +175,10 @@ struct HomeView: View {
         #else
         ZStack(alignment: .top) {
             #if os(iOS)
-            SiloPageBackdrop(feature: true, fixedSignatureFeature: true)
+            KyroPageBackdrop(feature: true, fixedSignatureFeature: true)
                 .ignoresSafeArea()
             #else
-            SiloPageBackdrop(feature: true)
+            KyroPageBackdrop(feature: true)
                 .ignoresSafeArea()
             #endif
 
@@ -247,7 +247,7 @@ struct HomeView: View {
                 // centre lines up with theirs.
                 #if !os(macOS)
                 AppWordmarkView(placement: .compactHeader)
-                    .frame(height: SiloTheme.topBarIconHitSize)
+                    .frame(height: KyroLayout.topBarIconHitSize)
                     .pageChromeBacking(
                         scrollState: chromeScrollState,
                         outset: EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
@@ -271,11 +271,11 @@ struct HomeView: View {
                 )
             }
             .clearsWindowControls()
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
             #if os(iOS)
             .padding(.top, headerTopInset)
             #endif
-            .padding(.bottom, SiloTheme.smallPadding)
+            .padding(.bottom, KyroLayout.smallPadding)
             // Same scroll-driven glass as the Detail page chrome so the
             // utilities stay legible over bright artwork once rows scroll
             // underneath.
@@ -475,7 +475,7 @@ struct HomeView: View {
     private var scrollContent: some View {
         GeometryReader { geometry in
             feedScrollView(topSafeAreaInset: geometry.safeAreaInsets.top)
-                .siloScrollEdgeEffect()
+                .kyroScrollEdgeEffect()
         }
     }
     #endif
@@ -562,7 +562,7 @@ struct HomeView: View {
             MacFeaturedHero(section: section)
                 // The hero sits flush with the top of the window, so it takes
                 // back the stack's leading gap and the page's top margin.
-                .padding(.top, -(HomeFeedMetrics.sectionSpacing + SiloTheme.padding))
+                .padding(.top, -(HomeFeedMetrics.sectionSpacing + KyroLayout.padding))
         } else {
             feedRow(section)
         }
@@ -646,11 +646,11 @@ struct HomeView: View {
         // title bar. The stack's section spacing is the only top gap.
         return 0
         #else
-        var runway = topSafeAreaInset + SiloTheme.topBarIconHitSize + SiloTheme.smallPadding
+        var runway = topSafeAreaInset + KyroLayout.topBarIconHitSize + KyroLayout.smallPadding
         #if os(iOS)
         runway += headerTopInset
         #else
-        runway += SiloTheme.largePadding + SiloTheme.smallPadding
+        runway += KyroLayout.largePadding + KyroLayout.smallPadding
         #endif
         return runway
         #endif

@@ -23,7 +23,7 @@ struct SiloControlTargetPickerView: View {
                     searchingState
                 }
             }
-            .siloSheetBackground()
+            .kyroSheetBackground()
             .statusColumnSheetWidth()
             .navigationTitle(Text(.castPickerRemoteControl))
             .navigationBarTitleDisplayMode(.inline)
@@ -48,7 +48,7 @@ struct SiloControlTargetPickerView: View {
             ProgressView()
             Text(.castPickerSearching)
                 .font(.headline)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -84,30 +84,30 @@ struct SiloControlTargetPickerView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "tv")
                         .font(.title3)
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(Color.siloChromeRestingFill))
+                        .background(Circle().fill(Color.kyroChromeRestingFill))
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(target.name).font(.headline)
                         if target.transport == .sealed, pairingKeys.key(for: target) == nil {
                             Text(.remotePickerScanPairing)
                                 .font(.subheadline)
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                         } else if request != nil, target.protocolVersion < 2 {
                             Text(.castPickerUpdateTv)
                                 .font(.subheadline)
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                         } else if target.isPlaying {
                             Text(.castPickerPlayingNow)
                                 .font(.subheadline)
-                                .foregroundStyle(Color.siloPrimary)
+                                .foregroundStyle(Color.kyroPrimary)
                         } else if let serverName = target.serverName {
                             (target.targetsActiveServer
                              ? Text(serverName)
                              : Text(.castPickerTemporaryServer))
                                 .font(.subheadline)
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                         }
                     }
 
@@ -121,13 +121,13 @@ struct SiloControlTargetPickerView: View {
             }
             .buttonStyle(.plain)
             .disabled(request != nil && target.protocolVersion < 2)
-            .listRowBackground(Color.siloSurface)
+            .listRowBackground(Color.kyroSurface)
         }
         .safeAreaInset(edge: .bottom) {
             if let missingRokuHint {
                 Text(missingRokuHint)
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .padding(.bottom, 12)
             }
         }

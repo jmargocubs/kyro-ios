@@ -884,7 +884,7 @@ struct KyroPodcastGenreDirectory: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle("Categories").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -1026,7 +1026,7 @@ struct KyroPodcastFullChart: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle(selection.category.map { "Top \($0.title)" } ?? "Popular in \(PodcastRegion.name(charts.country))")
         .navigationBarTitleDisplayMode(.inline)
@@ -1334,7 +1334,7 @@ struct KyroPodcastLibraryPage: View {
         }
         .foregroundStyle(.white)
         .tint(KyroModernStyle.crimson)
-        .siloPageBackground()
+        .kyroPageBackground()
         .scrollDismissesKeyboard(shelf == .history ? .interactively : .automatic)
         .environment(\.colorScheme, .dark)
         .navigationTitle(shelf.title).navigationBarTitleDisplayMode(.inline)

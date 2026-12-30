@@ -24,7 +24,7 @@ struct KyroPlaybackStartOrientationSection: View {
                 .accessibilityIdentifier("settings.playback.startOrientation")
             } header: {
                 Text("Orientation")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text("Landscape turns the screen as a movie or episode opens. Rotate in the player to switch to portrait at any time. The player's rotation lock is separate. Live TV and Sports keep their own behavior.")
             }

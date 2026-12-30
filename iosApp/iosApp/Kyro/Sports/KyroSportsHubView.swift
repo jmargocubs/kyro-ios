@@ -42,9 +42,9 @@ private struct KyroTabRootContainer<Content: View>: View {
             Text(title)
                 .font(.largeTitle.bold())
                 .foregroundStyle(KyroTheme.textPrimary)
-                .padding(.horizontal, SiloTheme.padding)
-                .padding(.top, SiloTheme.smallPadding)
-                .padding(.bottom, SiloTheme.smallPadding)
+                .padding(.horizontal, KyroLayout.padding)
+                .padding(.top, KyroLayout.smallPadding)
+                .padding(.bottom, KyroLayout.smallPadding)
                 .accessibilityAddTraits(.isHeader)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -52,7 +52,7 @@ private struct KyroTabRootContainer<Content: View>: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: shellHeader?.runway ?? 0)
         }
-        .siloPageBackground(feature: true)
+        .kyroPageBackground(feature: true)
         .toolbar(.hidden, for: .navigationBar)
     }
 }
@@ -210,7 +210,7 @@ struct KyroSportsHubView: View {
                                           boxScoreSelection: $boxScoreSelection)
             }
         }
-        .siloScrollEdgeEffect()
+        .kyroScrollEdgeEffect()
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 Color.clear.frame(height: isSecondaryDestination ? 0 : (shellHeader?.runway ?? 0))
@@ -230,11 +230,11 @@ struct KyroSportsHubView: View {
             // (Build 59, NBA Stats). An opaque canvas behind the inset hides what scrolls under it.
             .background(alignment: .top) {
                 if KyroSportsWatchingLayout.needsOpaqueInset(tab: watchingTab, hasPinnedEvent: selectedWatchingGame != nil) {
-                    Color.siloPageCanvas.ignoresSafeArea(edges: .top)
+                    Color.kyroPageCanvas.ignoresSafeArea(edges: .top)
                 }
             }
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .toolbar(isSecondaryDestination ? .visible : .hidden, for: .navigationBar)
         .navigationTitle(isSecondaryDestination ? "Sports Hub" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -407,7 +407,7 @@ struct KyroSportsHubView: View {
 
     private var sportsFeed: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: SiloTheme.padding) {
+            LazyVStack(alignment: .leading, spacing: KyroLayout.padding) {
                 if !isShellHosted {
                     HStack { Spacer(); sportsSettingsButton }
                 }
@@ -446,9 +446,9 @@ struct KyroSportsHubView: View {
             }
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.top, isShellHosted ? 0 : SiloTheme.smallPadding)
-            .padding(.bottom, SiloTheme.largePadding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.top, isShellHosted ? 0 : KyroLayout.smallPadding)
+            .padding(.bottom, KyroLayout.largePadding)
             #if canImport(UIKit)
             .background(KyroSportsFeedScrollResolver(driver: feedDriver))
             #endif
@@ -524,7 +524,7 @@ struct KyroSportsHubView: View {
         .buttonStyle(.plain)
         .accessibilityHint("Shows event details")
         .accessibilityIdentifier("kyroSportsDetails-\(game.id.stringValue)")
-        .padding(.top, 10 - SiloTheme.padding)
+        .padding(.top, 10 - KyroLayout.padding)
     }
 
     // MARK: Sections
@@ -1432,7 +1432,7 @@ private struct KyroSportsSportHeader: View {
         .frame(minHeight: isExpanded == nil ? nil : 44)
         .background {
             if isExpanded != nil {
-                RoundedRectangle(cornerRadius: 12).fill(Color.siloGroupedCell)
+                RoundedRectangle(cornerRadius: 12).fill(Color.kyroGroupedCell)
             }
         }
         .contentShape(Rectangle())

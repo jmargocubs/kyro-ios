@@ -30,10 +30,10 @@ struct ChangeAccountView: View {
         }
         .settingsListChrome()
         // The app's tint, whichever screen opened this one.
-        .tint(.siloOnSurface)
+        .tint(.kyroOnSurface)
         .disabled(model.isBusy)
         .navigationTitle(Text(.accountsChangeAccountNavigationTitle))
-        .siloNavigationTitleDisplayMode(.inline)
+        .kyroNavigationTitleDisplayMode(.inline)
         .task { model.reload() }
         .onChange(of: directory.accounts) { _, _ in
             model.reload(refreshingDirectory: false)
@@ -116,18 +116,18 @@ private struct ChangeAccountRowLabel: View {
             identityLayout {
                 Text(row.initial)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .frame(width: avatarSize, height: avatarSize)
-                    .background(Circle().fill(Color.siloIconTile))
+                    .background(Circle().fill(Color.kyroIconTile))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.username)
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                         .lineLimit(2)
                     if let detail {
                         Text(detail)
                             .font(.subheadline)
-                            .foregroundColor(row.needsSignIn ? .siloWarning : .siloSecondaryText)
+                            .foregroundColor(row.needsSignIn ? .kyroWarning : .kyroSecondaryText)
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

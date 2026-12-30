@@ -51,10 +51,10 @@ struct SeekIntervalSettingsSections: View {
             picker(.settingsControlSkipForward, media: media, direction: .forward, surface: surface)
         } header: {
             Text(title)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(verbatim: footerText(footer, media: media))
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -73,7 +73,7 @@ struct SeekIntervalSettingsSections: View {
                 Text(SeekIntervalLabel.choiceLabel(seconds)).tag(seconds)
             }
         }
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
         .disabled(!store.allowsEditing)
         .settingsPickerStyle()
     }

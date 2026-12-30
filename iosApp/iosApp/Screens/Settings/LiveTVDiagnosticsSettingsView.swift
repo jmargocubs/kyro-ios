@@ -22,8 +22,8 @@ struct LiveTVDiagnosticsSettingsView: View {
         List {
             Section {
                 Toggle("Performance overlay", isOn: $performanceOverlayEnabled)
-                    .foregroundStyle(Color.siloOnSurface)
-                    .tint(.siloSwitchOn)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .tint(.kyroSwitchOn)
                     .accessibilityIdentifier("kyroPerformanceOverlayToggle")
                 if performanceOverlayEnabled != KyroPerformanceDiagnostics.isEnabled {
                     Text("Restart Kyro to apply.")
@@ -32,10 +32,10 @@ struct LiveTVDiagnosticsSettingsView: View {
                 }
             } header: {
                 Text("Performance")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text(LiveTVDiagnosticsCopy.performanceOverlayNote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
 
@@ -60,10 +60,10 @@ struct LiveTVDiagnosticsSettingsView: View {
                 }
             } header: {
                 Text("Logs")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text(journalCopyStatus ?? LiveTVDiagnosticsCopy.logNote + " " + LiveTVDiagnosticsCopy.playbackReportNote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
 
@@ -71,18 +71,18 @@ struct LiveTVDiagnosticsSettingsView: View {
                 LiveTVCatchupDiagnosticsRows(diagnostics: catchup)
             } header: {
                 Text("Catch-up")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text(LiveTVDiagnosticsCopy.catchupNote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
 
             #if KYRO_INTERNAL_EPG_STORAGE_TOGGLE
             Section {
                 Toggle("Use experimental SQLite guide", isOn: $sqliteStorageEnabled)
-                    .foregroundStyle(Color.siloOnSurface)
-                    .tint(.siloSwitchOn)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .tint(.kyroSwitchOn)
                 if sqliteStorageEnabled != (service.activeEPGStorageMode == .sqlite) {
                     Text("Restart required to activate the selected backend.")
                         .font(.footnote.weight(.semibold))
@@ -90,24 +90,24 @@ struct LiveTVDiagnosticsSettingsView: View {
                 }
             } header: {
                 Text("INTERNAL TEST — EPG Storage")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text("Currently active: \(service.activeEPGStorageMode == .sqlite ? "SQLite" : "Existing in-memory backend"). Changes apply after force-quitting and reopening Kyro. This control is included only in the owner’s experimental test build.")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
 
             Section {
                 Toggle("Show Sports Match Report", isOn: $sportsDiagnosticsVisible)
-                    .foregroundStyle(Color.siloOnSurface)
-                    .tint(.siloSwitchOn)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .tint(.kyroSwitchOn)
                     .accessibilityIdentifier("kyroSportsDiagnosticsToggle")
             } header: {
                 Text("INTERNAL TEST — Sports Diagnostics")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 Text("Adds the Sports Match Report to Choose a Stream and Other Streams. Off by default so the normal interface stays clean.")
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
             #endif
@@ -118,8 +118,8 @@ struct LiveTVDiagnosticsSettingsView: View {
             catchup = await service.archive.diagnostics(providerID: providerID)
         }
         .navigationTitle(LiveTVDiagnosticsCopy.title)
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 
@@ -168,13 +168,13 @@ private struct LiveTVCatchupDiagnosticsRows: View {
                 row("Archive playback", verificationText(diagnostics.verification))
             }
         } else {
-            Text("Loading…").foregroundStyle(Color.siloSecondaryText)
+            Text("Loading…").foregroundStyle(Color.kyroSecondaryText)
         }
     }
 
     private func row(_ title: String, _ value: String) -> some View {
         LabeledContent(title, value: value)
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
     }
 
     private func clockText(_ clock: LiveTVPanelClock?) -> String {

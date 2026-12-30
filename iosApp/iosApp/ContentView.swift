@@ -855,7 +855,7 @@ struct ContentView: View {
         switch router.authState {
         case .loading:
             // Covered by the startup splash until the stored route resolves.
-            Color.siloBackground.ignoresSafeArea()
+            Color.kyroBackground.ignoresSafeArea()
 
         case .needsServerSetup:
             #if os(tvOS)
@@ -1176,7 +1176,7 @@ struct ContentView: View {
             return
         }
         #endif
-        guard SiloURLScheme.isAppURL(url),
+        guard KyroURLScheme.isAppURL(url),
               let host = url.host?.lowercased() else { return }
 
         // A content link received while the app is returning must not race the
@@ -1864,7 +1864,7 @@ struct ContentView: View {
             // is a bug.
             let _ = assertionFailure("No signed-out destination for \(route)")
             EmptyStateView(icon: "questionmark.circle", title: AppLanguage.string(.shellRouteUnknown), subtitle: nil)
-                .siloPageBackground()
+                .kyroPageBackground()
         }
     }
 
@@ -1905,7 +1905,7 @@ struct ContentView: View {
             #endif
         default:
             EmptyStateView(icon: "questionmark.circle", title: AppLanguage.string(.shellRouteUnknown), subtitle: nil)
-                .siloPageBackground()
+                .kyroPageBackground()
         }
     }
 }
@@ -2647,7 +2647,7 @@ private struct MacRootPageTopInset: ViewModifier {
     func body(content: Content) -> some View {
         if reclaimsToolbarStrip {
             content
-                .padding(.top, SiloTheme.padding)
+                .padding(.top, KyroLayout.padding)
                 .ignoresSafeArea(.container, edges: .top)
         } else {
             content
@@ -3750,7 +3750,7 @@ struct MainTabView: View {
             #endif
             #if os(iOS)
             .environment(\.statusColumn, statusColumn)
-            .siloTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)
+            .kyroTabBarMinimizeOnScroll(isEnabled: !pageDockHost.pageIsTooShortToMinimize)
             .modifier(NowPlayingShelfAttachment(showsCard: statusColumn != nil, isSuppressed: isSettingsUtilityOpen))
             // Outside the attachment, so the slot and every tab read it.
             .environment(pageDockHost)
@@ -3989,8 +3989,8 @@ struct MainTabView: View {
         HStack(spacing: 0) {
             Color.clear
                 .frame(
-                    width: SiloTheme.topBarIconHitSize,
-                    height: SiloTheme.topBarIconHitSize
+                    width: KyroLayout.topBarIconHitSize,
+                    height: KyroLayout.topBarIconHitSize
                 )
                 .accessibilityHidden(true)
 
@@ -4003,8 +4003,8 @@ struct MainTabView: View {
                 Image(systemName: "arrow.backward")
                     .font(.body.weight(.semibold))
                     .frame(
-                        width: SiloTheme.topBarIconHitSize,
-                        height: SiloTheme.topBarIconHitSize
+                        width: KyroLayout.topBarIconHitSize,
+                        height: KyroLayout.topBarIconHitSize
                     )
                     .contentShape(Rectangle())
             }
@@ -4029,16 +4029,16 @@ struct MainTabView: View {
             )
                 .navigationTitle(sidebarTitle)
                 .navigationSplitViewColumnWidth(
-                    min: SiloTheme.macSidebarMinWidth,
-                    ideal: SiloTheme.macSidebarIdealWidth,
-                    max: SiloTheme.macSidebarMaxWidth
+                    min: KyroLayout.macSidebarMinWidth,
+                    ideal: KyroLayout.macSidebarIdealWidth,
+                    max: KyroLayout.macSidebarMaxWidth
                 )
         } detail: {
             sidebarDetailContent
         }
         // One canvas for the window, title bar and page, so no separate
         // strip sits beside the sidebar.
-        .containerBackground(Color.siloPageCanvas, for: .window)
+        .containerBackground(Color.kyroPageCanvas, for: .window)
         .toolbarBackground(.hidden, for: .windowToolbar)
         .focusedSceneValue(\.macShellActions, macShellActions)
         .background(MacBackNavigationMonitor(
@@ -4049,7 +4049,7 @@ struct MainTabView: View {
         .onChange(of: isPlayerOnScreen) { _, isPlaying in
             // The player gets the whole window; the sidebar comes back as it
             // was when playback ends.
-            withAnimation(.easeInOut(duration: SiloTheme.normalDuration)) {
+            withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) {
                 if isPlaying {
                     columnVisibilityBeforePlayback = columnVisibility
                     columnVisibility = .detailOnly
@@ -4178,7 +4178,7 @@ struct MainTabView: View {
         #if os(iOS)
         // The shell's near-white tint would fill the selected row under the
         // system's white text, so the selected row gets a graphite fill.
-        .tint(Color.siloIconTile)
+        .tint(Color.kyroIconTile)
         #endif
     }
 
@@ -4573,7 +4573,7 @@ struct MainTabView: View {
             AutoDownloadsView()
         default:
             EmptyStateView(icon: "questionmark.circle", title: AppLanguage.string(.shellRouteUnknown), subtitle: nil)
-                .siloPageBackground()
+                .kyroPageBackground()
         }
     }
 

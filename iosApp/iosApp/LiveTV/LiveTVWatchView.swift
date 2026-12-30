@@ -355,7 +355,7 @@ struct LiveTVWatchView: View {
             Button(action: minimize) {
                 Image(systemName: pendingMinimize == nil ? "chevron.down" : "hourglass")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -367,7 +367,7 @@ struct LiveTVWatchView: View {
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -381,7 +381,7 @@ struct LiveTVWatchView: View {
             } label: {
                 Image(systemName: tab == .guide ? "list.bullet.below.rectangle" : "square.grid.2x2")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(tab == .guide ? LiveTVAccent.primaryText : Color.siloOnSurface)
+                    .foregroundStyle(tab == .guide ? LiveTVAccent.primaryText : Color.kyroOnSurface)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -396,7 +396,7 @@ struct LiveTVWatchView: View {
                 } label: {
                     Image(systemName: isFavorite ? "star.fill" : "star")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(isFavorite ? LiveTVAccent.ember : Color.siloOnSurface)
+                        .foregroundStyle(isFavorite ? LiveTVAccent.ember : Color.kyroOnSurface)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -410,7 +410,7 @@ struct LiveTVWatchView: View {
         .overlay {
             Text(channel?.name ?? "")
                 .font(.headline)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .lineLimit(1)
                 .padding(.horizontal, 104)
                 .accessibilityAddTraits(.isHeader)
@@ -595,7 +595,7 @@ private struct LiveTVWatchNowPlayingRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.title)
                         .font(.title3.weight(.bold))
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .lineLimit(1)
                     HStack(spacing: 6) {
                         if let tag = model.tag {
@@ -608,7 +608,7 @@ private struct LiveTVWatchNowPlayingRow: View {
                         }
                         Text(model.subtitle)
                             .font(.subheadline)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -636,7 +636,7 @@ private struct LiveTVWatchNowPlayingRow: View {
                 Text("LIVE")
                     .font(.footnote.weight(.bold))
                     .tracking(0.8)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
             }
             .padding(.horizontal, 14)
             .frame(height: 36)
@@ -708,7 +708,7 @@ private struct LiveTVWatchProgrammesPane: View {
         Text(title.uppercased())
             .font(.footnote.weight(.semibold))
             .tracking(1.2)
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
             .padding(.leading, LiveTVTimelineMetrics.railX + 22)
             .padding(.top, 18)
             .padding(.bottom, 4)
@@ -761,14 +761,14 @@ private struct LiveTVWatchProgrammesPane: View {
                 ProgressView().controlSize(.small)
                 Text(timeline.entries.isEmpty ? "Loading programmes…" : "Loading earlier programmes…")
                     .font(.subheadline)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .padding(.leading, LiveTVTimelineMetrics.railX + 22)
             .padding(.vertical, 14)
         } else if let note {
             Text(note)
                 .font(.subheadline)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .padding(.leading, LiveTVTimelineMetrics.railX + 22)
                 .padding(.trailing, 16)
                 .padding(.vertical, 14)
@@ -802,7 +802,7 @@ private struct LiveTVWatchTimelineRow: View {
             Text(entry.start, format: .dateTime.hour().minute())
                 .font(isEmphasised ? .subheadline.weight(.semibold) : .subheadline)
                 .monospacedDigit()
-                .foregroundStyle(isEmphasised ? Color.siloOnSurface : Color.siloSecondaryText)
+                .foregroundStyle(isEmphasised ? Color.kyroOnSurface : Color.kyroSecondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(width: LiveTVTimelineMetrics.railX - 8, alignment: .trailing)
@@ -822,7 +822,7 @@ private struct LiveTVWatchTimelineRow: View {
                             LiveTVWatchArchiveRowProgress(session: session)
                         } else if isCurrent {
                             LiveTVTimelineBar(value: LiveTVWatchDetails.progress(start: entry.start, end: entry.end, now: now),
-                                              tint: Color.siloOnSurface.opacity(0.7))
+                                              tint: Color.kyroOnSurface.opacity(0.7))
                         }
                         if wasRefused {
                             Text("Catch-up couldn't be requested right now. Try again in a few minutes.")
@@ -857,15 +857,15 @@ private struct LiveTVWatchTimelineRow: View {
 
     private var titleColor: Color {
         if isPlayingArchive { return LiveTVAccent.live }
-        if entry.phase == .past && !entry.isPlayable { return Color.siloSecondaryText }
-        return Color.siloOnSurface
+        if entry.phase == .past && !entry.isPlayable { return Color.kyroSecondaryText }
+        return Color.kyroOnSurface
     }
 
     private var rail: some View {
         ZStack(alignment: .top) {
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1.5)
             Circle()
-                .fill(isPlayingArchive ? LiveTVAccent.live : (isCurrent ? Color.siloOnSurface : Color.white.opacity(0.35)))
+                .fill(isPlayingArchive ? LiveTVAccent.live : (isCurrent ? Color.kyroOnSurface : Color.white.opacity(0.35)))
                 .frame(width: isEmphasised ? 12 : 7, height: isEmphasised ? 12 : 7)
                 .padding(.top, isEmphasised ? 6 : 8)
         }
@@ -878,18 +878,18 @@ private struct LiveTVWatchTimelineRow: View {
     private var details: some View {
         Text("\(LiveTVWatchNowPlaying.window(entry.start, entry.end)) · \(LiveTVWatchDetails.durationText(start: entry.start, end: entry.end))")
             .font(.caption)
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
         if let subtitle = entry.subtitle {
-            Text(subtitle).font(.subheadline).foregroundStyle(Color.siloSecondaryText)
+            Text(subtitle).font(.subheadline).foregroundStyle(Color.kyroSecondaryText)
         }
         if let summary = entry.summary {
             Text(summary)
                 .font(.subheadline)
-                .foregroundStyle(Color.siloOnSurface.opacity(0.88))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.88))
                 .fixedSize(horizontal: false, vertical: true)
         }
         if entry.phase == .past, !entry.isPlayable, let reason = entry.availability.reason {
-            Text(reason).font(.caption).foregroundStyle(Color.siloSecondaryText)
+            Text(reason).font(.caption).foregroundStyle(Color.kyroSecondaryText)
         }
     }
 
@@ -908,7 +908,7 @@ private struct LiveTVWatchTimelineRow: View {
                 Label("START", systemImage: "backward.end.fill")
                     .font(.footnote.weight(.bold))
                     .tracking(0.6)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .padding(.horizontal, 14)
                     .frame(height: 36)
                     .background(LiveTVSurface.row, in: Capsule())
@@ -923,7 +923,7 @@ private struct LiveTVWatchTimelineRow: View {
             Button(action: onPlay) {
                 Image(systemName: "play.fill")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .frame(width: 34, height: 34)
                     .background(LiveTVSurface.row, in: Circle())
                     .frame(width: 44, height: 44)
@@ -935,7 +935,7 @@ private struct LiveTVWatchTimelineRow: View {
         } else if isNextUpcoming {
             Text(LiveTVWatchDetails.startsInText(start: entry.start, now: now))
                 .font(.caption)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .lineLimit(1)
                 .frame(minHeight: 32)
         }

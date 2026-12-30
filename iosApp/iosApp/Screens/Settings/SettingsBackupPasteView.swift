@@ -52,7 +52,7 @@ struct SettingsBackupPasteView: View {
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
                         }
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Not imported. \(problem)")
                         .accessibilityIdentifier("settingsBackup.pasteProblem")
@@ -62,8 +62,8 @@ struct SettingsBackupPasteView: View {
             }
             .settingsListChrome()
             .navigationTitle("Paste Backup Text")
-            .siloNavigationTitleDisplayMode(.inline)
-            .siloToolbarColorSchemeDark()
+            .kyroNavigationTitleDisplayMode(.inline)
+            .kyroToolbarColorSchemeDark()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

@@ -31,7 +31,7 @@ struct PhoneVideoPlayButton: View {
                         .lineLimit(1)
                 }
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.8))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.8))
                 .accessibilityElement(children: .combine)
                 .transition(.opacity)
             }

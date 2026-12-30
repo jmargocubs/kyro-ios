@@ -28,7 +28,7 @@ struct TVServerNeedsSetupView: View {
             Text(.notReadyHeadline)
                 .font(.system(size: MarqueeMetrics.heroFont, weight: .heavy))
                 .kerning(-2)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .padding(.top, 52)
                 .accessibilityAddTraits(.isHeader)
             MarqueeTVBody(AppLanguage.string(.notReadyBody))

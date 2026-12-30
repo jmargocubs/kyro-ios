@@ -95,7 +95,7 @@ struct ForgotPasswordView: View {
         VStack(spacing: 0) {
             Text(.signInForgotSentNote)
                 .font(.system(size: 13))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             backToSignIn

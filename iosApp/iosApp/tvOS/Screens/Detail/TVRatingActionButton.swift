@@ -204,7 +204,7 @@ private struct TVRatingPillSurface: View {
         )
         .animation(TVCircleFocusMotion.resize, value: isFocused)
         .animation(TVCircleFocusMotion.resize, value: isEditing)
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isPressed)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isPressed)
         .onChange(of: isFocused && !isEditing, initial: true) { _, expanded in
             guard expanded != isExpanded else { return }
             withAnimation(TVCircleFocusMotion.resize) {

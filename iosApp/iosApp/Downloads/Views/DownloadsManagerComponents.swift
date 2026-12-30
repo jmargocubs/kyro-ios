@@ -40,11 +40,11 @@ private struct DownloadGroupedRowModifier: ViewModifier {
             style: .continuous
         )
         content
-            .background(Color.siloGroupedCell)
+            .background(Color.kyroGroupedCell)
             .overlay(alignment: .top) {
                 if position.hasSeparator {
                     Rectangle()
-                        .fill(Color.siloDivider)
+                        .fill(Color.kyroDivider)
                         .frame(height: 1 / displayScale)
                         .padding(.leading, separatorInset)
                 }
@@ -100,7 +100,7 @@ struct DownloadSectionHeader: View {
             }
         }
         .font(.subheadline.weight(.medium))
-        .foregroundColor(.siloSecondaryText)
+        .foregroundColor(.kyroSecondaryText)
         .padding(.horizontal, 32)
         .padding(.top, 22)
         .padding(.bottom, 7)
@@ -118,26 +118,26 @@ struct DownloadsStorageHeader: View {
     var activeCount: Int = 0
     @Environment(\.locale) private var locale
 
-    private static let seriesColor = Color.siloBrandBlue
-    private static let moviesColor = Color.siloBrandRed
+    private static let seriesColor = Color.kyroBrandBlue
+    private static let moviesColor = Color.kyroBrandRed
     private static let audiobooksColor = Color.purple
-    private static let inProgressColor = Color.siloBrandOrange
-    private static let otherColor = Color.siloOnSurface.opacity(0.3)
+    private static let inProgressColor = Color.kyroBrandOrange
+    private static let otherColor = Color.kyroOnSurface.opacity(0.3)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             let amount = Text(DownloadFormatting.bytes(used))
                 .font(.title2.bold())
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
             let context = Text(contextSuffix)
                 .font(.subheadline)
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
             Text("\(amount)\(context)") // i18n-ignore: joins two Text values
 
             if activeCount > 0 {
                 Text(inProgressLine)
                     .font(.footnote)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
             }
 
             if breakdown.total > 0 {
@@ -181,7 +181,7 @@ struct DownloadsStorageHeader: View {
             }
         }
         .frame(height: 18)
-        .background(Color.siloChromeRestingFill)
+        .background(Color.kyroChromeRestingFill)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 
@@ -212,10 +212,10 @@ struct DownloadsStorageHeader: View {
                     .fill(color)
                     .frame(width: 8, height: 8)
                 Text(label)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                 Text(DownloadFormatting.bytes(bytes))
                     .fontWeight(.semibold)
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
             }
             .font(.footnote)
             .lineLimit(1)
@@ -237,10 +237,10 @@ struct DownloadReclaimBanner: View {
         Button(action: onReview) {
             HStack(spacing: 12) {
                 let amount = Text(.downloadsReclaimFreeUp(DownloadFormatting.bytes(bytes)))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                 let count = Text(verbatim: " · " + AppLanguage.string(
                     .downloadsSeriesRowWatchedCount(count: episodeCount, LocaleFormat.integer(episodeCount, locale: locale)), locale: locale))
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                 Text("\(amount)\(count)") // i18n-ignore: joins two Text values
                     .font(.subheadline)
                     .lineLimit(1)
@@ -249,10 +249,10 @@ struct DownloadReclaimBanner: View {
 
                 Text(.downloadsReclaimReview)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.siloChromeSelectedFill))
+                    .background(Capsule().fill(Color.kyroChromeSelectedFill))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -287,14 +287,14 @@ struct DownloadSortControl: View {
                     Image(systemName: "chevron.down")
                         .font(.caption.weight(.semibold))
                 }
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
             }
 
             Spacer()
 
             Text(.downloadsSortItemCount(count: itemCount, LocaleFormat.integer(itemCount)))
                 .font(.footnote)
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
         }
         .padding(.horizontal, 32)
         .padding(.top, 22)
@@ -311,10 +311,10 @@ struct DownloadSelectionCircle: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(selected ? Color.siloOnSurface : Color.clear)
+                .fill(selected ? Color.kyroOnSurface : Color.clear)
                 .overlay(
                     Circle().stroke(
-                        selected ? Color.siloOnSurface : Color.siloOnSurface.opacity(0.35),
+                        selected ? Color.kyroOnSurface : Color.kyroOnSurface.opacity(0.35),
                         lineWidth: 1.5
                     )
                 )

@@ -39,7 +39,7 @@ struct AccountSignInView: View {
             if model.hasLoaded, model.identities.isEmpty, model.connectable.isEmpty, model.errorMessage == nil {
                 Section {
                     Text(.settingsSignInNoProviders)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
 
@@ -52,14 +52,14 @@ struct AccountSignInView: View {
             } else if let message = model.resultMessage {
                 Section {
                     Label(message, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .accessibilityIdentifier("accountSignIn.result")
                 }
             }
         }
-        .siloGroupedListStyle()
+        .kyroGroupedListStyle()
         .navigationTitle(Text(.settingsSignInTitle))
-        .siloNavigationTitleDisplayMode(.inline)
+        .kyroNavigationTitleDisplayMode(.inline)
         .overlay {
             if model.isLoading && !model.hasLoaded { ProgressView() }
         }
@@ -103,15 +103,15 @@ struct AccountSignInView: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(identity.providerName.isEmpty ? LocalizedStringResource.settingsSignInProviderTurnedOff : .verbatim(identity.providerName))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 if !identity.accountLabel.isEmpty {
                     Text(identity.accountLabel)
                         .font(.subheadline)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
                 Text(.settingsSignInIdentityConnected(identity.linkedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(locale))))
                     .font(.caption)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             Spacer(minLength: 8)
             if model.busyID == identity.id {
@@ -134,7 +134,7 @@ struct AccountSignInView: View {
             HStack(spacing: 12) {
                 ProviderIconView(url: SignInOptions.iconURL(for: item.provider, serverURL: AuthService.shared.serverUrl))
                 Text(.settingsSignInConnect(item.name))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Spacer(minLength: 8)
                 if model.busyID == item.id { ProgressView() }
             }
@@ -210,7 +210,7 @@ private struct ConnectProviderSheet: View {
                 }
             }
             .navigationTitle(Text(.settingsSignInConnect(item.name)))
-            .siloNavigationTitleDisplayMode(.inline)
+            .kyroNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(.commonCancel, action: dismiss).disabled(model.isBusy)

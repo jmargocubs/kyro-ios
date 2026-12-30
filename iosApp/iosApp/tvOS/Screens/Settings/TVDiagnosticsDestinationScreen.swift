@@ -16,7 +16,7 @@ struct TVDiagnosticsDestinationScreen: View {
                     .font(.largeTitle.bold())
                 Text(.diagnosticsDestinationHostedDefaultDescription)
                     .font(.title2)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
 
                 Button(.diagnosticsDestinationHosted) {
                     select(.hosted)

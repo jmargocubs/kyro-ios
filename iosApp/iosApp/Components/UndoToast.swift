@@ -14,7 +14,7 @@ struct UndoToast: View {
     var body: some View {
         HStack(spacing: 0) {
             Text(message)
-                .siloScaledFont(size: 15, weight: .medium, relativeTo: .subheadline)
+                .kyroScaledFont(size: 15, weight: .medium, relativeTo: .subheadline)
                 .foregroundStyle(Color.white.opacity(0.86))
                 .lineLimit(2)
                 .padding(.leading, 20)
@@ -27,7 +27,7 @@ struct UndoToast: View {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.system(size: 13, weight: .semibold))
                     Text(actionTitle)
-                        .siloScaledFont(size: 15, weight: .semibold, relativeTo: .subheadline)
+                        .kyroScaledFont(size: 15, weight: .semibold, relativeTo: .subheadline)
                 }
                 .foregroundStyle(actionColor)
                 .padding(.leading, 14)
@@ -38,7 +38,7 @@ struct UndoToast: View {
             .buttonStyle(.plain)
         }
         .frame(minHeight: 48)
-        .siloGlass(in: Capsule(), interactive: true)
+        .kyroGlass(in: Capsule(), interactive: true)
         .shadow(color: .black.opacity(0.28), radius: 16, y: 8)
         .accessibilityElement(children: .contain)
     }
@@ -108,7 +108,7 @@ private struct UndoToastHost: ViewModifier {
                     }
                 }
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : SiloTheme.springAnimation, value: content?.id)
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : KyroLayout.springAnimation, value: content?.id)
         }
     }
 }

@@ -633,7 +633,7 @@ struct TVSeriesDetailView: View {
             if carouselLoadFailed {
                 Text(.detailEpisodesLoadMoreFailed)
                     .font(.system(size: 18))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
     }
@@ -705,7 +705,7 @@ struct TVSeriesDetailView: View {
                 }
                 guard selectedSeason != nil else { return }
                 if hasPositionedModeRow {
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: SiloTheme.fastDuration)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: KyroLayout.fastDuration)) {
                         proxy.scrollTo(newId, anchor: .center)
                     }
                 } else {
@@ -860,16 +860,16 @@ struct TVSeriesDetailView: View {
             .focusSection()
         } else if isLoadingEpisodes && carouselEpisodes.isEmpty {
             TVEpisodeRailPlaceholder(
-                cardWidth: SiloTheme.thumbnailCardWidth
+                cardWidth: KyroLayout.thumbnailCardWidth
                     * uiCustomization.cardPresentation.posterSize.scale,
-                cardHeightRatio: SiloTheme.thumbnailCardHeight / SiloTheme.thumbnailCardWidth,
+                cardHeightRatio: KyroLayout.thumbnailCardHeight / KyroLayout.thumbnailCardWidth,
                 cardSpacing: 40
             )
             .frame(height: episodeRailReservedHeight)
         } else if carouselEpisodes.isEmpty {
             Text(.detailEpisodesEmpty)
                 .font(.system(size: 22))
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .frame(maxWidth: .infinity, minHeight: episodeRailReservedHeight, alignment: .topLeading)
         } else {
             TVEpisodeRail(
@@ -883,8 +883,8 @@ struct TVSeriesDetailView: View {
                 currentContentId: displayedEpisode?.contentId,
                 favoriteStates: episodeFavoriteStates,
                 watchlistStates: episodeWatchlistStates,
-                baseCardWidth: SiloTheme.thumbnailCardWidth,
-                cardHeightRatio: SiloTheme.thumbnailCardHeight / SiloTheme.thumbnailCardWidth,
+                baseCardWidth: KyroLayout.thumbnailCardWidth,
+                cardHeightRatio: KyroLayout.thumbnailCardHeight / KyroLayout.thumbnailCardWidth,
                 cardSpacing: 40,
                 anchorsFocusedCard: true,
                 scrollRequest: episodeScrollRequest,
@@ -901,8 +901,8 @@ struct TVSeriesDetailView: View {
 
     private var episodeRailReservedHeight: CGFloat {
         TVEpisodeRail.anchoredHeight(
-            cardWidth: SiloTheme.thumbnailCardWidth * uiCustomization.cardPresentation.posterSize.scale,
-            cardHeightRatio: SiloTheme.thumbnailCardHeight / SiloTheme.thumbnailCardWidth
+            cardWidth: KyroLayout.thumbnailCardWidth * uiCustomization.cardPresentation.posterSize.scale,
+            cardHeightRatio: KyroLayout.thumbnailCardHeight / KyroLayout.thumbnailCardWidth
         )
     }
 
@@ -1401,10 +1401,10 @@ private struct TVSeriesModeTabStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .focusEffectDisabled()
             .animation(
-                .easeOut(duration: SiloTheme.fastDuration),
+                .easeOut(duration: KyroLayout.fastDuration),
                 value: rendersFocusedAppearance
             )
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isSelected)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isSelected)
     }
 }
 #endif

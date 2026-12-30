@@ -69,7 +69,7 @@ struct TVPairingReceiverView: View {
                 ? LocalizedStringResource.tvPairingConsentNoteSignin
                 : .tvPairingConsentNote)
                 .font(.system(size: 22))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
                 .padding(.top, 30)
         case let .awaitingApproval(serverName, accountName, _, _, automatic):
             chip(Self.signingInText(serverName: serverName, accountName: accountName), spinner: true)
@@ -185,13 +185,13 @@ struct TVPairingReceiverView: View {
                     if let accountName {
                         Text(accountName)
                             .font(.system(size: 22))
-                            .foregroundStyle(Color.siloOnSurface.opacity(0.5))
+                            .foregroundStyle(Color.kyroOnSurface.opacity(0.5))
                             .lineLimit(1)
                     }
                 }
             }
         case .signedIn, .completed:
-            MarqueeTVCardSymbol(systemImage: "checkmark", tint: Color.siloStatusLive, size: 140)
+            MarqueeTVCardSymbol(systemImage: "checkmark", tint: Color.kyroStatusLive, size: 140)
             cardTitle(Text(.tvPairingSignedIn))
         case let .reaching(serverName):
             ProgressView().scaleEffect(1.6).frame(height: 112)
@@ -201,11 +201,11 @@ struct TVPairingReceiverView: View {
             ProgressView().scaleEffect(1.6).frame(height: 112)
             cardTitle(Text(verbatim: serverName))
         case .unreachable:
-            MarqueeTVCardSymbol(systemImage: "wifi.exclamationmark", tint: Color.siloStatusWarning)
+            MarqueeTVCardSymbol(systemImage: "wifi.exclamationmark", tint: Color.kyroStatusWarning)
             cardTitle(Text(.tvPairingCardNoAnswer))
             cardNote(Text(.tvPairingCardNoAnswerNoteAppleTv))
         case let .failed(name, _, _):
-            MarqueeTVCardSymbol(systemImage: "exclamationmark.triangle", tint: Color.siloStatusWarning)
+            MarqueeTVCardSymbol(systemImage: "exclamationmark.triangle", tint: Color.kyroStatusWarning)
             cardTitle(Text(.tvPairingCardNotFinished))
             // Earlier servers in the same session may have signed in.
             cardNote(Text(.tvPairingCardNotFinishedNote(name)))
@@ -223,7 +223,7 @@ struct TVPairingReceiverView: View {
         text
             .font(.system(size: MarqueeMetrics.heroFont, weight: .heavy))
             .kerning(-2)
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .lineLimit(3)
             .minimumScaleFactor(0.6)
             .fixedSize(horizontal: false, vertical: true)
@@ -239,7 +239,7 @@ struct TVPairingReceiverView: View {
     private func cardTitle(_ text: Text) -> some View {
         text
             .font(.system(size: 32, weight: .semibold))
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .lineLimit(2)
             .padding(.top, 34)
     }
@@ -247,7 +247,7 @@ struct TVPairingReceiverView: View {
     private func cardNote(_ text: Text) -> some View {
         text
             .font(.system(size: 22))
-            .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
             .padding(.top, 10)
     }
 

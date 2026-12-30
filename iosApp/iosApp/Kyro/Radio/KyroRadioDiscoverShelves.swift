@@ -170,7 +170,7 @@ struct KyroRadioDirectoryPage: View {
         List { KyroRadioDirectoryRows(model: model) }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .siloPageBackground()
+            .kyroPageBackground()
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
             }

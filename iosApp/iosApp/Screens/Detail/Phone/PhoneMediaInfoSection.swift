@@ -35,14 +35,14 @@ struct PhoneMediaInfoSection: View {
                     }
                     if hasAudio {
                         Text(.detailAudio)
-                            .siloScaledFont(size: 16, weight: .semibold, relativeTo: .headline)
-                            .foregroundColor(.siloOnSurface)
+                            .kyroScaledFont(size: 16, weight: .semibold, relativeTo: .headline)
+                            .foregroundColor(.kyroOnSurface)
                             .padding(.top, 8)
                         PhoneDetailFactList(facts: DetailMediaInfo.audioFacts(version), readsRowsWhole: true)
                     }
                 }
             }
-            .padding(.horizontal, SiloTheme.safePadding)
+            .padding(.horizontal, KyroLayout.safePadding)
         }
     }
 
@@ -53,8 +53,8 @@ struct PhoneMediaInfoSection: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 PhoneSectionHeader(title: title, trailingText: episodeCode)
                 Image(systemName: "chevron.down")
-                    .siloScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
-                    .foregroundColor(.siloSecondaryText)
+                    .kyroScaledFont(size: 13, weight: .semibold, relativeTo: .footnote)
+                    .foregroundColor(.kyroSecondaryText)
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
             .contentShape(Rectangle())

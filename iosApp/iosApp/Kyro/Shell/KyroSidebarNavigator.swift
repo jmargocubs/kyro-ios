@@ -181,8 +181,8 @@ struct KyroSidebarMenuButton: View {
                 // Build 164: one glyph size across the header (Search, remote, page menu).
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.siloOnSurface)
-                    .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

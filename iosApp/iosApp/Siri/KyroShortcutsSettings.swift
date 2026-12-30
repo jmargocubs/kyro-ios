@@ -46,7 +46,7 @@ struct KyroShortcutsSettings: View {
             }
         }
         .navigationTitle("Siri & Shortcuts")
-        .siloPageBackground()
+        .kyroPageBackground()
     }
 }
 #endif

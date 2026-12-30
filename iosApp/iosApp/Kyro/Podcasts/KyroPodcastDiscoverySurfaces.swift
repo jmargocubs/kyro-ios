@@ -228,7 +228,7 @@ struct KyroPodcastTrendingPage: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle("Trending Episodes").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -295,7 +295,7 @@ struct KyroPodcastNetworkDirectory: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle("Networks").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -333,7 +333,7 @@ struct KyroPodcastNetworkPage: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle(network.name).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -437,7 +437,7 @@ struct KyroPodcastCollectionPage: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle(collection.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

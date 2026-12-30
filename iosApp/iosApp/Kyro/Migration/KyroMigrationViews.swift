@@ -85,8 +85,8 @@ struct KyroMigrationView: View {
         }
         .settingsListChrome()
         .navigationTitle("Complete Migration")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .fileExporter(isPresented: $showsExporter, document: document, contentType: KyroMigrationFile.documentType,
                       defaultFilename: "Kyro Migration.\(KyroMigrationFile.filenameExtension)") { result in
             switch result {

@@ -19,10 +19,10 @@ struct LiveTVGuideCategoryDropdown: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Categories")
                     .font(.headline)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text("Filter the TV Guide")
                     .font(.caption)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .padding(.horizontal, 4)
 
@@ -65,7 +65,7 @@ struct LiveTVGuideCategoryDropdown: View {
             HStack(spacing: 12) {
                 Text(verbatim: title)
                     .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -28,7 +28,7 @@ struct TVMediaCard: View {
     /// Width of the poster. Defaults to the theme's standard poster size.
     /// Override with a smaller value in space-constrained grids (e.g. the
     /// Library tab where the alphabet rail forces cards to shrink).
-    var cardWidth: CGFloat = SiloTheme.posterCardWidth
+    var cardWidth: CGFloat = KyroLayout.posterCardWidth
     var aspect: MediaCardAspect = .poster
     var prefersDefaultFocus: Bool = false
     var defaultFocusNamespace: Namespace.ID? = nil
@@ -180,7 +180,7 @@ struct TVMediaCard: View {
                 Button(action: action) {
                     posterImage.tvFocusRing(
                         isFocused: isFocused,
-                        cornerRadius: SiloTheme.cornerRadius
+                        cornerRadius: KyroLayout.cornerRadius
                     )
                 }
                 .buttonStyle(TVCardFocusButtonStyle(
@@ -218,7 +218,7 @@ struct TVMediaCard: View {
             )
             .episodeSpoilerBlur(hidesEpisodeStill)
             .frame(width: resolvedCardWidth, height: cardHeight)
-            .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+            .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
 
             if let overlayData, overlayStore.enabled {
                 CardOverlays(
@@ -228,7 +228,7 @@ struct TVMediaCard: View {
                     images: overlayStore.images
                 )
                 .frame(width: resolvedCardWidth, height: cardHeight)
-                .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+                .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
             }
 
             if let boxSet {
@@ -239,7 +239,7 @@ struct TVMediaCard: View {
                     }
                 }
                 .frame(width: resolvedCardWidth, height: cardHeight)
-                .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+                .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
             }
 
             // Shown whether or not badges are on.
@@ -264,7 +264,7 @@ struct TVMediaCard: View {
     private var caption: some View {
         VStack(spacing: 4) {
             Text(title)
-                .font(.siloPosterTitle)
+                .font(.kyroPosterTitle)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .tvCardTitleFocus(isFocused: isFocused)
@@ -272,7 +272,7 @@ struct TVMediaCard: View {
 
             if let secondLine = subtitle ?? year.map({ LocaleFormat.integer($0, locale: locale) }) {
                 Text(secondLine)
-                    .font(.siloPosterMetadata)
+                    .font(.kyroPosterMetadata)
                     .tvCardSubtitleFocus(isFocused: isFocused)
                     .lineLimit(1)
                     .truncationMode(.tail)

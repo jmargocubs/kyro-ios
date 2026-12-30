@@ -177,7 +177,7 @@ struct LoginView: View {
                     }
                     if foldsPasswordForm {
                         Button {
-                            withAnimation(SiloTheme.springAnimation) { expandsPasswordForm = true }
+                            withAnimation(KyroLayout.springAnimation) { expandsPasswordForm = true }
                             focusedField = .username
                         } label: {
                             Label(.tvSignInActionPassword, systemImage: "key")
@@ -297,7 +297,7 @@ struct LoginView: View {
             }
             .buttonStyle(.marqueePressable)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .disabled(viewModel.isBusy)
             .accessibilityIdentifier("login.retryDiscovery")
         }
@@ -345,7 +345,7 @@ struct LoginView: View {
                 }
                 .buttonStyle(.marqueePressable)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.6))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.6))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.top, 10)
                 .padding(.trailing, 4)
@@ -377,7 +377,7 @@ struct LoginView: View {
     private func footnoteText(_ text: LocalizedStringResource) -> some View {
         Text(text)
             .font(.system(size: 13))
-            .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+            .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
             .frame(maxWidth: .infinity)
             .padding(.top, 16)
     }

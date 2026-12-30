@@ -46,8 +46,8 @@ private struct TVCardFocusButtonStyleBody: View {
                 y: isFocused ? focusedShadowY : unfocusedShadowY
             )
             .focusEffectDisabled()
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
     }
 
     private var currentScale: CGFloat {
@@ -70,7 +70,7 @@ struct TVCardOutlineButtonStyle: ButtonStyle {
     /// Matches `TVCardFocusButtonStyle`'s default, used by the detail rails.
     static let scale: CGFloat = 1.05
 
-    var cornerRadius: CGFloat = SiloTheme.cornerRadius
+    var cornerRadius: CGFloat = KyroLayout.cornerRadius
 
     /// How far focused artwork of `height` extends below its layout frame.
     static func focusedOverhang(forHeight height: CGFloat) -> CGFloat {
@@ -95,10 +95,10 @@ private struct TVCardOutlineButtonStyleBody: View {
             .tvCardLift(isFocused: isFocused, isPressed: configuration.isPressed)
             .focusEffectDisabled()
             .animation(
-                reduceMotion ? nil : .easeOut(duration: SiloTheme.fastDuration),
+                reduceMotion ? nil : .easeOut(duration: KyroLayout.fastDuration),
                 value: isFocused
             )
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
     }
 }
 
@@ -122,9 +122,9 @@ private struct TVCardCaptionFocusModifier: ViewModifier {
         content
             .shadow(color: .white.opacity(isFocused ? 0.22 : 0), radius: 8)
             .shadow(color: .white.opacity(isFocused ? 0.12 : 0), radius: 3)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
             .offset(y: isFocused && !reduceMotion ? drop : 0)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 }
 
@@ -171,7 +171,7 @@ extension View {
                     lineWidth: isFocused ? lineWidth : 0
                 )
         )
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 
     /// Focused card title: brighter than its dimmed neighbours. The weight
@@ -182,9 +182,9 @@ extension View {
         foregroundStyle(
             isFocused
                 ? Color.white
-                : Color.siloOnSurface.opacity(TVCardCaption.unfocusedTitleOpacity)
+                : Color.kyroOnSurface.opacity(TVCardCaption.unfocusedTitleOpacity)
         )
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 
     /// A card's second caption line (year, count, episode) follows the
@@ -193,9 +193,9 @@ extension View {
         foregroundStyle(
             isFocused
                 ? Color.white.opacity(0.92)
-                : Color.siloOnSurface.opacity(TVCardCaption.unfocusedSubtitleOpacity)
+                : Color.kyroOnSurface.opacity(TVCardCaption.unfocusedSubtitleOpacity)
         )
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
     }
 
     /// Highlights a focused card's whole caption block with a soft glow and

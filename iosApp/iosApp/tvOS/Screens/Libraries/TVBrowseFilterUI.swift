@@ -35,7 +35,7 @@ struct TVBrowseControlRow: View {
                     Image(systemName: "arrow.up.arrow.down")
                     Text(.librarySortPill(AppLanguage.string(sortLabel, locale: locale)))
                     Text(sortDirection)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                 }
             }
             .buttonStyle(TVBrowseControlPillStyle())
@@ -125,7 +125,7 @@ struct TVBrowseSortPanel: View {
             Text(AppLanguage.string(.librarySortBy, locale: locale).uppercased(with: locale))
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
                 .tracking(2)
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
 
@@ -169,7 +169,7 @@ struct TVBrowseSortPanel: View {
                         Spacer(minLength: 0)
                         if key == current {
                             Text(key.directionLabel(for: order))
-                                .foregroundColor(.siloSecondaryText)
+                                .foregroundColor(.kyroSecondaryText)
                             Image(systemName: order == .asc ? "arrow.up" : "arrow.down")
                         }
                     }
@@ -262,7 +262,7 @@ struct TVBrowseFilterPanel: View {
             panelHeader
 
             Divider()
-                .overlay(Color.siloDivider)
+                .overlay(Color.kyroDivider)
                 .padding(.vertical, 12)
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -299,11 +299,11 @@ struct TVBrowseFilterPanel: View {
             Text(headerEyebrow)
                 .font(.system(size: 16, weight: .semibold, design: .monospaced))
                 .tracking(2)
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
 
             Text(headerTitle)
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -333,7 +333,7 @@ struct TVBrowseFilterPanel: View {
         if availableFacets.isEmpty {
             Text(.filtersNone)
                 .font(.system(size: 24))
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 18)
         } else {
@@ -515,7 +515,7 @@ struct TVBrowseFilterPanel: View {
         Text(AppLanguage.string(title, locale: locale).uppercased(with: locale))
             .font(.system(size: 15, weight: .semibold, design: .monospaced))
             .tracking(2)
-            .foregroundColor(.siloSecondaryText)
+            .foregroundColor(.kyroSecondaryText)
             .padding(.horizontal, 16)
             .padding(.top, 20)
             .padding(.bottom, 6)
@@ -611,16 +611,16 @@ private struct TVBrowseControlPillBody: View {
         configuration.label
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
-            .foregroundColor(isFocused ? .siloBackground : .siloOnSurface)
+            .foregroundColor(isFocused ? .kyroBackground : .kyroOnSurface)
             .background(
                 Capsule().fill(
-                    isFocused ? Color.siloOnSurface
-                        : (active ? Color.siloChromeSelectedFill : Color.siloChromeRestingFill)
+                    isFocused ? Color.kyroOnSurface
+                        : (active ? Color.kyroChromeSelectedFill : Color.kyroChromeRestingFill)
                 )
             )
             .overlay(
                 Capsule().strokeBorder(
-                    isFocused ? Color.clear : Color.siloChromeRestingBorder,
+                    isFocused ? Color.clear : Color.kyroChromeRestingBorder,
                     lineWidth: 1
                 )
             )
@@ -644,10 +644,10 @@ private struct TVBrowsePanelRowBody: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundColor(isFocused ? .siloBackground : .siloOnSurface)
+            .foregroundColor(isFocused ? .kyroBackground : .kyroOnSurface)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isFocused ? Color.siloOnSurface : Color.clear)
+                    .fill(isFocused ? Color.kyroOnSurface : Color.clear)
             )
             .animation(.easeOut(duration: 0.12), value: isFocused)
     }

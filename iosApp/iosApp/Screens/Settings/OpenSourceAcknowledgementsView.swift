@@ -113,7 +113,7 @@ struct OpenSourceAcknowledgementsView: View {
                 }
             }
             .font(.system(.footnote, design: .monospaced))
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
             #if !os(tvOS)
@@ -121,13 +121,13 @@ struct OpenSourceAcknowledgementsView: View {
             #endif
         }
         #if os(macOS)
-        .siloPageBackground()
+        .kyroPageBackground()
         #else
-        .background(Color.siloBackground)
+        .background(Color.kyroBackground)
         #endif
         .navigationTitle(Text(.settingsAboutOpenSourceLicenses))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 
@@ -148,11 +148,11 @@ struct TVOpenSourceAcknowledgementsOverlay: View {
                         Text(.settingsAboutCreditsHeaderTv)
                             .font(.system(size: 15, weight: .semibold, design: .monospaced))
                             .tracking(2)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
 
                         Text(.settingsAboutAcknowledgements)
                             .font(.system(size: 38, weight: .semibold))
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                     }
 
                     Spacer(minLength: 40)
@@ -178,11 +178,11 @@ struct TVOpenSourceAcknowledgementsOverlay: View {
                         }
                         Text(ThirdPartyCredits.trademarkNotice)
                             .font(.system(size: 20))
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
 
                         Text(OpenSourceAcknowledgements.text)
                             .font(.system(size: 20, design: .monospaced))
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                             .padding(.top, 12)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,11 +197,11 @@ struct TVOpenSourceAcknowledgementsOverlay: View {
             .frame(maxWidth: 1500, maxHeight: 900, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 32, style: .continuous)
-                    .fill(Color.siloSurfaceElevated)
+                    .fill(Color.kyroSurfaceElevated)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 32, style: .continuous)
-                    .strokeBorder(Color.siloChromeRestingBorder, lineWidth: 1)
+                    .strokeBorder(Color.kyroChromeRestingBorder, lineWidth: 1)
             }
             .focusSection()
             .defaultFocus($focusedElement, .document, priority: .userInitiated)

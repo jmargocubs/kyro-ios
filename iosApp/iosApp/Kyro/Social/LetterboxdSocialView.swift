@@ -44,9 +44,9 @@ struct LetterboxdSocialView: View {
                 if store.isInUse { filters; feed } else { invitation }
             }
             .padding(.horizontal, KyroDesign.Space.gutter)
-            .padding(.vertical, SiloTheme.smallPadding)
+            .padding(.vertical, KyroLayout.smallPadding)
         }
-        .siloPageBackground(feature: true)
+        .kyroPageBackground(feature: true)
         .refreshable { await store.refresh() }
         .task(id: store.members) { await store.refreshIfNeeded() }
         .onChange(of: store.members) { _, members in
@@ -99,7 +99,7 @@ struct LetterboxdSocialView: View {
         ForEach(store.members.filter { store.issues[$0] != nil && (member == nil || member == $0) }, id: \.self) { name in
             Label("@\(name): \(store.issues[name] ?? "")", systemImage: "exclamationmark.circle")
                 .font(.footnote)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         if rows.isEmpty {
             if store.isRefreshing {
@@ -148,9 +148,9 @@ struct LetterboxdShelf: View {
     private func card(_ film: LetterboxdActivity) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             LetterboxdPoster(url: film.poster, width: 110)
-            Text(film.title).font(.footnote.weight(.semibold)).foregroundStyle(Color.siloOnSurface).lineLimit(1)
+            Text(film.title).font(.footnote.weight(.semibold)).foregroundStyle(Color.kyroOnSurface).lineLimit(1)
             Text(film.rating.map { "\(film.displayName) · \($0.formatted())★" } ?? film.displayName)
-                .font(.caption).foregroundStyle(Color.siloSecondaryText).lineLimit(1)
+                .font(.caption).foregroundStyle(Color.kyroSecondaryText).lineLimit(1)
         }
         .frame(width: 110, alignment: .leading)
         .contentShape(Rectangle())
@@ -307,7 +307,7 @@ private struct LetterboxdActivityCard: View {
                         } else {
                             Text(verbatim: review)
                                 .font(.subheadline)
-                                .foregroundStyle(Color.siloOnSurface)
+                                .foregroundStyle(Color.kyroOnSurface)
                                 .lineLimit(4)
                                 .padding(.top, 3)
                         }
@@ -316,7 +316,7 @@ private struct LetterboxdActivityCard: View {
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .accessibilityHidden(true)
         }
         .padding(12)
@@ -402,11 +402,11 @@ private struct LetterboxdEntryView: View {
                     }
                 }
             }
-            .padding(SiloTheme.safePadding)
+            .padding(KyroLayout.safePadding)
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .siloPageBackground(feature: true)
+        .kyroPageBackground(feature: true)
         .tint(KyroTheme.shellTint)
         .navigationTitle("Letterboxd")
         .navigationBarTitleDisplayMode(.inline)
@@ -657,11 +657,11 @@ struct LetterboxdMovieReviews: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Letterboxd").kyroSectionHeading()
-                Text(summary).font(.subheadline).foregroundStyle(Color.siloSecondaryText)
+                Text(summary).font(.subheadline).foregroundStyle(Color.kyroSecondaryText)
             }
         }
-        .foregroundStyle(Color.siloOnSurface)
-        .tint(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
+        .tint(Color.kyroOnSurface)
     }
 }
 

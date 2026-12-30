@@ -29,7 +29,7 @@ struct PhoneSeasonChips: View {
                         #endif
                     }
                 }
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
                 .padding(.vertical, 4)
                 .mouseDragScrolling()
             }
@@ -49,7 +49,7 @@ struct PhoneSeasonChips: View {
     ) {
         guard let id else { return }
         if animated {
-            withAnimation(.easeOut(duration: SiloTheme.fastDuration)) {
+            withAnimation(.easeOut(duration: KyroLayout.fastDuration)) {
                 proxy.scrollTo(id, anchor: .center)
             }
         } else {
@@ -68,7 +68,7 @@ struct PhoneSeasonChips: View {
 
     private static var itemSpacing: CGFloat {
         #if os(macOS)
-        SiloTheme.spacing
+        KyroLayout.spacing
         #else
         8
         #endif
@@ -93,9 +93,9 @@ struct PhoneSeasonChips: View {
     #if os(macOS)
     private func posterCard(for season: Season) -> some View {
         let isSelected = selected?.id == season.id
-        let width = SiloTheme.macSeasonCardWidth
+        let width = KyroLayout.macSeasonCardWidth
         let size = CGSize(width: width, height: width * 1.5)
-        let shape = RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
         return Button {
             onSelect(season)
         } label: {
@@ -109,11 +109,11 @@ struct PhoneSeasonChips: View {
                             contentMode: .fill
                         )
                     } else {
-                        Color.siloSurfaceElevated
+                        Color.kyroSurfaceElevated
                             .overlay {
                                 Image(systemName: "tv")
                                     .font(.title2)
-                                    .foregroundStyle(Color.siloSecondaryText)
+                                    .foregroundStyle(Color.kyroSecondaryText)
                             }
                     }
                 }
@@ -121,8 +121,8 @@ struct PhoneSeasonChips: View {
                 .clipShape(shape)
                 .overlay {
                     shape.strokeBorder(
-                        isSelected ? Color.siloPrimary : Color.clear,
-                        lineWidth: SiloTheme.macHeroSelectionRingWidth
+                        isSelected ? Color.kyroPrimary : Color.clear,
+                        lineWidth: KyroLayout.macHeroSelectionRingWidth
                     )
                 }
                 .overlay(alignment: .topTrailing) {
@@ -137,19 +137,19 @@ struct PhoneSeasonChips: View {
                 }
 
                 Text(label(for: season))
-                    .font(.siloCardTitle)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .font(.kyroCardTitle)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(1)
                 Text(.detailEpisodeCount(count: season.episodeCount, LocaleFormat.integer(season.episodeCount)))
-                    .font(.siloCardMetadata)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .font(.kyroCardMetadata)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .lineLimit(1)
             }
             .frame(width: size.width, alignment: .leading)
-            .opacity(isSelected ? 1 : SiloTheme.macSeasonUnselectedOpacity)
+            .opacity(isSelected ? 1 : KyroLayout.macSeasonUnselectedOpacity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.siloFlat)
+        .buttonStyle(.kyroFlat)
         .accessibilityLabel(label(for: season))
         .accessibilityValue(season.userData?.played == true ? Text(.detailWatched) : Text(verbatim: ""))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

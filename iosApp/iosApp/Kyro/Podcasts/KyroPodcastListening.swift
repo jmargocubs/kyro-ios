@@ -427,7 +427,7 @@ struct KyroPodcastPlaylistPage: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -612,7 +612,7 @@ struct KyroPodcastFilterPage: View {
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle(filter.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

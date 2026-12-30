@@ -49,7 +49,7 @@ struct DiagnosticsPromptSheet: View {
                     }
                 }
             }
-            .siloGroupedListStyle()
+            .kyroGroupedListStyle()
             .navigationTitle(Text(prompt.title))
         }
     }

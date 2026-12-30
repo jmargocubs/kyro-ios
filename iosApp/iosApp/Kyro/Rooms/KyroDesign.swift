@@ -38,7 +38,7 @@ struct KyroPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 24)
             .frame(minHeight: KyroDesign.controlHeight)
             .background(Capsule().fill(appearance.selection == .signature ? KyroSignature.crimson
-                : (appearance.selection.isOLED ? Color.siloOnSurface : KyroTheme.accent)))
+                : (appearance.selection.isOLED ? Color.kyroOnSurface : KyroTheme.accent)))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
@@ -69,11 +69,11 @@ struct KyroListChip: View {
             HStack(spacing: 7) {
                 Image(systemName: systemImage)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.8))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.8))
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(1)
             }
             .kyroChip(selected: false)

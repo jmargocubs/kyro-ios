@@ -16,8 +16,8 @@ struct DiagnosticsSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(.settingsDiagnostics))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .task {
             await model.load(profile: profile)
         }
@@ -50,7 +50,7 @@ struct DiagnosticsSettingsView: View {
     private var loggingSection: some View {
         Section {
             Toggle("Debug Logging", isOn: $model.debugLoggingEnabled)
-                .tint(.siloSwitchOn)
+                .tint(.kyroSwitchOn)
         } footer: {
             Text("Technical logging is stored on this device. Crash-report consent and sharing destination are managed under Privacy.")
         }

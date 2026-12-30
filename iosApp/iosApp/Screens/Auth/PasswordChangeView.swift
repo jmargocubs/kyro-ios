@@ -84,7 +84,7 @@ struct PasswordChangeView: View {
 
             Text(model.requirementsHint)
                 .font(.system(size: 13))
-                .foregroundStyle(Color.siloOnSurface.opacity(0.4))
+                .foregroundStyle(Color.kyroOnSurface.opacity(0.4))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 10)
                 .padding(.leading, 4)

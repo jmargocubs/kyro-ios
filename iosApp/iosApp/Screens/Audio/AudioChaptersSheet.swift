@@ -21,7 +21,7 @@ struct AudioChaptersSheet: View {
                 .listStyle(.plain)
                 #if !os(tvOS)
                 .scrollContentBackground(.hidden)
-                .siloSheetBackground(legacyColor: .siloSurface)
+                .kyroSheetBackground(legacyColor: .kyroSurface)
                 #endif
                 .onAppear {
                     if let currentID {
@@ -69,7 +69,7 @@ struct AudioChaptersSheet: View {
 
                 Text(chapter.displayTitle(locale: locale))
                     .font(.body.weight(isCurrent ? .semibold : .regular))
-                    .foregroundStyle(isCurrent ? player.palette.accent : Color.siloOnSurface)
+                    .foregroundStyle(isCurrent ? player.palette.accent : Color.kyroOnSurface)
                     .lineLimit(1)
 
                 Spacer()

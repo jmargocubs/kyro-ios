@@ -150,7 +150,7 @@ struct PhoneDetailPage<Hero: View, SidebarExtras: View, BelowOverview: View, Bel
                         hero(.overview)
                         belowOverview()
                     }
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
                     belowFold()
                 }
                 .padding(.bottom, 40)
@@ -174,7 +174,7 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
     /// Clears the floating Close and Remote buttons, which sit 9pt below the
     /// top edge and are 44pt tall. The content pane scrolls beneath this inset
     /// rather than under the buttons, so it needs no backing strip.
-    static var contentPaneTopInset: CGFloat { 9 + SiloTheme.topBarIconHitSize + 12 }
+    static var contentPaneTopInset: CGFloat { 9 + KyroLayout.topBarIconHitSize + 12 }
     /// Room left below the lead section when it pulls the sections up.
     static var contentPaneBottomInset: CGFloat { 20 }
 
@@ -198,7 +198,7 @@ private struct PhoneDetailSplitPage<PaneArtwork: View, PaneSidebar: View, PaneCo
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: page.sidebarWidth)
             .clipShape(.rect(cornerRadius: 32, style: .continuous))
-            .siloGlass(in: .rect(cornerRadius: 32, style: .continuous), tint: .black.opacity(0.32))
+            .kyroGlass(in: .rect(cornerRadius: 32, style: .continuous), tint: .black.opacity(0.32))
             .padding(PhoneDetailHeroLayout.splitSidebarMargin)
 
             ScrollView(.vertical, showsIndicators: false) {

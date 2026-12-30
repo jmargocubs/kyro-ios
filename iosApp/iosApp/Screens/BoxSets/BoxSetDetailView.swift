@@ -30,7 +30,7 @@ struct BoxSetDetailView: View {
                 loadedContent(detail)
             } else if let error = viewModel.error {
                 ErrorView(state: error, onRetry: { Task { await viewModel.load() } }, onGoBack: goBackAction)
-                    .siloPageBackground()
+                    .kyroPageBackground()
             } else {
                 loadingContent
             }
@@ -56,7 +56,7 @@ struct BoxSetDetailView: View {
         TVItemDetailLoadingView(seed: nil)
         #else
         Color.clear
-            .siloPageBackground()
+            .kyroPageBackground()
         #endif
     }
 
@@ -130,7 +130,7 @@ struct BoxSetDetailView: View {
             } paneContent: {
                 VStack(alignment: .leading, spacing: 32) {
                     phoneHero(detail, pane: .overview)
-                        .padding(.horizontal, SiloTheme.safePadding)
+                        .padding(.horizontal, KyroLayout.safePadding)
                     phoneMovies(detail)
                 }
                 .padding(.bottom, 40)
@@ -186,7 +186,7 @@ struct BoxSetDetailView: View {
                 onLoadMore: {}
             )
         }
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
     }
     #endif
 

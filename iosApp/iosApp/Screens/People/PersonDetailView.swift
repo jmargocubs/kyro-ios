@@ -361,7 +361,7 @@ struct PersonDetailView: View {
             Color.clear
         } else {
             EmptyStateView(icon: "person", title: AppLanguage.string(.personNotFound, locale: locale))
-                .siloPageBackground()
+                .kyroPageBackground()
         }
     }
 
@@ -402,7 +402,7 @@ private struct TVPersonDetailContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 48) {
                 header
-                    .padding(.horizontal, SiloTheme.safePadding)
+                    .padding(.horizontal, KyroLayout.safePadding)
                     .padding(.top, 48)
 
                 VStack(alignment: .leading, spacing: 28) {
@@ -437,11 +437,11 @@ private struct TVPersonDetailContent: View {
                         )
                     }
                 }
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
             }
             .padding(.bottom, 72)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
     }
 
     private var header: some View {
@@ -451,15 +451,15 @@ private struct TVPersonDetailContent: View {
             VStack(alignment: .leading, spacing: 22) {
                 Text(person.name)
                     .font(.system(size: 72, weight: .bold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .lineLimit(2)
 
                 metadataRow
 
                 if let bio = clean(person.bio) {
                     Text(bio)
-                        .font(.siloBody)
-                        .foregroundColor(.siloSecondaryText)
+                        .font(.kyroBody)
+                        .foregroundColor(.kyroSecondaryText)
                         .lineLimit(7)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 920, alignment: .leading)
@@ -473,13 +473,13 @@ private struct TVPersonDetailContent: View {
         HStack(spacing: 12) {
             ForEach(Array(person.personMetadataBadges(locale: locale).enumerated()), id: \.offset) { _, badge in
                 Text(badge)
-                    .font(.siloSmall)
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroSmall)
+                    .foregroundColor(.kyroOnSurface)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(
                         Capsule()
-                            .fill(Color.siloSurfaceVariant)
+                            .fill(Color.kyroSurfaceVariant)
                     )
             }
 
@@ -493,13 +493,13 @@ private struct TVPersonDetailContent: View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .firstTextBaseline) {
                 Text(.personFilmography)
-                    .font(.siloHeadline)
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroHeadline)
+                    .foregroundColor(.kyroOnSurface)
 
                 if let label = totalLabel {
                     Text(label)
-                        .font(.siloCaption)
-                        .foregroundColor(.siloSecondaryText)
+                        .font(.kyroCaption)
+                        .foregroundColor(.kyroSecondaryText)
                 }
 
                 Spacer()
@@ -527,7 +527,7 @@ private struct PhonePersonDetailContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                    .padding(.horizontal, SiloTheme.padding)
+                    .padding(.horizontal, KyroLayout.padding)
                     .padding(.top, 12)
 
                 VStack(alignment: .leading, spacing: 16) {
@@ -535,7 +535,7 @@ private struct PhonePersonDetailContent: View {
 
                     if viewModel.items.isEmpty && viewModel.isLoadingItems {
                         ProgressView()
-                            .tint(.siloOnSurface)
+                            .tint(.kyroOnSurface)
                             .frame(maxWidth: .infinity, minHeight: 180)
                     } else if let error = viewModel.error, viewModel.items.isEmpty {
                         ErrorView(state: error, onRetry: { Task { await viewModel.reload() } })
@@ -559,14 +559,14 @@ private struct PhonePersonDetailContent: View {
                                 Task { await viewModel.loadMoreIfNeeded() }
                             }
                         )
-                        .padding(.horizontal, SiloTheme.padding)
+                        .padding(.horizontal, KyroLayout.padding)
                     }
                 }
             }
-            .padding(.bottom, SiloTheme.largePadding)
+            .padding(.bottom, KyroLayout.largePadding)
         }
         .detailScrollDismissal()
-        .siloPageBackground()
+        .kyroPageBackground()
     }
 
     private var header: some View {
@@ -576,7 +576,7 @@ private struct PhonePersonDetailContent: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(person.name)
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .lineLimit(3)
 
                 metadataWrap
@@ -592,13 +592,13 @@ private struct PhonePersonDetailContent: View {
         FlowLayout(spacing: 6) {
             ForEach(Array(person.personMetadataBadges(locale: locale).enumerated()), id: \.offset) { _, badge in
                 Text(badge)
-                    .font(.siloSmall)
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroSmall)
+                    .foregroundColor(.kyroOnSurface)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background(
                         Capsule()
-                            .fill(Color.siloSurfaceVariant)
+                            .fill(Color.kyroSurfaceVariant)
                     )
             }
 
@@ -612,8 +612,8 @@ private struct PhonePersonDetailContent: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(.personFilmography)
-                    .font(.siloHeadline)
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroHeadline)
+                    .foregroundColor(.kyroOnSurface)
 
                 if let label = personFilmographyCountLabel(
                     total: viewModel.totalItems,
@@ -621,18 +621,18 @@ private struct PhonePersonDetailContent: View {
                     hasMore: viewModel.hasMore
                 ) {
                     Text(label)
-                        .font(.siloCaption)
-                        .foregroundColor(.siloSecondaryText)
+                        .font(.kyroCaption)
+                        .foregroundColor(.kyroSecondaryText)
                 }
 
                 Spacer()
             }
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
 
             PersonFilterBar(filters: viewModel.availableFilters, selected: viewModel.selectedFilter) { filter in
                 Task { await viewModel.applyFilter(filter) }
             }
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
         }
     }
 }
@@ -654,8 +654,8 @@ private struct PersonBiography: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(text)
-                .font(.siloBody)
-                .foregroundColor(.siloSecondaryText)
+                .font(.kyroBody)
+                .foregroundColor(.kyroSecondaryText)
                 .lineLimit(isExpanded ? nil : 8)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
@@ -665,7 +665,7 @@ private struct PersonBiography: View {
                 // learn whether eight lines cut anything off.
                 .background(alignment: .top) {
                     Text(text)
-                        .font(.siloBody)
+                        .font(.kyroBody)
                         .fixedSize(horizontal: false, vertical: true)
                         .hidden()
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { fullHeight = $0 }
@@ -676,14 +676,14 @@ private struct PersonBiography: View {
             if isClipped {
                 Button(action: toggle) { Text(isExpanded ? .personBioLess : .personBioMore) }
                     .buttonStyle(.plain)
-                    .font(.siloBody.weight(.semibold))
-                    .foregroundColor(.siloOnSurface)
+                    .font(.kyroBody.weight(.semibold))
+                    .foregroundColor(.kyroOnSurface)
             }
         }
     }
 
     private func toggle() {
-        withAnimation(.easeInOut(duration: SiloTheme.normalDuration)) { isExpanded.toggle() }
+        withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) { isExpanded.toggle() }
     }
 }
 #endif
@@ -696,7 +696,7 @@ private struct PersonPortrait: View {
 
     var body: some View {
         ZStack {
-            Color.siloSurfaceElevated
+            Color.kyroSurfaceElevated
 
             if let photoUrl = clean(person.photoUrl) {
                 AsyncImageView(
@@ -708,13 +708,13 @@ private struct PersonPortrait: View {
             } else {
                 Text(person.initials)
                     .font(.system(size: width * 0.28, weight: .semibold))
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
         .overlay(
-            RoundedRectangle(cornerRadius: SiloTheme.cornerRadius)
+            RoundedRectangle(cornerRadius: KyroLayout.cornerRadius)
                 .stroke(Color.white.opacity(0.10), lineWidth: 1)
         )
     }
@@ -725,17 +725,17 @@ private struct PersonMetadataRefreshIndicator: View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(controlSize)
-                .tint(.siloOnSurface)
+                .tint(.kyroOnSurface)
 
             Text(.personLoadingMetadata)
-                .font(.siloSmall)
-                .foregroundColor(.siloSecondaryText)
+                .font(.kyroSmall)
+                .foregroundColor(.kyroSecondaryText)
         }
         .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
         .background(
             Capsule()
-                .fill(Color.siloSurfaceVariant.opacity(0.72))
+                .fill(Color.kyroSurfaceVariant.opacity(0.72))
         )
         .accessibilityElement(children: .combine)
     }
@@ -800,7 +800,7 @@ private struct PersonFilterButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.siloCaption)
+                .font(.kyroCaption)
                 .foregroundColor(foregroundColor)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
@@ -813,25 +813,25 @@ private struct PersonFilterButton: View {
                         .stroke(strokeColor, lineWidth: isFocused ? 2 : 1)
                 )
         }
-        .buttonStyle(.siloFlat)
+        .buttonStyle(.kyroFlat)
         .focused($isFocused)
         .scaleEffect(isFocused ? 1.06 : 1.0)
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isSelected)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isSelected)
     }
 
     private var foregroundColor: Color {
-        isSelected || isFocused ? .siloOnSurface : .siloSecondaryText
+        isSelected || isFocused ? .kyroOnSurface : .kyroSecondaryText
     }
 
     private var backgroundColor: Color {
-        if isSelected { return .siloSurfaceVariant }
-        if isFocused { return Color.siloSurfaceVariant.opacity(0.8) }
-        return Color.siloSurfaceElevated.opacity(0.55)
+        if isSelected { return .kyroSurfaceVariant }
+        if isFocused { return Color.kyroSurfaceVariant.opacity(0.8) }
+        return Color.kyroSurfaceElevated.opacity(0.55)
     }
 
     private var strokeColor: Color {
-        isFocused ? .siloOnSurface.opacity(0.85) : Color.white.opacity(isSelected ? 0.16 : 0.08)
+        isFocused ? .kyroOnSurface.opacity(0.85) : Color.white.opacity(isSelected ? 0.16 : 0.08)
     }
 
     private var horizontalPadding: CGFloat {

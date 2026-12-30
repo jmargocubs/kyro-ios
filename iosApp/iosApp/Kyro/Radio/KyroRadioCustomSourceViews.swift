@@ -213,7 +213,7 @@ struct KyroRadioCustomSourcePage: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .siloPageBackground()
+        .kyroPageBackground()
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Search \(source?.name ?? "stations")")
         .scrollDismissesKeyboard(.interactively)

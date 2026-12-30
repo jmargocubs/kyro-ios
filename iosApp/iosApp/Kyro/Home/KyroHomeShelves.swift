@@ -543,7 +543,7 @@ struct KyroHomeShelfRow: View {
                             Text(channel.name).font(.subheadline).lineLimit(2)
                         }
                         .padding(12).frame(width: 160, height: 120)
-                        .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 14))
+                        .background(Color.kyroSurfaceElevated, in: RoundedRectangle(cornerRadius: 14))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -597,7 +597,7 @@ struct KyroHomeCustomizeButton: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Show, hide and move Silo and Kyro Home shelves")
             }
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
         }
     }
 }
@@ -701,12 +701,12 @@ struct KyroHomeRail<Content: View, Probe: View>: View {
                 }
             }
             .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
             ScrollView(.horizontal, showsIndicators: false) {
                 switch sizing {
                 case .lazy:
                     LazyHStack(alignment: .top, spacing: 12, content: content)
-                        .padding(.horizontal, SiloTheme.padding)
+                        .padding(.horizontal, KyroLayout.padding)
                 case .tallestCard:
                     ZStack(alignment: .topLeading) {
                         // Takes no width, so it never widens the scroll content; its height is
@@ -719,7 +719,7 @@ struct KyroHomeRail<Content: View, Probe: View>: View {
                             .allowsHitTesting(false)
                         LazyHStack(alignment: .top, spacing: 12, content: content)
                     }
-                    .padding(.horizontal, SiloTheme.padding)
+                    .padding(.horizontal, KyroLayout.padding)
                     // Room for card borders at the bottom edge of the scroll view's clip.
                     .padding(.vertical, 1)
                 }

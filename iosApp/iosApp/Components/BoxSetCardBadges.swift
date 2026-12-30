@@ -99,7 +99,7 @@ struct BoxSetCardSleeves: View {
 
     private var sleeveHeight: CGFloat { step * 8 }
 
-    private var radius: CGFloat { SiloTheme.cornerRadius }
+    private var radius: CGFloat { KyroLayout.cornerRadius }
 }
 
 /// Marks the movie whose page shows its box set row: an outline around the
@@ -112,7 +112,7 @@ struct BoxSetCurrentFilmMarker: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: SiloTheme.cornerRadius)
+            RoundedRectangle(cornerRadius: KyroLayout.cornerRadius)
                 .strokeBorder(Color.white.opacity(showsOutline ? 0.8 : 0), lineWidth: lineWidth)
             Text(.boxSetsThisFilmTag)
                 .textCase(.uppercase)

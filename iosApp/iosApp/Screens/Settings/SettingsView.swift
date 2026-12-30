@@ -77,8 +77,8 @@ struct SettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(.settingsTitle))
-        .siloNavigationTitleDisplayMode(.large)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.large)
+        .kyroToolbarColorSchemeDark()
         .task {
             await viewModel.loadSettings()
         }
@@ -120,12 +120,12 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(viewModel.displayName)
                             .font(.title3.weight(.semibold))
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                             .lineLimit(1)
 
                         Text(viewModel.accountSubtitleLine)
                             .font(.footnote)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .lineLimit(1)
                     }
 
@@ -141,7 +141,7 @@ struct SettingsView: View {
         } footer: {
             if viewModel.userInfo?.isAdmin == true {
                 Text(.settingsOverviewAdministratorFooter)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
     }
@@ -285,7 +285,7 @@ struct SettingsView: View {
                 SettingsRowLabel(title: title, systemImage: systemImage, color: .gray)
                 Image(systemName: "arrow.up.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.siloSecondaryText.opacity(0.6))
+                    .foregroundStyle(Color.kyroSecondaryText.opacity(0.6))
             }
             .contentShape(Rectangle())
         }
@@ -300,13 +300,13 @@ struct SettingsView: View {
                 router.signOutAndReset()
             } label: {
                 Text(.settingsSignOut)
-                    .font(.siloBody.weight(.semibold))
-                    .foregroundStyle(Color.siloErrorInk)
+                    .font(.kyroBody.weight(.semibold))
+                    .foregroundStyle(Color.kyroErrorInk)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, SiloTheme.smallPadding)
+                    .padding(.vertical, KyroLayout.smallPadding)
                     .background(
-                        RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
-                            .fill(Color.siloErrorInk.opacity(0.12))
+                        RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
+                            .fill(Color.kyroErrorInk.opacity(0.12))
                     )
                     .contentShape(Rectangle())
             }
@@ -330,7 +330,7 @@ struct SettingsRowLabel: View {
 
     /// The Mac keeps its chrome monochrome, so every tile is the same grey
     /// whatever `color` a row passes.
-    private var tileFill: Color { .siloIconTile }
+    private var tileFill: Color { .kyroIconTile }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -344,13 +344,13 @@ struct SettingsRowLabel: View {
                 }
 
             Text(title)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
 
             Spacer(minLength: 8)
 
             if let value {
                 Text(value)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .lineLimit(1)
             }
         }
@@ -366,7 +366,7 @@ struct SettingsRowChevron: View {
     var body: some View {
         Image(systemName: "chevron.forward")
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color.siloSecondaryText.opacity(0.6))
+            .foregroundStyle(Color.kyroSecondaryText.opacity(0.6))
             .accessibilityHidden(true)
     }
 }

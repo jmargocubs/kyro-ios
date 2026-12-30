@@ -67,7 +67,7 @@ struct BrowseLetterIndex: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: Self.reservedWidth)
-        .padding(.vertical, SiloTheme.smallPadding)
+        .padding(.vertical, KyroLayout.smallPadding)
     }
 
     // MARK: - Rail
@@ -117,8 +117,8 @@ struct BrowseLetterIndex: View {
         .sensoryFeedback(.selection, trigger: target) { _, new in new != nil }
         // The lens follows the finger directly; only the touch starting,
         // ending and moving to another letter animate.
-        .animation(reduceMotion ? .easeOut(duration: SiloTheme.fastDuration) : Self.settle, value: touched)
-        .animation(reduceMotion ? .easeOut(duration: SiloTheme.fastDuration) : Self.settle, value: jumped.letter)
+        .animation(reduceMotion ? .easeOut(duration: KyroLayout.fastDuration) : Self.settle, value: touched)
+        .animation(reduceMotion ? .easeOut(duration: KyroLayout.fastDuration) : Self.settle, value: jumped.letter)
         .accessibilityElement()
         .accessibilityLabel(Text(.libraryDirectionAz))
         .accessibilityValue(lastJumped.map(Self.accessibilityValue(for:)) ?? Text(verbatim: ""))
@@ -147,7 +147,7 @@ struct BrowseLetterIndex: View {
         let fontSize = min(11.5, rowHeight * 0.74)
         return label(for: row, entry: entry)
             .font(.system(size: fontSize, weight: isTouched || isMarked ? .heavy : .semibold, design: .rounded))
-            .foregroundStyle(isTouched || isMarked || swell > 0.5 ? Color.siloOnSurface : Color.siloSecondaryText)
+            .foregroundStyle(isTouched || isMarked || swell > 0.5 ? Color.kyroOnSurface : Color.kyroSecondaryText)
             .opacity(hasTitles || row.isDot ? 1 : 0.35)
             .frame(width: Self.railWidth, height: rowHeight)
             .background {
@@ -155,7 +155,7 @@ struct BrowseLetterIndex: View {
                     // A soft disc, not a solid one: a reminder of where the
                     // jump went, quieter than the bubble.
                     Circle()
-                        .fill(Color.siloOnSurface.opacity(0.18))
+                        .fill(Color.kyroOnSurface.opacity(0.18))
                         .frame(width: min(rowHeight + 4, 20), height: min(rowHeight + 4, 20))
                         .matchedGeometryEffect(id: "jumped", in: markSpace)
                         .transition(.opacity.combined(with: .scale(scale: 0.6)))
@@ -199,9 +199,9 @@ struct BrowseLetterIndex: View {
         Text(verbatim: letter)
             .font(.system(size: 32, weight: .bold, design: .rounded))
             .contentTransition(.numericText(countsDown: !movedDown))
-            .foregroundStyle(Color.siloBackground)
+            .foregroundStyle(Color.kyroBackground)
             .frame(width: Self.bubbleSize, height: Self.bubbleSize)
-            .background(Circle().fill(Color.siloOnSurface))
+            .background(Circle().fill(Color.kyroOnSurface))
             .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
     }
 

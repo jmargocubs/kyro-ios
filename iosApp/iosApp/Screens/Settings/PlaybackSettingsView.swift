@@ -47,8 +47,8 @@ struct PlaybackSettingsView: View {
         .task(id: BandwidthProbeScheduler.shared.connectionRevision) { await viewModel.loadPlaybackConnection() }
         .settingsListChrome()
         .navigationTitle(Text(.settingsPlayback))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .alert(
             Text(SettingsViewModel.useProfileSettingsTitle),
             isPresented: $showUseProfileSettingsConfirmation
@@ -95,10 +95,10 @@ struct PlaybackSettingsView: View {
             #endif
         } header: {
             Text(PlaybackSettingsLayout.Group.streamingQuality.title)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(verbatim: qualityFooterText)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -124,12 +124,12 @@ struct PlaybackSettingsView: View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
                 Text(SettingsViewModel.connectionSpeedTitle)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 // "measured 3 minutes ago" moves on while the page is open.
                 TimelineView(.everyMinute) { context in
                     Text(verbatim: viewModel.connectionSpeedLine(at: context.date))
                         .font(.footnote)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
             if viewModel.connectionSpeedSkippedText == nil {
@@ -144,11 +144,11 @@ struct PlaybackSettingsView: View {
             }
         } header: {
             Text(SettingsViewModel.connectionSectionTitle)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             if let footer = connectionFooterText {
                 Text(verbatim: footer)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
         .kyroSettingsRowSurface()
@@ -168,12 +168,12 @@ struct PlaybackSettingsView: View {
             choiceRow(.settingsControlAudioLanguage, .audioLanguage, value: .verbatim(audioLanguageLabel), options: audioLanguageChoices)
 
             Toggle(.settingsManifestPlayerHdrEnabledLabel, isOn: $viewModel.hdrEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
 
             Toggle(.settingsManifestPlayerDolbyVisionEnabledLabel, isOn: $viewModel.dolbyVisionEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
                 .disabled(!viewModel.hdrEnabled)
 
             // iOS only: the engine's background policy is driven by the app
@@ -181,15 +181,15 @@ struct PlaybackSettingsView: View {
             // there would control nothing.
             #if os(iOS)
             Toggle(.settingsPlaybackBackgroundPlayback, isOn: $viewModel.backgroundPlaybackEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
             #endif
         } header: {
             Text(PlaybackSettingsLayout.Group.audioVideo.title)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(SettingsViewModel.hdrFooterText)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -208,11 +208,11 @@ struct PlaybackSettingsView: View {
                 PlaybackAdvancedSettingsView(viewModel: viewModel)
             } label: {
                 Text(PlaybackSettingsLayout.Group.advanced.title)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
             }
         } footer: {
             Text(PlaybackSettingsLayout.advancedEntryFooter)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
         #endif
@@ -266,7 +266,7 @@ struct PlaybackSettingsView: View {
             )
         } header: {
             Text(PlaybackSettingsLayout.Group.episodeBehavior.title)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -280,10 +280,10 @@ struct PlaybackSettingsView: View {
             }
         } header: {
             Text(.settingsHeldChangeHeader)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(SettingsViewModel.rejectedPlaybackChangeMessage)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -297,7 +297,7 @@ struct PlaybackSettingsView: View {
             }
         } footer: {
             Text(.settingsProfileSettingsResetFooter)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -453,8 +453,8 @@ struct PlaybackAdvancedSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle(PlaybackSettingsLayout.Group.advanced.title)
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 
@@ -475,8 +475,8 @@ private struct SeekrSettingsSection: View {
                 set: { SeekrPreviewSettings.shared.setPreviewsEnabled($0) }
             ))
             .disabled(!hasStoredKey)
-            .foregroundStyle(Color.siloOnSurface)
-            .tint(.siloSwitchOn)
+            .foregroundStyle(Color.kyroOnSurface)
+            .tint(.kyroSwitchOn)
 
             SecureField(hasStoredKey ? "API key saved — enter to replace" : "Seekr API key", text: $key)
                 .textContentType(.password)
@@ -507,13 +507,13 @@ private struct SeekrSettingsSection: View {
             Link("Get a Seekr API Key", destination: URL(string: "https://seekr.tv")!)
 
             if testing { ProgressView("Testing connection…") }
-            if let status { Text(status).font(.footnote).foregroundStyle(Color.siloSecondaryText) }
+            if let status { Text(status).font(.footnote).foregroundStyle(Color.kyroSecondaryText) }
         } header: {
             Text("Seekr")
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text("Seekr thumbnail previews are optional and use your own API key. Playback and server thumbnails continue to work when Seekr is unavailable.")
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
         .task { if !hasStoredKey { SeekrPreviewSettings.shared.setPreviewsEnabled(false) } }
@@ -553,13 +553,13 @@ struct PlaybackAdvancedSettingsSections: View {
     var body: some View {
         Section {
             Toggle("Seek Cache", isOn: $viewModel.seekCacheEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
 
             #if !os(iOS)
             Toggle("Thumbnail Previews", isOn: $viewModel.seekrThumbnailPreviewsEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
             #endif
 
             Picker("Buffer Ahead", selection: $viewModel.bufferAhead) {
@@ -567,33 +567,33 @@ struct PlaybackAdvancedSettingsSections: View {
                     Text(mode.label).tag(mode)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
         } header: {
             Text(PlaybackSettingsLayout.Group.advanced.title)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(PlaybackSettingsLayout.advancedPageFooter)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
 
         Section {
             Toggle("Lossless Multichannel Audio", isOn: $viewModel.losslessAudioEnabled)
-                .foregroundStyle(Color.siloOnSurface)
-                .tint(.siloSwitchOn)
+                .foregroundStyle(Color.kyroOnSurface)
+                .tint(.kyroSwitchOn)
 
             // Upstream 5ac5267b: shown only where Aether can render it.
             if AetherObjectAudioPolicy.isAvailable {
                 Toggle("TrueHD Atmos and DTS:X", isOn: $viewModel.trueHDAtmosEnabled)
-                    .foregroundStyle(Color.siloOnSurface)
-                    .tint(.siloSwitchOn)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .tint(.kyroSwitchOn)
             }
         } footer: {
             Text(AetherObjectAudioPolicy.isAvailable
                 ? PlaybackSettingsLayout.advancedAudioFooter
                 : PlaybackSettingsLayout.advancedAudioFooterWithoutObjectAudio)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
 
@@ -603,7 +603,7 @@ struct PlaybackAdvancedSettingsSections: View {
                     Text(mode.label).tag(mode)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
 
             Picker("Deinterlacing Field Rate", selection: $viewModel.deinterlaceFieldRate) {
@@ -611,7 +611,7 @@ struct PlaybackAdvancedSettingsSections: View {
                     Text(rate.label).tag(rate)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
         }
         .kyroSettingsRowSurface()
@@ -621,17 +621,17 @@ struct PlaybackAdvancedSettingsSections: View {
         if let limit = viewModel.learnedConnectionLimitText {
             Section {
                 Text(limit)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Button("Reset") {
                     Task { await viewModel.resetLearnedConnectionLimit() }
                 }
             } header: {
                 Text(PlaybackSettingsLayout.learnedLimitGroupTitle)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } footer: {
                 if let error = viewModel.learnedLimitResetError {
                     Text(error)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
             .kyroSettingsRowSurface()
@@ -675,7 +675,7 @@ struct SettingsChoiceRow: View {
         } label: {
             Text(title)
         }
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
         #else
         NavigationLink {
             SettingsChoiceList(title: title, options: options, selection: $selection)
@@ -687,7 +687,7 @@ struct SettingsChoiceRow: View {
             }
             .accessibilityElement(children: .combine)
         }
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
         #endif
     }
 }
@@ -711,7 +711,7 @@ struct SettingsChoiceList: View {
                     } label: {
                         HStack {
                             Text(option.label)
-                                .foregroundStyle(Color.siloOnSurface)
+                                .foregroundStyle(Color.kyroOnSurface)
                             Spacer(minLength: 16)
                             if option.id == selection {
                                 Image(systemName: "checkmark")
@@ -728,8 +728,8 @@ struct SettingsChoiceList: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(title))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 #endif

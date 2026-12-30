@@ -95,7 +95,7 @@ final class BrowseCollectionGridTests: XCTestCase {
         let row = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 1501, section: 1))).frame
         XCTAssertEqual(
             row.minY - collection.contentOffset.y,
-            collection.adjustedContentInset.top + SiloTheme.smallPadding,
+            collection.adjustedContentInset.top + KyroLayout.smallPadding,
             accuracy: 0.5,
             "the letter's row sits just under the page chrome"
         )
@@ -119,7 +119,7 @@ final class BrowseCollectionGridTests: XCTestCase {
         inputs.posterSize = .large
         let phone = BrowseGridMetrics.resolve(containerWidth: 349, isPhone: true, inputs: inputs)
         XCTAssertEqual(phone.columnCount, 3, "a library stays three-up on iPhone at any card size")
-        XCTAssertEqual(phone.cardWidth, min(SiloTheme.posterCardWidth, (349 - 16) / 3), accuracy: 0.01)
+        XCTAssertEqual(phone.cardWidth, min(KyroLayout.posterCardWidth, (349 - 16) / 3), accuracy: 0.01)
 
         inputs.isAccessibilitySize = true
         XCTAssertEqual(BrowseGridMetrics.resolve(containerWidth: 349, isPhone: true, inputs: inputs).columnCount, 2)

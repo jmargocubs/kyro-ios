@@ -48,7 +48,7 @@ struct WatchPartyEyebrow: View {
             .textCase(.uppercase)
             .font(.system(size: WatchPartyMetrics.eyebrow, weight: .semibold))
             .tracking(WatchPartyMetrics.eyebrow * 0.12)
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
     }
 }
 
@@ -66,7 +66,7 @@ struct WatchPartyBackdrop: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color.siloBackground
+                Color.kyroBackground
                 if let url, !url.isEmpty {
                     AsyncImageView(url: url, thumbhash: thumbhash, contentMode: .fill, placeholderStyle: .clear)
                         .frame(width: geometry.size.width, height: geometry.size.height)
@@ -81,7 +81,7 @@ struct WatchPartyBackdrop: View {
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
-        .animation(.easeOut(duration: SiloTheme.slowDuration), value: url)
+        .animation(.easeOut(duration: KyroLayout.slowDuration), value: url)
     }
 
     private var gradient: some View {
@@ -125,23 +125,23 @@ struct WatchPartyCodePill: View {
             Text(.watchPartyCodePillLabel)
                 .font(.system(size: 15, weight: .semibold))
                 .tracking(2)
-                .foregroundStyle(isFocused ? Color.black.opacity(0.5) : Color.siloSecondaryText)
+                .foregroundStyle(isFocused ? Color.black.opacity(0.5) : Color.kyroSecondaryText)
             #endif
             Text(code)
                 .font(.system(size: WatchPartyMetrics.code, weight: .bold, design: .monospaced))
                 .tracking(WatchPartyMetrics.code * 0.18)
             Image(systemName: "qrcode")
                 .font(.system(size: WatchPartyMetrics.code * 0.8, weight: .medium))
-                .foregroundStyle(isFocused ? Color.black.opacity(0.6) : Color.siloSecondaryText)
+                .foregroundStyle(isFocused ? Color.black.opacity(0.6) : Color.kyroSecondaryText)
         }
         #if os(iOS)
-        .foregroundStyle(isFocused ? Color.black : Color.siloOnSurface)
+        .foregroundStyle(isFocused ? Color.black : Color.kyroOnSurface)
         .padding(.horizontal, WatchPartyMetrics.code * 0.75)
         .padding(.vertical, WatchPartyMetrics.code * 0.4)
-        .background(Capsule().fill(isFocused ? Color.siloOnSurface : Color.siloChromeRestingFill))
-        .overlay(Capsule().stroke(isFocused ? Color.clear : Color.siloChromeRestingBorder, lineWidth: 1))
+        .background(Capsule().fill(isFocused ? Color.kyroOnSurface : Color.kyroChromeRestingFill))
+        .overlay(Capsule().stroke(isFocused ? Color.clear : Color.kyroChromeRestingBorder, lineWidth: 1))
         .scaleEffect(isFocused ? 1.04 : 1)
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         #endif
         .accessibilityLabel(.watchPartyCodePillDescription(code.map(String.init).joined(separator: " ")))
     }
@@ -169,7 +169,7 @@ struct WatchPartySeat: View {
                     .overlay {
                         Text(initial)
                             .font(.system(size: size * 0.36, weight: .semibold))
-                            .foregroundStyle(Color.siloOnSurface)
+                            .foregroundStyle(Color.kyroOnSurface)
                     }
                     .frame(width: size, height: size)
                     .opacity(state == .away ? 0.45 : 1)
@@ -181,7 +181,7 @@ struct WatchPartySeat: View {
                 if state == .ready || state == .watching {
                     // Sits on the ring at 4:30, cutting into it.
                     Circle()
-                        .fill(Color.siloOnSurface)
+                        .fill(Color.kyroOnSurface)
                         .overlay {
                             Image(systemName: "checkmark")
                                 .font(.system(size: size * 0.15, weight: .heavy))
@@ -197,13 +197,13 @@ struct WatchPartySeat: View {
             VStack(spacing: size * 0.02) {
                 Text(member.displayName)
                     .font(.system(size: size * 0.19, weight: .medium))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let detailText {
                     Text(detailText)
                         .font(.system(size: size * 0.16))
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .lineLimit(1)
                 }
             }
@@ -251,9 +251,9 @@ struct WatchPartySeat: View {
 
     private var ringColor: Color {
         switch state {
-        case .ready, .watching: return .siloOnSurface
-        case .away: return .siloOnSurface.opacity(0.25)
-        default: return .siloOnSurface.opacity(0.38)
+        case .ready, .watching: return .kyroOnSurface
+        case .away: return .kyroOnSurface.opacity(0.25)
+        default: return .kyroOnSurface.opacity(0.38)
         }
     }
 
@@ -291,24 +291,24 @@ struct WatchPartyInviteSeatLabel: View {
         VStack(spacing: size * 0.11) {
             ZStack {
                 Circle()
-                    .fill(isFocused ? Color.siloOnSurface : Color.clear)
+                    .fill(isFocused ? Color.kyroOnSurface : Color.clear)
                     .frame(width: size, height: size)
                 Circle()
-                    .strokeBorder(isFocused ? Color.clear : Color.siloOutline, lineWidth: size * 0.035)
+                    .strokeBorder(isFocused ? Color.clear : Color.kyroOutline, lineWidth: size * 0.035)
                     .frame(width: size * 1.14, height: size * 1.14)
                 Image(systemName: "plus")
                     .font(.system(size: size * 0.4, weight: .light))
-                    .foregroundStyle(isFocused ? Color.black : Color.siloSecondaryText)
+                    .foregroundStyle(isFocused ? Color.black : Color.kyroSecondaryText)
             }
             .frame(width: size * 1.14, height: size * 1.14)
             .padding(.top, size * 0.1)
             .scaleEffect(isFocused ? 1.06 : 1)
             Text(.watchPartySeatInvite)
                 .font(.system(size: size * 0.19, weight: .medium))
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .frame(width: size * 1.4)
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         #if os(tvOS)
         .focusEffectDisabled()
         #endif
@@ -335,7 +335,7 @@ struct WatchPartySeatsRow: View {
                 WatchPartyEyebrow(text: .watchPartySeatsHereNow)
                 Text(WatchPartyLobbyPolicy.presenceSummary(members: members, phase: phase))
                     .font(.system(size: WatchPartyMetrics.caption))
-                    .foregroundStyle(Color.siloSecondaryText.opacity(0.7))
+                    .foregroundStyle(Color.kyroSecondaryText.opacity(0.7))
                 Spacer(minLength: 0)
             }
             seats
@@ -368,7 +368,7 @@ struct WatchPartySeatsRow: View {
                 WatchPartySeat(member: member, state: WatchPartyLobbyPolicy.seatState(member, phase: phase), size: seatSize)
             }
             Button(action: onInvite) { WatchPartyInviteSeatLabel(size: seatSize) }
-                .buttonStyle(.siloFlat)
+                .buttonStyle(.kyroFlat)
                 .accessibilityLabel(.watchPartyInviteFriends)
                 .accessibilityIdentifier("watchParty.invite")
         }
@@ -420,8 +420,8 @@ private struct WatchPartyButtonBody: View {
             .overlay(shape.stroke(border, lineWidth: 1))
             .scaleEffect(isFocused ? 1.05 : (configuration.isPressed ? 0.98 : 1))
             .opacity(isEnabled ? 1 : 0.45)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
     }
 
     private var fontSize: CGFloat { 17 }
@@ -434,15 +434,15 @@ private struct WatchPartyButtonBody: View {
         if isFocused { return .black }
         switch kind {
         case .primary: return .black
-        case .secondary, .outlined: return .siloOnSurface
+        case .secondary, .outlined: return .kyroOnSurface
         }
     }
 
     private var background: Color {
-        if isFocused { return .siloOnSurface }
+        if isFocused { return .kyroOnSurface }
         switch kind {
-        case .primary: return .siloOnSurface
-        case .secondary: return .siloChromeRestingFill
+        case .primary: return .kyroOnSurface
+        case .secondary: return .kyroChromeRestingFill
         case .outlined: return .clear
         }
     }
@@ -451,8 +451,8 @@ private struct WatchPartyButtonBody: View {
         if isFocused { return .clear }
         switch kind {
         case .primary: return .clear
-        case .secondary: return .siloChromeRestingBorder
-        case .outlined: return .siloOnSurface
+        case .secondary: return .kyroChromeRestingBorder
+        case .outlined: return .kyroOnSurface
         }
     }
 }
@@ -481,21 +481,21 @@ struct WatchPartyBanner: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Circle()
-                .fill(tone == .warning ? Color.requestAmber : Color.siloSecondaryText)
+                .fill(tone == .warning ? Color.requestAmber : Color.kyroSecondaryText)
                 .frame(width: WatchPartyMetrics.caption * 0.6, height: WatchPartyMetrics.caption * 0.6)
                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             text
                 .font(.system(size: WatchPartyMetrics.caption + 1))
-                .foregroundStyle(tone == .warning ? Color(hex: "#F5C563") : Color.siloOnSurface)
+                .foregroundStyle(tone == .warning ? Color(hex: "#F5C563") : Color.kyroOnSurface)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, WatchPartyMetrics.caption)
         .padding(.vertical, WatchPartyMetrics.caption * 0.8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(tone == .warning ? Color.requestAmber.opacity(0.12) : Color.siloChromeRestingFill))
+            .fill(tone == .warning ? Color.requestAmber.opacity(0.12) : Color.kyroChromeRestingFill))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(tone == .warning ? Color.requestAmber.opacity(0.3) : Color.siloChromeRestingBorder, lineWidth: 1))
+            .stroke(tone == .warning ? Color.requestAmber.opacity(0.3) : Color.kyroChromeRestingBorder, lineWidth: 1))
         .accessibilityIdentifier("watchParty.error")
     }
 }
@@ -516,8 +516,8 @@ struct WatchPartyPoster: View {
                 AsyncImageView(url: url, thumbhash: thumbhash, targetSize: CGSize(width: width, height: width * 1.5), contentMode: .fill)
                     .episodeSpoilerBlur(hidesStill)
             } else {
-                Rectangle().fill(Color.siloSurfaceElevated)
-                    .overlay { Image(systemName: "film").foregroundStyle(Color.siloSecondaryText) }
+                Rectangle().fill(Color.kyroSurfaceElevated)
+                    .overlay { Image(systemName: "film").foregroundStyle(Color.kyroSecondaryText) }
             }
         }
         .frame(width: width, height: width * 1.5)

@@ -267,15 +267,15 @@ struct IOSSettingsOverview: View {
             }
         }
         .kyroRememberRootScroll()
-        .siloGroupedListStyle()
-        .siloScrollContentBackgroundHidden()
+        .kyroGroupedListStyle()
+        .kyroScrollContentBackgroundHidden()
         .scrollDismissesKeyboard(.interactively)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .background(SettingsBackdrop())
         .navigationTitle(Text(.settingsTitle))
-        .siloNavigationTitleDisplayMode(.large)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.large)
+        .kyroToolbarColorSchemeDark()
         // Runs on each appearance and again when the active server changes, so
         // a failed refresh is retried on reopening and a switch drops the
         // previous server's answer.
@@ -369,8 +369,8 @@ private struct IOSPlaybackSettingsGroupView: View {
         }
         .settingsListChrome()
         .navigationTitle("Playback")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
     }
 }
 
@@ -413,8 +413,8 @@ private struct IOSAppearanceNavigationSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("Appearance & Navigation")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .onAppear(perform: navPrefs.refresh)
     }
 }
@@ -462,8 +462,8 @@ private struct IOSAccountConnectionsSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("Account & Connections")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .task { await accountSignIn.load() }
         .sheet(isPresented: $showsSignInTV) {
             SignInTVView(onAddAccount: { server, link, choosingAccount in
@@ -493,8 +493,8 @@ private struct IOSPrivacySettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("Privacy")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .task {
             await model.load(profile: profile)
             selectedMode = model.consentMode
@@ -585,8 +585,8 @@ private struct IOSAdvancedDiagnosticsSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("Advanced & Diagnostics")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .task { await model.load(profile: profile) }
     }
 }
@@ -615,8 +615,8 @@ private struct IOSAboutKyroSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle("About Kyro X")
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .fullScreenCover(isPresented: $showsKyroIntroduction) {
             // Replay remains independent of first-launch completion state.
             KyroIntroductionView(initialPage: 0) { showsKyroIntroduction = false }

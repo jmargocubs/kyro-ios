@@ -75,7 +75,7 @@ struct TVAudiobookDetailView: View {
             background
             scrollBody
         }
-        .siloBackground()
+        .kyroBackground()
         .fullScreenCover(isPresented: $showChapters) {
             TVAudiobookChaptersView(detail: detail, libraryId: libraryId)
         }
@@ -105,7 +105,7 @@ struct TVAudiobookDetailView: View {
                             focusedSection: $focusedSection,
                             onNavigateToItem: onNavigateToItem
                         )
-                        .padding(.horizontal, SiloTheme.safePadding)
+                        .padding(.horizontal, KyroLayout.safePadding)
                         .padding(.bottom, TVDetailLayout.pageBottomPadding)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background { sectionsBackdrop }
@@ -160,7 +160,7 @@ struct TVAudiobookDetailView: View {
             identity
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
         .padding(.leading, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -175,9 +175,9 @@ struct TVAudiobookDetailView: View {
             placeholderSymbol: ArtworkPlaceholderSymbol.audiobook
         )
         .frame(width: 460, height: 460)
-        .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.65), radius: 40, x: 0, y: 24)

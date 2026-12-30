@@ -39,7 +39,7 @@ struct OnboardingTourMacLayout: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.siloPageCanvas)
+            .background(Color.kyroPageCanvas)
         }
         .frame(width: Self.sheetSize.width, height: Self.sheetSize.height)
         .preferredColorScheme(.dark)
@@ -147,7 +147,7 @@ struct OnboardingTourMacLayout: View {
                 }
             ))
             .toggleStyle(.switch)
-            .tint(.siloSwitchOn)
+            .tint(.kyroSwitchOn)
             .font(.system(size: 14))
             .disabled(viewModel.isSaving)
         } else {
@@ -237,7 +237,7 @@ private struct OnboardingTourMacStage: View {
         GeometryReader { geo in
             let curve = SignalCurve(size: geo.size)
             ZStack(alignment: .topLeading) {
-                Color.siloBackground
+                Color.kyroBackground
 
                 RadialGradient(
                     colors: [Color.auroraAccent.opacity(0.10), .clear],
@@ -412,7 +412,7 @@ private struct MacTourButtonBody: View {
 
     private var foreground: Color {
         switch role {
-        case .primary: Color.siloBackground
+        case .primary: Color.kyroBackground
         case .secondary: Color.auroraInk
         case .quiet: Color.auroraInk.opacity(isHovered ? 0.9 : 0.55)
         }

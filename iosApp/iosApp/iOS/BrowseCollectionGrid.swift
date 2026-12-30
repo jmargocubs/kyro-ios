@@ -24,7 +24,7 @@ struct BrowseCollectionGrid: View {
     let listIdentity: String
     var forcesThreeColumnsOnPhone = false
     var usesSquareArtwork = false
-    var trailingPadding: CGFloat = SiloTheme.padding
+    var trailingPadding: CGFloat = KyroLayout.padding
     let commands: BrowseGridCommands
     /// The controls that scroll with the grid, above its first row.
     let header: () -> AnyView
@@ -103,7 +103,7 @@ struct BrowseGridLayoutInputs: Equatable {
     var posterSize: CardPosterSize = .standard
     var forcesThreeColumnsOnPhone = false
     var usesSquareArtwork = false
-    var trailingPadding: CGFloat = SiloTheme.padding
+    var trailingPadding: CGFloat = KyroLayout.padding
 }
 
 /// The grid's columns for a width, by `CatalogGrid`'s rules on iPhone and
@@ -148,7 +148,7 @@ struct BrowseGridMetrics: Equatable {
             for: inputs.horizontalSizeClass, posterSize: inputs.posterSize, spacing: 8
         ).count
         guard isPhone else {
-            return BrowseGridMetrics(columnCount: count, spacing: 8, cardWidth: SiloTheme.posterCardWidth * scale)
+            return BrowseGridMetrics(columnCount: count, spacing: 8, cardWidth: KyroLayout.posterCardWidth * scale)
         }
         return BrowseGridMetrics(
             columnCount: count,
@@ -157,7 +157,7 @@ struct BrowseGridMetrics: Equatable {
                 containerWidth: containerWidth,
                 columnCount: count,
                 spacing: 8,
-                maximumWidth: threeUp ? SiloTheme.posterCardWidth : SiloTheme.posterCardWidth * scale
+                maximumWidth: threeUp ? KyroLayout.posterCardWidth : KyroLayout.posterCardWidth * scale
             )
         )
     }
@@ -227,8 +227,8 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
     private var model: BrowseGridModel
     private var environment: EnvironmentValues
     private var appearance: Appearance
-    private var metrics = BrowseGridMetrics(columnCount: 3, spacing: 8, cardWidth: SiloTheme.posterCardWidth)
-    private var rowHeight: CGFloat = SiloTheme.posterCardHeight
+    private var metrics = BrowseGridMetrics(columnCount: 3, spacing: 8, cardWidth: KyroLayout.posterCardWidth)
+    private var rowHeight: CGFloat = KyroLayout.posterCardHeight
     private var rowHeightKey: RowHeightKey?
     private var cardCount = -1
     private var showsFooter = false
@@ -261,7 +261,7 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
         let refresh = UIRefreshControl()
-        refresh.tintColor = UIColor(Color.siloOnSurface)
+        refresh.tintColor = UIColor(Color.kyroOnSurface)
         refresh.addAction(UIAction { [weak self] _ in self?.refresh() }, for: .valueChanged)
         collectionView.refreshControl = refresh
         view = collectionView
@@ -278,7 +278,7 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
         let footer = UICollectionView.CellRegistration<UICollectionViewCell, Int> { cell, _, _ in
             cell.contentConfiguration = UIHostingConfiguration {
                 ProgressView()
-                    .tint(.siloOnSurface)
+                    .tint(.kyroOnSurface)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .margins(.all, 0)
@@ -435,7 +435,7 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
         case .placeholder:
             let size = MediaCard.artworkSize(cardWidthOverride: widthOverride, aspect: aspect)
             cell.contentConfiguration = UIHostingConfiguration {
-                RoundedRectangle(cornerRadius: SiloTheme.cornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KyroLayout.cornerRadius, style: .continuous)
                     .fill(Color.white.opacity(0.09))
                     .frame(width: size.width, height: size.height)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -491,10 +491,10 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
             let size = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(60))
             let group = NSCollectionLayoutGroup.vertical(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)])
             let section = NSCollectionLayoutSection(group: group)
-            section.contentInsets.bottom = SiloTheme.padding
+            section.contentInsets.bottom = KyroLayout.padding
             return section
         case .cards:
-            resolveMetrics(gridWidth: max(0, width - SiloTheme.padding - model.layout.trailingPadding))
+            resolveMetrics(gridWidth: max(0, width - KyroLayout.padding - model.layout.trailingPadding))
             let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1 / CGFloat(metrics.columnCount)),
                 heightDimension: .fractionalHeight(1)
@@ -508,7 +508,7 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
             let section = NSCollectionLayoutSection(group: group)
             section.interGroupSpacing = Self.rowSpacing
             section.contentInsets = NSDirectionalEdgeInsets(
-                top: 0, leading: SiloTheme.padding, bottom: 0, trailing: model.layout.trailingPadding
+                top: 0, leading: KyroLayout.padding, bottom: 0, trailing: model.layout.trailingPadding
             )
             return section
         case .footer:
@@ -586,7 +586,7 @@ final class BrowseGridController: UIViewController, UICollectionViewDelegate, UI
         let insets = collectionView.adjustedContentInset
         let top = -insets.top
         let bottom = max(top, collectionView.contentSize.height + insets.bottom - collectionView.bounds.height)
-        let target = min(max(frame.minY - SiloTheme.smallPadding - insets.top, top), bottom)
+        let target = min(max(frame.minY - KyroLayout.smallPadding - insets.top, top), bottom)
         collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: target), animated: false)
         reportScroll()
     }

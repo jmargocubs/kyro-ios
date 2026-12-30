@@ -103,7 +103,6 @@ struct KyroApp: App {
 }
 
 /// Migration alias for the former `@main` type name.
-typealias SiloApp = KyroApp
 
 /// The app language at the root, live: every view's text, plurals and
 /// formatting follow `\.locale`, and layout follows its direction.

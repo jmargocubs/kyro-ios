@@ -86,8 +86,8 @@ struct KyroPageMenuButton: View {
                 // Build 164: the same 18 pt glyph as Search and the remote beside it.
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.siloOnSurface)
-                    .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+                    .foregroundStyle(Color.kyroOnSurface)
+                    .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)

@@ -554,8 +554,8 @@ private struct MacPlayerGlyphButtonStyle: ButtonStyle {
                 .contentShape(Capsule(style: .continuous))
                 .scaleEffect(configuration.isPressed && isEnabled ? 0.94 : 1)
                 .onHover { isHovering = $0 }
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isHovering)
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isHovering)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
         }
     }
 }
@@ -586,8 +586,8 @@ private struct MacPlayerGlassDiscStyle: ButtonStyle {
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.95 : 1)
                 .onHover { isHovering = $0 }
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isHovering)
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isHovering)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
         }
     }
 }
@@ -615,8 +615,8 @@ private struct MacPlayerPlayDiscStyle: ButtonStyle {
                 .contentShape(Circle())
                 .scaleEffect(configuration.isPressed ? 0.96 : isHovering ? 1.04 : 1)
                 .onHover { isHovering = $0 }
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isHovering)
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: configuration.isPressed)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isHovering)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: configuration.isPressed)
         }
     }
 }

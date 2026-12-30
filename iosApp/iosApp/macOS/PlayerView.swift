@@ -157,7 +157,7 @@ private struct MacPlayerScreen: View {
                             onPrimary: { viewModel.selectBufferingPrimary() },
                             onSecondary: { viewModel.selectBufferingKeep() }
                         )
-                        .padding(.horizontal, SiloTheme.safePadding)
+                        .padding(.horizontal, KyroLayout.safePadding)
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .playerNoticeStackPill()
                     }
@@ -381,10 +381,10 @@ private struct MacPlayerScreen: View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 40))
-                .foregroundStyle(Color.siloError)
+                .foregroundStyle(Color.kyroError)
 
             Text(error)
-                .font(.siloBody)
+                .font(.kyroBody)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 520)
@@ -395,8 +395,8 @@ private struct MacPlayerScreen: View {
                         viewModel.retry()
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.siloOnSurface)
-                    .foregroundStyle(Color.siloBackground)
+                    .tint(.kyroOnSurface)
+                    .foregroundStyle(Color.kyroBackground)
                 }
 
                 Button("Close") {

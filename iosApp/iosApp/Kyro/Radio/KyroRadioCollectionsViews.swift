@@ -305,7 +305,7 @@ struct KyroRadioCollectionsPage: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .siloPageBackground()
+        .kyroPageBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
         }
@@ -366,7 +366,7 @@ struct KyroRadioCollectionPage: View {
                                        description: Text("This collection no longer exists. Its stations are unaffected."))
             }
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
         }

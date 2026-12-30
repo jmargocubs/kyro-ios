@@ -26,18 +26,18 @@ private struct PhoneRequestDiscoverRowView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SiloTheme.largePadding) {
+            VStack(alignment: .leading, spacing: KyroLayout.largePadding) {
                 content
             }
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.top, SiloTheme.smallPadding)
-            .padding(.bottom, SiloTheme.largePadding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.top, KyroLayout.smallPadding)
+            .padding(.bottom, KyroLayout.largePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .navigationTitle(viewModel.title)
-        .siloNavigationTitleDisplayMode(.large)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.large)
+        .kyroToolbarColorSchemeDark()
         .task {
             if viewModel.results.isEmpty { await viewModel.loadMore() }
         }

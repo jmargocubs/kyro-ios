@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Central design token repository.
 /// On tvOS, spacing/radius tokens are scaled up to match 10-foot viewing distance.
-enum SiloTheme {
+enum KyroLayout {
 
     // MARK: - Corner Radii
 
@@ -360,7 +360,7 @@ enum SiloTheme {
         /// fit the same band. Episode thumbs keep their own width.
         static func denseCardWidth(for layout: MediaRowLayout) -> CGFloat {
             guard layout == .square else { return densePosterCardWidth }
-            return densePosterCardWidth * SiloTheme.posterCardHeight / SiloTheme.posterCardWidth
+            return densePosterCardWidth * KyroLayout.posterCardHeight / KyroLayout.posterCardWidth
         }
 
         // MARK: Collections poster grid (§6.3)

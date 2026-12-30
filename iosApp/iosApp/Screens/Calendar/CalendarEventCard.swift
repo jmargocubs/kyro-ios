@@ -36,10 +36,10 @@ struct CalendarEventCard: View {
     @Environment(\.locale) private var locale
 
     private var cardWidth: CGFloat {
-        SiloTheme.posterCardWidth * uiCustomization.cardPresentation.posterSize.scale
+        KyroLayout.posterCardWidth * uiCustomization.cardPresentation.posterSize.scale
     }
     private var cardHeight: CGFloat {
-        cardWidth * (SiloTheme.posterCardHeight / SiloTheme.posterCardWidth)
+        cardWidth * (KyroLayout.posterCardHeight / KyroLayout.posterCardWidth)
     }
 
     var body: some View {
@@ -94,12 +94,12 @@ struct CalendarEventCard: View {
             if event.isWatched {
                 ZStack {
                     Circle()
-                        .fill(Color.siloOnSurface)
+                        .fill(Color.kyroOnSurface)
                         .frame(width: checkBadgeSize, height: checkBadgeSize)
                         .shadow(color: .black.opacity(0.3), radius: 4)
                     Image(systemName: "checkmark")
                         .font(.system(size: checkIconSize, weight: .bold))
-                        .foregroundColor(.siloBackground)
+                        .foregroundColor(.kyroBackground)
                 }
                 .padding(overlayPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -117,7 +117,7 @@ struct CalendarEventCard: View {
             }
         }
         .frame(width: cardWidth, height: cardHeight)
-        .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
     }
 
     // MARK: - Caption (shared layout, used directly on iOS)
@@ -202,10 +202,10 @@ private struct CalendarBadgePill: View {
             .font(.system(size: fontSize, weight: .bold))
             .tracking(0.8)
             .lineLimit(1)
-            .foregroundColor(.siloBackground)
+            .foregroundColor(.kyroBackground)
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
-            .background(Capsule().fill(Color.siloOnSurface.opacity(0.92)))
+            .background(Capsule().fill(Color.kyroOnSurface.opacity(0.92)))
     }
 
     private var fontSize: CGFloat {
@@ -246,14 +246,14 @@ private struct CalendarCardCaption: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(event.title)
-                .font(.siloCardTitle)
-                .foregroundColor(isFocused ? .siloOnSurface : .siloOnSurface.opacity(0.85))
+                .font(.kyroCardTitle)
+                .foregroundColor(isFocused ? .kyroOnSurface : .kyroOnSurface.opacity(0.85))
                 .lineLimit(2, reservesSpace: reservesTitleLines)
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.siloCardMetadata)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCardMetadata)
+                    .foregroundColor(.kyroSecondaryText)
                     .lineLimit(1)
             }
         }

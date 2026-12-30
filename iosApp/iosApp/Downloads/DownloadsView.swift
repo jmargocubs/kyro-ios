@@ -50,9 +50,9 @@ struct DownloadsView: View {
             }
         }
         #if os(macOS)
-        .siloPageBackground()
+        .kyroPageBackground()
         #else
-        .background(Color.siloBackground.ignoresSafeArea())
+        .background(Color.kyroBackground.ignoresSafeArea())
         #endif
         .navigationTitle(isSelecting ? Text(.downloadsSelectCount(count: selectedCount, LocaleFormat.integer(selectedCount))) : Text(.tabDownloads))
         #if os(iOS)
@@ -87,7 +87,7 @@ struct DownloadsView: View {
             }
             Button(role: .cancel) {} label: { Text(.downloadsManagerKeep) }
         }
-        .siloToolbarColorSchemeDark()
+        .kyroToolbarColorSchemeDark()
     }
 
     // MARK: - Content
@@ -115,26 +115,26 @@ struct DownloadsView: View {
         VStack(spacing: 12) {
             Image(systemName: "arrow.down.circle")
                 .font(.system(size: 44))
-                .foregroundColor(.siloOnSurface.opacity(0.3))
+                .foregroundColor(.kyroOnSurface.opacity(0.3))
             Text(.downloadsManagerEmptyTitle)
-                .font(.siloSubheadline)
-                .foregroundColor(.siloOnSurface)
+                .font(.kyroSubheadline)
+                .foregroundColor(.kyroOnSurface)
             Text(noDownloadsHint)
-                .font(.siloCaption)
-                .foregroundColor(.siloSecondaryText)
+                .font(.kyroCaption)
+                .foregroundColor(.kyroSecondaryText)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, SiloTheme.largePadding)
+                .padding(.horizontal, KyroLayout.largePadding)
             Button {
                 router.switchTab(to: .libraries)
             } label: {
                 Text(.downloadsManagerBrowseLibraries)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(.siloOnSurface)
+                    .foregroundColor(.kyroOnSurface)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(
-                        Capsule().fill(Color.siloChromeSelectedFill)
-                            .overlay(Capsule().stroke(Color.siloChromeSelectedBorder, lineWidth: 1))
+                        Capsule().fill(Color.kyroChromeSelectedFill)
+                            .overlay(Capsule().stroke(Color.kyroChromeSelectedBorder, lineWidth: 1))
                     )
             }
             .buttonStyle(.plain)
@@ -199,10 +199,10 @@ struct DownloadsView: View {
                         } label: {
                             Label(.downloadsManagerLockScreenProgress, systemImage: "lock.iphone")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundColor(.siloOnSurface)
+                                .foregroundColor(.kyroOnSurface)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
-                                .background(Capsule().fill(Color.siloChromeSelectedFill))
+                                .background(Capsule().fill(Color.kyroChromeSelectedFill))
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -238,7 +238,7 @@ struct DownloadsView: View {
                     if !isSelecting {
                         Text(.downloadsManagerBackgroundFootnote)
                             .font(.footnote)
-                            .foregroundColor(.siloSecondaryText)
+                            .foregroundColor(.kyroSecondaryText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 32)
                             .padding(.top, 7)
@@ -402,7 +402,7 @@ struct DownloadsView: View {
                 .font(.system(size: 15))
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(Color.siloOnSurface)
+                .background(Color.kyroOnSurface)
                 .foregroundColor(.black)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }

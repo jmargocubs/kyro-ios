@@ -45,13 +45,13 @@ struct MacFeaturedHero: View {
                 backdrop(for: item)
                 scrim
                 details(for: item)
-                    .padding(.bottom, SiloTheme.macHeroContentBottomPadding)
+                    .padding(.bottom, KyroLayout.macHeroContentBottomPadding)
             }
             .overlay(alignment: .bottomTrailing) {
                 if hasSeveralTitles {
                     slideIndicator
-                        .padding(.trailing, SiloTheme.macHeroIndicatorInset)
-                        .padding(.bottom, SiloTheme.macHeroIndicatorBottomInset)
+                        .padding(.trailing, KyroLayout.macHeroIndicatorInset)
+                        .padding(.bottom, KyroLayout.macHeroIndicatorBottomInset)
                 }
             }
             .overlay {
@@ -62,11 +62,11 @@ struct MacFeaturedHero: View {
             .frame(maxWidth: .infinity)
             // A share of the window, so the rows below stay in view.
             .containerRelativeFrame(.vertical) { length, _ in
-                SiloTheme.macHeroHeight(forWindowHeight: length)
+                KyroLayout.macHeroHeight(forWindowHeight: length)
             }
             .clipped()
             .onHover { isHovering = $0 }
-            .animation(.easeOut(duration: SiloTheme.normalDuration), value: isHovering)
+            .animation(.easeOut(duration: KyroLayout.normalDuration), value: isHovering)
             .task(id: AdvanceTrigger(index: index, isPaused: isPaused, ids: section.items.map(\.contentId))) {
                 await runSlideTimer()
             }
@@ -106,7 +106,7 @@ struct MacFeaturedHero: View {
     /// one, as on web; the text beside it changes at once.
     private func backdrop(for item: SectionItem) -> some View {
         ZStack {
-            Color.siloSurfaceElevated
+            Color.kyroSurfaceElevated
             artwork(for: item)
                 // Web dims the backdrop to 90% brightness.
                 .overlay(Color.black.opacity(0.1))
@@ -115,7 +115,7 @@ struct MacFeaturedHero: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .animation(.easeInOut(duration: SiloTheme.macHeroCrossFadeSeconds), value: item.contentId)
+        .animation(.easeInOut(duration: KyroLayout.macHeroCrossFadeSeconds), value: item.contentId)
         .accessibilityHidden(true)
     }
 
@@ -135,7 +135,7 @@ struct MacFeaturedHero: View {
             )
             .episodeSpoilerBlur(EpisodeSpoilerPreferences.shared.settings.hidesImage(for: item))
         } else {
-            Color.siloSurfaceElevated
+            Color.kyroSurfaceElevated
         }
     }
 
@@ -145,10 +145,10 @@ struct MacFeaturedHero: View {
         ZStack {
             LinearGradient(
                 stops: [
-                    .init(color: .siloPageCanvas, location: 0),
-                    .init(color: Color.siloPageCanvas.opacity(0.88), location: 0.12),
-                    .init(color: Color.siloPageCanvas.opacity(0.48), location: 0.30),
-                    .init(color: Color.siloPageCanvas.opacity(0.12), location: 0.50),
+                    .init(color: .kyroPageCanvas, location: 0),
+                    .init(color: Color.kyroPageCanvas.opacity(0.88), location: 0.12),
+                    .init(color: Color.kyroPageCanvas.opacity(0.48), location: 0.30),
+                    .init(color: Color.kyroPageCanvas.opacity(0.12), location: 0.50),
                     .init(color: .clear, location: 0.66),
                 ],
                 startPoint: .bottom,
@@ -156,9 +156,9 @@ struct MacFeaturedHero: View {
             )
             LinearGradient(
                 stops: [
-                    .init(color: Color.siloPageCanvas.opacity(0.88), location: 0),
-                    .init(color: Color.siloPageCanvas.opacity(0.58), location: 0.16),
-                    .init(color: Color.siloPageCanvas.opacity(0.22), location: 0.34),
+                    .init(color: Color.kyroPageCanvas.opacity(0.88), location: 0),
+                    .init(color: Color.kyroPageCanvas.opacity(0.58), location: 0.16),
+                    .init(color: Color.kyroPageCanvas.opacity(0.22), location: 0.34),
                     .init(color: .clear, location: 0.50),
                 ],
                 startPoint: .leading,
@@ -172,10 +172,10 @@ struct MacFeaturedHero: View {
     private func details(for item: SectionItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             eyebrow
-                .padding(.bottom, SiloTheme.padding)
+                .padding(.bottom, KyroLayout.padding)
 
             title(for: item)
-                .padding(.bottom, SiloTheme.padding)
+                .padding(.bottom, KyroLayout.padding)
 
             if let metadata = Self.metadata(for: item) {
                 // On a slide change the old and new lines crossfade in place,
@@ -186,12 +186,12 @@ struct MacFeaturedHero: View {
                         .id(item.contentId)
                         .transition(.opacity)
                 }
-                .padding(.bottom, SiloTheme.largePadding)
+                .padding(.bottom, KyroLayout.largePadding)
             }
 
             overview(for: item)
 
-            HStack(spacing: SiloTheme.spacing) {
+            HStack(spacing: KyroLayout.spacing) {
                 // A series has nothing to play directly; More Info opens it.
                 if SiloMediaType.isDirectlyPlayable(item.type) {
                     Button { play(item) } label: {
@@ -202,11 +202,11 @@ struct MacFeaturedHero: View {
                     MacHeroPill(title: "More Info", systemImage: "info.circle", isProminent: false)
                 }
             }
-            .buttonStyle(.siloFlat)
+            .buttonStyle(.kyroFlat)
         }
-        .frame(maxWidth: SiloTheme.macHeroTextWidth, alignment: .leading)
+        .frame(maxWidth: KyroLayout.macHeroTextWidth, alignment: .leading)
         .padding(.leading, HomeFeedMetrics.gutter)
-        .padding(.trailing, SiloTheme.macHeroIndicatorInset)
+        .padding(.trailing, KyroLayout.macHeroIndicatorInset)
     }
 
     /// "FEATURED — NO. 03"
@@ -229,17 +229,17 @@ struct MacFeaturedHero: View {
                 contentId: item.contentId,
                 pendingLanguage: presentation.pendingLanguage
             )
-            VStack(alignment: .leading, spacing: SiloTheme.smallPadding) {
+            VStack(alignment: .leading, spacing: KyroLayout.smallPadding) {
                 Text(overview)
                     .font(.system(size: 15))
                     .lineSpacing(5)
-                    .foregroundStyle(Color.siloOnSurface.opacity(0.72))
+                    .foregroundStyle(Color.kyroOnSurface.opacity(0.72))
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: SiloTheme.macHeroOverviewWidth, alignment: .leading)
+                    .frame(maxWidth: KyroLayout.macHeroOverviewWidth, alignment: .leading)
                     .opacity(presentation.status == .translating ? 0.5 : 1)
                 if presentation.status != nil || offersTranslation {
-                    HStack(spacing: SiloTheme.spacing) {
+                    HStack(spacing: KyroLayout.spacing) {
                         if let status = presentation.status {
                             DescriptionTranslationStatusLabel(status: status)
                         }
@@ -252,19 +252,19 @@ struct MacFeaturedHero: View {
                                 )
                             } label: {
                                 Label("Translate", systemImage: MachineTranslation.symbol)
-                                    .font(.siloCaption)
-                                    .foregroundStyle(Color.siloSecondaryText)
-                                    .padding(.horizontal, SiloTheme.spacing)
+                                    .font(.kyroCaption)
+                                    .foregroundStyle(Color.kyroSecondaryText)
+                                    .padding(.horizontal, KyroLayout.spacing)
                                     .padding(.vertical, 2)
-                                    .overlay(Capsule().stroke(Color.siloChromeSelectedBorder))
+                                    .overlay(Capsule().stroke(Color.kyroChromeSelectedBorder))
                                     .contentShape(Capsule())
                             }
-                            .buttonStyle(.siloFlat)
+                            .buttonStyle(.kyroFlat)
                         }
                     }
                 }
             }
-            .padding(.bottom, SiloTheme.macHeroOverviewBottomPadding)
+            .padding(.bottom, KyroLayout.macHeroOverviewBottomPadding)
         }
     }
 
@@ -281,9 +281,9 @@ struct MacFeaturedHero: View {
     @ViewBuilder
     private func title(for item: SectionItem) -> some View {
         let name = Text(item.title)
-            .font(.system(size: SiloTheme.macHeroTitleSize, weight: .heavy))
+            .font(.system(size: KyroLayout.macHeroTitleSize, weight: .heavy))
             .tracking(-1.5)
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .lineLimit(2)
             .minimumScaleFactor(0.6)
             .shadow(color: .black.opacity(0.45), radius: 25, y: 18)
@@ -309,15 +309,15 @@ struct MacFeaturedHero: View {
     }
 
     private static var logoSize: CGSize {
-        CGSize(width: SiloTheme.macHeroLogoWidth, height: SiloTheme.macHeroLogoHeight)
+        CGSize(width: KyroLayout.macHeroLogoWidth, height: KyroLayout.macHeroLogoHeight)
     }
 
     // MARK: - Slideshow controls
 
     /// "01 ──── 05", the progress rail, and the pause button.
     private var slideIndicator: some View {
-        HStack(spacing: SiloTheme.spacing) {
-            HStack(spacing: SiloTheme.spacing) {
+        HStack(spacing: KyroLayout.spacing) {
+            HStack(spacing: KyroLayout.spacing) {
                 Text(Self.twoDigit(index + 1))
                     .foregroundStyle(Color.white)
                 Rectangle()
@@ -336,7 +336,7 @@ struct MacFeaturedHero: View {
                 MacHeroIconButton(
                     systemImage: isUserPaused ? "play.fill" : "pause.fill",
                     help: isUserPaused ? "Resume slideshow" : "Pause slideshow",
-                    size: SiloTheme.macHeroPauseButtonSize
+                    size: KyroLayout.macHeroPauseButtonSize
                 ) {
                     isUserPaused.toggle()
                 }
@@ -347,15 +347,15 @@ struct MacFeaturedHero: View {
     /// Fills over the time a title stays up, and holds while paused.
     private var progressRail: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: isPaused)) { context in
-            let progress = min(1, clock.elapsed(at: context.date) / SiloTheme.macHeroAdvanceSeconds)
+            let progress = min(1, clock.elapsed(at: context.date) / KyroLayout.macHeroAdvanceSeconds)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.18))
                 Capsule()
                     .fill(Color.white.opacity(0.88))
-                    .frame(width: SiloTheme.macHeroProgressRailWidth * progress)
+                    .frame(width: KyroLayout.macHeroProgressRailWidth * progress)
             }
         }
-        .frame(width: SiloTheme.macHeroProgressRailWidth, height: 2)
+        .frame(width: KyroLayout.macHeroProgressRailWidth, height: 2)
         .accessibilityHidden(true)
     }
 
@@ -367,18 +367,18 @@ struct MacFeaturedHero: View {
             MacHeroIconButton(
                 systemImage: "chevron.left",
                 help: "Previous featured title",
-                size: SiloTheme.macHeroArrowSize,
+                size: KyroLayout.macHeroArrowSize,
                 isGlass: true
             ) { step(-1) }
             Spacer()
             MacHeroIconButton(
                 systemImage: "chevron.right",
                 help: "Next featured title",
-                size: SiloTheme.macHeroArrowSize,
+                size: KyroLayout.macHeroArrowSize,
                 isGlass: true
             ) { step(1) }
         }
-        .padding(.horizontal, SiloTheme.largePadding)
+        .padding(.horizontal, KyroLayout.largePadding)
         .opacity(isShown ? 0.9 : 0)
         .allowsHitTesting(isShown)
     }
@@ -412,7 +412,7 @@ struct MacFeaturedHero: View {
             return
         }
         clock.resume(at: now)
-        let remaining = max(0, SiloTheme.macHeroAdvanceSeconds - clock.elapsed(at: now))
+        let remaining = max(0, KyroLayout.macHeroAdvanceSeconds - clock.elapsed(at: now))
         try? await Task.sleep(for: .seconds(remaining))
         guard !Task.isCancelled else { return }
         step(1)
@@ -550,15 +550,15 @@ private struct MacHeroPill: View {
         Label(title, systemImage: systemImage)
             .font(.system(size: 13.5, weight: .bold))
             .tracking(0.15)
-            .foregroundStyle(isProminent ? Color.siloBackground : Color.siloOnSurface)
+            .foregroundStyle(isProminent ? Color.kyroBackground : Color.kyroOnSurface)
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
             .background {
                 if isProminent {
                     Capsule()
-                        .fill(Color.siloPrimary)
+                        .fill(Color.kyroPrimary)
                         .brightness(isHovering ? -0.04 : 0)
-                        .shadow(color: Color.siloPrimary.opacity(0.25), radius: 14, y: 10)
+                        .shadow(color: Color.kyroPrimary.opacity(0.25), radius: 14, y: 10)
                 } else {
                     Capsule()
                         .fill(Color.white.opacity(isHovering ? 0.18 : 0.12))
@@ -569,7 +569,7 @@ private struct MacHeroPill: View {
             .offset(y: isProminent && isHovering ? -1 : 0)
             .contentShape(Capsule())
             .onHover { isHovering = $0 }
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isHovering)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isHovering)
     }
 }
 
@@ -599,7 +599,7 @@ private struct MacHeroIconButton: View {
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.siloFlat)
+        .buttonStyle(.kyroFlat)
         .onHover { isHovering = $0 }
         .help(help)
         .accessibilityLabel(help)

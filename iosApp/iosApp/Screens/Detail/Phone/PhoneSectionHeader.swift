@@ -35,13 +35,13 @@ struct PhoneSectionHeader: View {
     private var titleText: some View {
         Text(title)
             .kyroSectionHeading()
-            .foregroundColor(.siloOnSurface)
+            .foregroundColor(.kyroOnSurface)
     }
 
     private func trailing(_ text: String) -> some View {
         Text(text)
-            .siloScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
-            .foregroundColor(.siloSecondaryText)
+            .kyroScaledFont(size: 13, weight: .medium, relativeTo: .footnote)
+            .foregroundColor(.kyroSecondaryText)
     }
 }
 #endif

@@ -47,7 +47,7 @@ struct SiloControlMiniBar: View {
                          ? Text(.castPlayingOn(targetName))
                          : Text(.castMiniBarToTv(targetName)))
                             .font(.caption)
-                            .foregroundStyle(Color.siloSecondaryText)
+                            .foregroundStyle(Color.kyroSecondaryText)
                             .lineLimit(1)
                     }
                 }
@@ -79,7 +79,7 @@ struct SiloControlMiniBar: View {
                     // opens the remote.
                     Image(systemName: "appletvremote.gen4.fill")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .frame(width: 32, height: 32)
                         .accessibilityHidden(true)
                 }
@@ -87,7 +87,7 @@ struct SiloControlMiniBar: View {
             .padding(.horizontal, 14)
             .padding(.vertical, style == .accessory ? 4 : 8)
             .modifier(NowPlayingBarChrome(style: style))
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -116,12 +116,12 @@ struct SiloControlMiniBar: View {
                 .clipShape(shape)
         } else {
             shape
-                .fill(Color.siloSurfaceElevated)
+                .fill(Color.kyroSurfaceElevated)
                 .frame(width: thumbSize.width, height: thumbSize.height)
                 .overlay {
                     Image(systemName: "tv")
                         .font(isInline ? .caption2 : .body)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
         }
     }

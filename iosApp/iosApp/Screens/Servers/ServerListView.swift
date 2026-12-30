@@ -37,7 +37,7 @@ struct ServerListView: View {
             }
         }
         .background(SettingsBackdrop())
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: removeTarget)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: removeTarget)
         #else
         // Removing asks through the app's shared confirmation
         // (`AccountRemovalConfirmationModifier`), which names the accounts
@@ -45,7 +45,7 @@ struct ServerListView: View {
         contentList
             .disabled(isResolvingServer)
             .navigationTitle(Text(.serversTitle))
-            .siloNavigationTitleDisplayMode(.inline)
+            .kyroNavigationTitleDisplayMode(.inline)
         #endif
     }
 
@@ -57,13 +57,13 @@ struct ServerListView: View {
                     Text(.serversManageEyebrow)
                         .font(.system(size: 15, weight: .semibold, design: .monospaced))
                         .tracking(2)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                     Text(.serversManageTitle)
                         .font(.system(size: 38, weight: .semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                     Text(.serversManageBody)
                         .font(.system(size: 20))
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 18)
@@ -104,7 +104,7 @@ struct ServerListView: View {
             .padding(.bottom, 64)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaPadding(.horizontal, SiloTheme.Skyline.safeAreaX)
+        .safeAreaPadding(.horizontal, KyroLayout.Skyline.safeAreaX)
         .safeAreaPadding(.top, 64)
         .defaultFocus($focusedRow, defaultTVRow)
     }
@@ -170,7 +170,7 @@ struct ServerListView: View {
                 }
             } header: {
                 Text(.serversSavedHeader)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
             }
             .kyroSettingsRowSurface()
 
@@ -179,7 +179,7 @@ struct ServerListView: View {
                     router.resetToServerSetup()
                 } label: {
                     Label(.serversAddServer, systemImage: "plus")
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                 }
             }
             .kyroSettingsRowSurface()
@@ -197,19 +197,19 @@ struct ServerListView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.displayName)
-                        .font(.siloSubheadline)
-                        .foregroundColor(.siloOnSurface)
+                        .font(.kyroSubheadline)
+                        .foregroundColor(.kyroOnSurface)
                         .lineLimit(1)
                     Text(entry.url)
-                        .font(.siloCaption)
-                        .foregroundColor(.siloSecondaryText)
+                        .font(.kyroCaption)
+                        .foregroundColor(.kyroSecondaryText)
                         .lineLimit(2)
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
                     if entry.id == registry.activeServerId, LocalRouteController.shared.isOnLocalNetwork {
                         LocalRouteStatusLine()
-                            .font(.siloCaption)
-                            .foregroundColor(.siloSecondaryText)
+                            .font(.kyroCaption)
+                            .foregroundColor(.kyroSecondaryText)
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -217,7 +217,7 @@ struct ServerListView: View {
                 if entry.id == registry.activeServerId {
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                 }
             }
             .contentShape(Rectangle())

@@ -16,37 +16,37 @@ struct ErrorView: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        VStack(spacing: SiloTheme.padding) {
+        VStack(spacing: KyroLayout.padding) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .kyroStateSymbol()
-                .foregroundColor(.siloError)
+                .foregroundColor(.kyroError)
 
             Text(Self.headlineResource(for: state))
                 .kyroSectionHeading()
-                .foregroundColor(.siloOnSurface)
+                .foregroundColor(.kyroOnSurface)
                 .multilineTextAlignment(.center)
 
             Text(state.message)
-                .font(.siloBody)
-                .foregroundColor(.siloSecondaryText)
+                .font(.kyroBody)
+                .foregroundColor(.kyroSecondaryText)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, SiloTheme.largePadding)
+                .padding(.horizontal, KyroLayout.largePadding)
 
-            VStack(spacing: SiloTheme.smallPadding) {
+            VStack(spacing: KyroLayout.smallPadding) {
                 if let primary = primaryAction {
                     Button(primary.title, action: primary.run)
-                        .siloPrimaryButton()
+                        .kyroPrimaryButton()
                         .frame(maxWidth: 320)
                 }
                 ForEach(Array(secondaryActions.enumerated()), id: \.offset) { _, action in
                     Button(action.title, action: action.run)
                         .buttonStyle(.plain)
-                        .foregroundColor(.siloSecondaryText)
-                        .font(.siloBody)
+                        .foregroundColor(.kyroSecondaryText)
+                        .font(.kyroBody)
                         .padding(.top, 4)
                 }
             }
-            .padding(.top, SiloTheme.smallPadding)
+            .padding(.top, KyroLayout.smallPadding)
         }
         .kyroReadingColumn()
         .frame(maxWidth: .infinity, maxHeight: .infinity)

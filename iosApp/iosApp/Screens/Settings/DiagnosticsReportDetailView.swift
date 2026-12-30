@@ -36,7 +36,7 @@ struct DiagnosticsReportDetailView: View {
                 .disabled(model.isWorking)
             }
         }
-        .siloGroupedListStyle()
+        .kyroGroupedListStyle()
         .navigationTitle(Text(.diagnosticsReportDetailsTitle))
         .task {
             summary = await model.summary(for: report)

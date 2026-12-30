@@ -33,7 +33,7 @@ struct ProgressBar: View {
         if fraction > 0 {
             GeometryReader { geo in
                 Capsule()
-                    .fill(Color.siloOnSurface)
+                    .fill(Color.kyroOnSurface)
                     .overlay(Capsule().strokeBorder(Color.black.opacity(0.4), lineWidth: 0.5))
                     .frame(width: geo.size.width * fraction)
             }

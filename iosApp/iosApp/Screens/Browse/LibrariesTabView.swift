@@ -237,8 +237,8 @@ struct LibraryVideoScopePicker: View {
             Text("Series").tag(LibraryVideoScope.series)
         }
         .pickerStyle(.segmented)
-        .padding(.horizontal, SiloTheme.padding)
-        .padding(.bottom, SiloTheme.smallPadding)
+        .padding(.horizontal, KyroLayout.padding)
+        .padding(.bottom, KyroLayout.smallPadding)
     }
 }
 
@@ -347,7 +347,7 @@ struct LibrariesTabView: View {
                 )
             }
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         #if !os(macOS)
         .rootPageNavigationBar()
         #endif
@@ -470,8 +470,8 @@ struct LibrariesTabView: View {
                         )
                         Spacer(minLength: 8)
                     }
-                    .padding(.horizontal, SiloTheme.padding)
-                    .padding(.bottom, SiloTheme.smallPadding)
+                    .padding(.horizontal, KyroLayout.padding)
+                    .padding(.bottom, KyroLayout.smallPadding)
                 }
             } else {
             LibrariesTopBar(
@@ -487,9 +487,9 @@ struct LibrariesTabView: View {
                 onSwitchServer: { router.navigate(to: .serverList) },
                 onSignOut: { router.signOutAndReset() }
             )
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.top, centersHeader ? SiloTheme.padding : SiloTheme.smallPadding)
-            .padding(.bottom, SiloTheme.smallPadding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.top, centersHeader ? KyroLayout.padding : KyroLayout.smallPadding)
+            .padding(.bottom, KyroLayout.smallPadding)
             }
 
             if activeLibrary.isMixedLibrary && category != .movies && category != .series {
@@ -497,7 +497,7 @@ struct LibrariesTabView: View {
             }
             if showsPageTabs {
                 LibraryPageTabSelector(selectedTab: pageTabSelection, scrolls: scrollsTabs)
-                    .padding(.bottom, usesDockLayout ? 0 : SiloTheme.padding)
+                    .padding(.bottom, usesDockLayout ? 0 : KyroLayout.padding)
             }
         }
     }
@@ -831,18 +831,18 @@ private struct LibrarySelectorButton: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(library.name)
-                        .font(.siloTitle)
-                    .foregroundStyle(Color.siloOnSurface)
+                        .font(.kyroTitle)
+                    .foregroundStyle(Color.kyroOnSurface)
                         .lineLimit(1)
                     if canSwitch {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.siloOnSurface)
+                            .foregroundColor(.kyroOnSurface)
                     }
                 }
                 Text(typeLabel)
-                    .font(.siloCaption)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .lineLimit(1)
             }
         }
@@ -911,10 +911,10 @@ private struct LibraryPickerSheet: View {
                     )
                 }
             }
-            .padding(.horizontal, SiloTheme.padding)
-            .padding(.vertical, SiloTheme.padding)
+            .padding(.horizontal, KyroLayout.padding)
+            .padding(.vertical, KyroLayout.padding)
         }
-        .siloSheetBackground()
+        .kyroSheetBackground()
         .navigationTitle("Libraries")
     }
 }
@@ -930,21 +930,21 @@ private struct LibraryPickerRow: View {
             HStack(spacing: 12) {
                 ZStack {
                     Circle()
-                        .fill(Color.siloOnSurface.opacity(0.12))
+                        .fill(Color.kyroOnSurface.opacity(0.12))
                     Image(systemName: iconName)
                         .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                 }
                 .frame(width: 40, height: 40)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(library.name)
-                        .font(.siloHeadline)
-                        .foregroundColor(.siloOnSurface)
+                        .font(.kyroHeadline)
+                        .foregroundColor(.kyroOnSurface)
                     if let typeLabel {
                         Text(typeLabel)
-                            .font(.siloCaption)
-                            .foregroundColor(.siloSecondaryText)
+                            .font(.kyroCaption)
+                            .foregroundColor(.kyroSecondaryText)
                     }
                 }
 
@@ -953,17 +953,17 @@ private struct LibraryPickerRow: View {
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.siloOnSurface)
+                        .foregroundColor(.kyroOnSurface)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .background(
-                RoundedRectangle(cornerRadius: SiloTheme.cornerRadius)
-                    .fill(isSelected ? Color.siloOnSurface.opacity(0.10) : Color.siloSurfaceElevated)
+                RoundedRectangle(cornerRadius: KyroLayout.cornerRadius)
+                    .fill(isSelected ? Color.kyroOnSurface.opacity(0.10) : Color.kyroSurfaceElevated)
                     .overlay(
-                        RoundedRectangle(cornerRadius: SiloTheme.cornerRadius)
-                            .stroke(Color.siloOutline, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: KyroLayout.cornerRadius)
+                            .stroke(Color.kyroOutline, lineWidth: 1)
                     )
             )
         }

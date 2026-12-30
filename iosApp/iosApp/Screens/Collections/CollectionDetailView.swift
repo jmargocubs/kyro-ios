@@ -29,9 +29,9 @@ struct CollectionDetailView: View {
                 )
             }
         }
-        .siloPageBackground()
+        .kyroPageBackground()
         .navigationTitle(title.map { Text($0) } ?? Text(.collectionsCollection))
-        .siloNavigationTitleDisplayMode(.large)
+        .kyroNavigationTitleDisplayMode(.large)
         .task {
             await loadItems()
         }
@@ -50,8 +50,8 @@ struct CollectionDetailView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, SiloTheme.padding)
-                .padding(.top, SiloTheme.smallPadding)
+                .padding(.horizontal, KyroLayout.padding)
+                .padding(.top, KyroLayout.smallPadding)
                 #if os(tvOS)
                 // Up from any grid column reaches the Shuffle button.
                 .focusSection()
@@ -69,7 +69,7 @@ struct CollectionDetailView: View {
                     onLoadMore: {}
                 )
             }
-            .padding(SiloTheme.padding)
+            .padding(KyroLayout.padding)
         }
     }
 

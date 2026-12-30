@@ -23,10 +23,10 @@ struct TVDiagnosticsReportSummaryCard: View {
             }
         }
         .font(.system(size: 20))
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.siloChromeRestingFill, in: .rect(cornerRadius: 14))
+        .background(Color.kyroChromeRestingFill, in: .rect(cornerRadius: 14))
         .task {
             summary = await model.summary(for: report)
         }

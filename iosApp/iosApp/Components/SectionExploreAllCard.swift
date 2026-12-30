@@ -11,7 +11,7 @@ import SwiftUI
 struct SectionExploreAllCard: View {
     /// The row's card artwork size.
     let size: CGSize
-    var cornerRadius: CGFloat = SiloTheme.cornerRadius
+    var cornerRadius: CGFloat = KyroLayout.cornerRadius
     let rowTitle: String
     /// tvOS: the row's card focus binding, so the card is one more stop in
     /// the row's native focus graph.
@@ -56,18 +56,18 @@ struct SectionExploreAllCard: View {
             Image(systemName: "arrow.forward")
                 .font(.system(size: iconSize, weight: .semibold))
                 .frame(width: iconSize * 2.2, height: iconSize * 2.2)
-                .background(Circle().fill(Color.siloOnSurface.opacity(0.12)))
+                .background(Circle().fill(Color.kyroOnSurface.opacity(0.12)))
             Text(Self.label)
                 .font(labelFont)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(Color.siloOnSurface)
+        .foregroundStyle(Color.kyroOnSurface)
         .padding(.horizontal, 8)
         .frame(width: size.width, height: size.height)
         .background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color.siloSurfaceElevated)
+                .fill(Color.kyroSurfaceElevated)
         )
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -96,7 +96,7 @@ struct SectionExploreAllCard: View {
 
     private var labelFont: Font {
         #if os(tvOS)
-        .siloPosterTitle
+        .kyroPosterTitle
         #else
         .footnote.weight(.semibold)
         #endif

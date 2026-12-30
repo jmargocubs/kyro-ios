@@ -22,12 +22,12 @@ struct SettingsAccountCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .lineLimit(2)
 
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .lineLimit(3)
                 }
                 .layoutPriority(1)
@@ -37,10 +37,10 @@ struct SettingsAccountCard: View {
                 if isAdministrator {
                     Text(.settingsAccountAdmin)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
-                        .background(Color.siloChromeSelectedFill, in: Capsule())
+                        .background(Color.kyroChromeSelectedFill, in: Capsule())
                 }
 
                 SettingsRowChevron()

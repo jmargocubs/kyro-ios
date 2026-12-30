@@ -413,11 +413,11 @@ struct SubtitleTranslateMenu: View {
                             Text(explainer)
                         }
                     }
-                    .siloGroupedListStyle()
+                    .kyroGroupedListStyle()
                 }
             }
             .navigationTitle(Text(title))
-            .siloNavigationTitleDisplayMode(.inline)
+            .kyroNavigationTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { onDismiss() } label: { Text(.commonDone) }
@@ -572,7 +572,7 @@ private extension SubtitleTranslateMenu {
                     .foregroundStyle(.white.opacity(0.5))
                 Text(quotaText)
                     .font(.system(size: 16))
-                    .foregroundStyle(isQuotaExhausted ? Color.siloWarning : .white.opacity(0.6))
+                    .foregroundStyle(isQuotaExhausted ? Color.kyroWarning : .white.opacity(0.6))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
@@ -586,7 +586,7 @@ private extension SubtitleTranslateMenu {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Text(quotaText)
-                    .foregroundStyle(isQuotaExhausted ? Color.siloWarning : .secondary)
+                    .foregroundStyle(isQuotaExhausted ? Color.kyroWarning : .secondary)
             }
             .font(.footnote)
             #endif

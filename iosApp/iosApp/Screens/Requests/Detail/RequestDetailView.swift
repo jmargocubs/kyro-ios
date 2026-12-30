@@ -37,7 +37,7 @@ struct RequestDetailView: View {
                 loadedContent(detail)
             } else if let error = viewModel.error {
                 ErrorView(state: error, onRetry: { Task { await viewModel.load() } })
-                    .siloPageBackground()
+                    .kyroPageBackground()
             } else {
                 loadingContent
             }
@@ -85,7 +85,7 @@ struct RequestDetailView: View {
         #else
         RequestDetailSkeleton()
             .ignoresSafeArea(edges: .top)
-            .siloPageBackground()
+            .kyroPageBackground()
         #endif
     }
 
@@ -130,7 +130,7 @@ struct RequestDetailView: View {
                     )
 
                     recommendationsRail
-                        .padding(.horizontal, SiloTheme.padding)
+                        .padding(.horizontal, KyroLayout.padding)
                 }
                 .padding(.bottom, 40)
             }
@@ -182,13 +182,13 @@ struct RequestDetailView: View {
 
             if let message = viewModel.actionErrorMessage {
                 Text(message)
-                    .font(.siloCaption)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(.kyroSecondaryText)
                     .frame(maxWidth: .infinity, alignment: .center)
             } else if case .request = viewModel.primaryAction, viewModel.endedRequest == nil {
                 Text(.requestsDetailHint)
                     .font(.caption)
-                    .foregroundColor(.siloSecondaryText)
+                    .foregroundColor(.kyroSecondaryText)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
@@ -223,9 +223,9 @@ struct RequestDetailView: View {
             } label: {
                 Label(followTitle, systemImage: followIcon)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Capsule().fill(Color.siloChromeSelectedFill))
+                    .background(Capsule().fill(Color.kyroChromeSelectedFill))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -234,8 +234,8 @@ struct RequestDetailView: View {
 
             if let notice = viewModel.followNotice {
                 Text(notice)
-                    .font(.siloCaption)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(.kyroSecondaryText)
                     .frame(maxWidth: .infinity, alignment: .center)
             }
         }
@@ -314,8 +314,8 @@ struct RequestDetailView: View {
 
             if let message = tvActionMessage {
                 Text(message)
-                    .font(.siloCaption)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(.kyroSecondaryText)
             }
         }
         .focusSection()
@@ -429,13 +429,13 @@ struct RequestDetailView: View {
                 .lineLimit(1)
         }
         .font(.body.weight(.semibold))
-        .foregroundColor(action.isInteractive ? .black : .siloOnSurface)
+        .foregroundColor(action.isInteractive ? .black : .kyroOnSurface)
         .frame(maxWidth: .infinity, minHeight: 52)
         .background(
-            Capsule().fill(action.isInteractive ? Color.white : Color.siloChromeRestingFill)
+            Capsule().fill(action.isInteractive ? Color.white : Color.kyroChromeRestingFill)
         )
         .overlay(
-            Capsule().stroke(action.isInteractive ? Color.clear : Color.siloChromeRestingBorder, lineWidth: 1)
+            Capsule().stroke(action.isInteractive ? Color.clear : Color.kyroChromeRestingBorder, lineWidth: 1)
         )
         .contentShape(Capsule())
         #endif
@@ -462,7 +462,7 @@ struct RequestDetailView: View {
         case .submitting:
             ProgressView()
                 .controlSize(.small)
-                .tint(.siloSecondaryText)
+                .tint(.kyroSecondaryText)
         case .openInLibrary:
             Image(systemName: "arrow.up.forward")
         case .status(let state):
@@ -570,7 +570,7 @@ struct RequestStatusCard: View {
             Text(.requestsDetailStatusHeading)
                 .font(.system(size: 11, weight: .bold))
                 .tracking(1.6)
-                .foregroundColor(.siloOnSurface.opacity(0.55))
+                .foregroundColor(.kyroOnSurface.opacity(0.55))
                 .padding(.bottom, 14)
 
             ForEach(RequestStep.allCases, id: \.self) { step in
@@ -598,7 +598,7 @@ struct RequestStatusCard: View {
                 marker(isDone: isDone, isCurrent: isCurrent)
                 if !isLast {
                     Rectangle()
-                        .fill(isDone ? Color.siloOnSurface.opacity(0.6) : Color.white.opacity(0.14))
+                        .fill(isDone ? Color.kyroOnSurface.opacity(0.6) : Color.white.opacity(0.14))
                         .frame(width: 2)
                         .frame(maxHeight: .infinity)
                 }
@@ -608,11 +608,11 @@ struct RequestStatusCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title(for: step, isCurrent: isCurrent))
                     .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                    .foregroundColor(isDone || isCurrent ? .siloOnSurface : .siloOnSurface.opacity(0.45))
+                    .foregroundColor(isDone || isCurrent ? .kyroOnSurface : .kyroOnSurface.opacity(0.45))
                 if let detail = detail(for: step, isDone: isDone, isCurrent: isCurrent) {
                     Text(detail)
                         .font(.caption)
-                        .foregroundColor(.siloSecondaryText)
+                        .foregroundColor(.kyroSecondaryText)
                 }
             }
             .padding(.bottom, isLast ? 0 : 14)
@@ -627,7 +627,7 @@ struct RequestStatusCard: View {
                 .font(.system(size: 11, weight: .heavy))
                 .foregroundColor(.black)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(Color.siloOnSurface.opacity(0.9)))
+                .background(Circle().fill(Color.kyroOnSurface.opacity(0.9)))
         } else if isCurrent {
             Circle()
                 .fill(progress.tint.color)
@@ -702,8 +702,8 @@ struct RequestStepTrackWithLabels: View {
 
     private func color(for step: RequestStep) -> Color {
         if step == progress.currentStep { return progress.tint.color }
-        if step.rawValue < progress.completedSteps { return .siloOnSurface }
-        return .siloOnSurface.opacity(0.45)
+        if step.rawValue < progress.completedSteps { return .kyroOnSurface }
+        return .kyroOnSurface.opacity(0.45)
     }
 }
 

@@ -24,10 +24,10 @@ struct EpisodeSpoilerSettingsSection: View {
             )
         } header: {
             Text(PlaybackSettingsLayout.spoilerProtectionTitle)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(verbatim: footerText)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -42,11 +42,11 @@ struct EpisodeSpoilerSettingsSection: View {
             set: { store.set(setting, to: $0) }
         )) {
             Text(title)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
             Text(description)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
-        .tint(.siloSwitchOn)
+        .tint(.kyroSwitchOn)
         .disabled(!store.allowsEditing)
     }
 

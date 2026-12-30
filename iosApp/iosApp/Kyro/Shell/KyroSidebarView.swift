@@ -318,7 +318,7 @@ private struct KyroSidebarPanel: View, Equatable {
     private func avatar(size: CGFloat) -> some View {
         let profile = snapshot.profile
         return ProfileAvatarView(avatar: profile.avatarEmoji, imageUrl: profile.avatarImageURL,
-                                 name: profile.name, size: size, backgroundColor: .siloSurfaceVariant)
+                                 name: profile.name, size: size, backgroundColor: .kyroSurfaceVariant)
             .accessibilityHidden(true)
     }
 

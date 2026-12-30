@@ -17,7 +17,7 @@ struct TVDiagnosticsConsentScreen: View {
                     .font(.system(size: 48, weight: .bold))
                 Text(.diagnosticsConsentChooseDescription)
                     .font(.system(size: 24))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
 
                 Button(.commonCancel, action: dismiss.callAsFunction)
                     .buttonStyle(TVSettingsPaneRowStyle())

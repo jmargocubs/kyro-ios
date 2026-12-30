@@ -22,7 +22,7 @@ struct InterfaceCustomizationView: View {
             if let message = preferences.capabilityMessage {
                 Section {
                     Label(message, systemImage: "server.rack")
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
 
@@ -70,7 +70,7 @@ struct InterfaceCustomizationView: View {
                 Section {
                     Label(message, systemImage: "icloud.slash")
                         .font(.footnote)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
             if preferences.hasHeldChanges {
@@ -83,7 +83,7 @@ struct InterfaceCustomizationView: View {
         #if os(macOS)
         .settingsListChrome()
         #else
-        .siloGroupedListStyle()
+        .kyroGroupedListStyle()
         #endif
         .navigationTitle(Text(.settingsInterfaceTitle))
         .task {
@@ -179,12 +179,12 @@ private struct TitleArtSettingsSection: View {
                     systemImage: "info.circle"
                 )
                 .font(.footnote)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
             }
             if let message = preferences.errorMessage ?? preferences.readErrorMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         } header: {
             Text(.settingsTitleArtTitle)
@@ -270,7 +270,7 @@ private struct ThemeMusicSettingsSection: View {
             if let message = preferences.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         } header: {
             Text(.settingsSectionThemeMusic)
@@ -303,7 +303,7 @@ private struct TitlePagesToggleRow: View {
                 Text(title)
                 Text(subtitle)
                     .font(.footnote)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
         }
         #endif

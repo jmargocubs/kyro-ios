@@ -14,17 +14,17 @@ struct SettingsOverviewToggleRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                         .multilineTextAlignment(.leading)
 
                     Text(subtitle)
                         .font(.footnote)
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                         .multilineTextAlignment(.leading)
                 }
             }
         }
-        .tint(.siloSwitchOn)
+        .tint(.kyroSwitchOn)
         .accessibilityLabel(Text(title))
         .accessibilityHint(Text(subtitle))
     }

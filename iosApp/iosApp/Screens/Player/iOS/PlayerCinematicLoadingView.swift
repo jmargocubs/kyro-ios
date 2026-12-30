@@ -172,13 +172,13 @@ struct PlayerCinematicLoadingView: View {
         let parts = PhoneHeroMetadata.splitTitle(content.title)
         return VStack(spacing: 8) {
             Text(parts.primary)
-                .siloScaledFont(size: isLandscape ? 36 : 32, weight: .heavy, relativeTo: .largeTitle)
+                .kyroScaledFont(size: isLandscape ? 36 : 32, weight: .heavy, relativeTo: .largeTitle)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
             if let subtitle = parts.subtitle {
                 Text(subtitle.uppercased())
-                    .siloScaledFont(size: 13, weight: .heavy, relativeTo: .footnote)
+                    .kyroScaledFont(size: 13, weight: .heavy, relativeTo: .footnote)
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.8))
                     .multilineTextAlignment(.center)
@@ -203,7 +203,7 @@ struct PlayerCinematicLoadingView: View {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: SiloTheme.topBarIconHitSize, height: SiloTheme.topBarIconHitSize)
+                .frame(width: KyroLayout.topBarIconHitSize, height: KyroLayout.topBarIconHitSize)
         }
         .buttonStyle(MobilePlayerGlassButtonStyle())
         .accessibilityLabel("Cancel playback")

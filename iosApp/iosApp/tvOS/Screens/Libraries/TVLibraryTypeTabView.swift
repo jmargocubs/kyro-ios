@@ -56,7 +56,7 @@ struct TVLibraryTypeTabView: View {
                 )
             }
         }
-        .siloBackground()
+        .kyroBackground()
     }
 
     private var mediaScope: LibraryVideoScope? {
@@ -114,7 +114,7 @@ struct TVLibraryTypeTabView: View {
                 initialFilter: .none,
                 showsHeader: false,
                 showsAlphabetRail: true,
-                topContentInset: SiloTheme.Skyline.libraryContentTopInset,
+                topContentInset: KyroLayout.Skyline.libraryContentTopInset,
                 focusRequest: focusRequest,
                 isTopMenuFocused: isTopMenuFocused,
                 onTopMenuFocusRequest: onTopMenuFocusRequest
@@ -131,7 +131,7 @@ struct TVLibraryTypeTabView: View {
     private var pillContentTransition: AnyTransition {
         guard !reduceMotion else { return .opacity }
         return .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: SiloTheme.Skyline.pillDriftY)),
+            insertion: .opacity.combined(with: .offset(y: KyroLayout.Skyline.pillDriftY)),
             removal: .opacity
         )
     }

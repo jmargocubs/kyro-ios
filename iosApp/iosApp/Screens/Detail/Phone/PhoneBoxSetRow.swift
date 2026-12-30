@@ -24,12 +24,12 @@ struct PhoneBoxSetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             PhoneSectionHeader(title: boxSet.boxSet.title)
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
             cards
                 // Films open in the box set's library, as on tvOS and the
                 // box set page, not in whichever library opened this movie.
                 .environment(\.browseLibraryId, boxSet.boxSet.appLibraryId)
-                .padding(.horizontal, SiloTheme.safePadding)
+                .padding(.horizontal, KyroLayout.safePadding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
@@ -61,13 +61,13 @@ struct PhoneBoxSetRow: View {
     /// How many cards fit across the row, and the width override that makes
     /// them fit when the normal size leaves fewer than `minimumSlots`.
     private var cardLayout: (slots: Int, cardWidthOverride: CGFloat?) {
-        let width = rowWidth - 2 * SiloTheme.safePadding
+        let width = rowWidth - 2 * KyroLayout.safePadding
         let normalWidth = MediaCard.artworkSize(cardWidthOverride: nil, aspect: .poster).width
         let slots = BoxSetRowWindow.slots(width: width, cardWidth: normalWidth, spacing: cardSpacing)
         guard slots < Self.minimumSlots, width > 0 else { return (slots, nil) }
         let fitted = (width - CGFloat(Self.minimumSlots - 1) * cardSpacing) / CGFloat(Self.minimumSlots)
         // The override is scaled by the poster-size setting like the default.
-        return (Self.minimumSlots, SiloTheme.posterCardWidth * fitted / normalWidth)
+        return (Self.minimumSlots, KyroLayout.posterCardWidth * fitted / normalWidth)
     }
 
     private func card(_ movie: BrowseItem, cardWidthOverride: CGFloat?) -> some View {

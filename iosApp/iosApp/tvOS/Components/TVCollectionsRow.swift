@@ -52,7 +52,7 @@ struct TVCollectionsRow: View {
 
     private var cards: [SectionCollectionCard] { section.collections }
 
-    private var posterWidth: CGFloat { cardWidth ?? SiloTheme.posterCardWidth }
+    private var posterWidth: CGFloat { cardWidth ?? KyroLayout.posterCardWidth }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -86,12 +86,12 @@ struct TVCollectionsRow: View {
     private var header: some View {
         HStack {
             Text(section.displayTitle(in: locale))
-                .font(.siloHeadline)
-                .foregroundColor(.siloOnSurface)
+                .font(.kyroHeadline)
+                .foregroundColor(.kyroOnSurface)
                 .lineLimit(1)
             Spacer()
         }
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
     }
 
     private func strip(_ proxy: ScrollViewProxy) -> some View {
@@ -114,7 +114,7 @@ struct TVCollectionsRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The gutter sits outside the scroll view, as in `MediaRow`, so
         // native focus scrolling and the entry scroll share one origin.
-        .padding(.horizontal, SiloTheme.safePadding)
+        .padding(.horizontal, KyroLayout.safePadding)
         .scrollClipDisabled()
         .applyDefaultFirstItemFocus(
             enabled: prefersDefaultFocusOnFirstItem,

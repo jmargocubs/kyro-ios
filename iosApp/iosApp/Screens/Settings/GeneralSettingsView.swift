@@ -20,8 +20,8 @@ struct GeneralSettingsView: View {
         }
         .settingsListChrome()
         .navigationTitle(Text(.settingsGeneral))
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloToolbarColorSchemeDark()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroToolbarColorSchemeDark()
         .task {
             async let advisory: Void = advisoryAgePreference.refresh()
             async let language: Void = appLanguage.refresh()
@@ -38,16 +38,16 @@ struct GeneralSettingsView: View {
                         .tag(behavior)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
             .accessibilityValue(Text(launchPreferences.behavior.title))
             .accessibilityHint(Text(launchPreferences.behavior.standardDescription))
         } header: {
             Text(.settingsGeneralProfilesHeader)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(launchPreferences.behavior.standardDescription)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -65,13 +65,13 @@ struct GeneralSettingsView: View {
                     Text(option.label).tag(option.id)
                 }
             }
-            .foregroundStyle(Color.siloOnSurface)
+            .foregroundStyle(Color.kyroOnSurface)
             .settingsPickerStyle()
             .disabled(appLanguage.isBusy)
             .accessibilityValue(Text(appLanguage.selectedLabel))
         } header: {
             Text(.settingsAppLanguageHeader)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(appLanguage.footer)
@@ -79,7 +79,7 @@ struct GeneralSettingsView: View {
                     Text(message)
                 }
             }
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }
@@ -95,12 +95,12 @@ struct GeneralSettingsView: View {
                     }
                 )
             )
-            .foregroundStyle(Color.siloOnSurface)
-            .tint(.siloSwitchOn)
+            .foregroundStyle(Color.kyroOnSurface)
+            .tint(.kyroSwitchOn)
             .disabled(advisoryAgePreference.isSaving)
         } header: {
             Text(.settingsGeneralRatingsHeader)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(.settingsGeneralShowAdvisoryAgeFooter)
@@ -108,7 +108,7 @@ struct GeneralSettingsView: View {
                     Text(verbatim: writeError)
                 }
             }
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }

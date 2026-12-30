@@ -68,7 +68,7 @@ struct DescriptionTranslationStatusLabel: View {
         if compact {
             Image(systemName: MachineTranslation.symbol)
                 .font(font)
-                .foregroundStyle(Color.siloSecondaryText.opacity(0.8))
+                .foregroundStyle(Color.kyroSecondaryText.opacity(0.8))
                 .accessibilityLabel(Text(status.resource))
                 #if !os(tvOS)
                 .help(Text(status.resource))
@@ -81,7 +81,7 @@ struct DescriptionTranslationStatusLabel: View {
                 Text(status.resource)
             }
             .font(font)
-            .foregroundStyle(Color.siloSecondaryText)
+            .foregroundStyle(Color.kyroSecondaryText)
             .accessibilityElement(children: .combine)
         }
     }

@@ -51,7 +51,7 @@ struct KyroRoomTabBar<RoomContent: View, SearchContent: View>: View {
                 search()
             }
         }
-        .siloTabBarMinimizeOnScroll(isEnabled: dockHost?.pageIsTooShortToMinimize != true)
+        .kyroTabBarMinimizeOnScroll(isEnabled: dockHost?.pageIsTooShortToMinimize != true)
     }
 }
 
@@ -136,7 +136,7 @@ struct KyroRoomSectionSwitcher: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .frame(height: SiloTheme.topBarIconHitSize)
+            .frame(height: KyroLayout.topBarIconHitSize)
             .onChange(of: current) { _, section in
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { proxy.scrollTo(section) }
             }
@@ -151,11 +151,11 @@ struct KyroRoomSectionSwitcher: View {
             Text(section.roomSectionTitle)
                 .font(.system(size: isSelected ? selectedSize : restingSize, weight: .bold))
                 .tracking(-0.3)
-                .foregroundStyle(Color.siloOnSurface.opacity(isSelected ? 1 : 0.6))
+                .foregroundStyle(Color.kyroOnSurface.opacity(isSelected ? 1 : 0.6))
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 7)
-                .frame(minWidth: 44, minHeight: SiloTheme.topBarIconHitSize)
+                .frame(minWidth: 44, minHeight: KyroLayout.topBarIconHitSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

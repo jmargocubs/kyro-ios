@@ -80,7 +80,7 @@ struct RequestMediaCard: View {
     }
 
     private var height: CGFloat {
-        width * (SiloTheme.posterCardHeight / SiloTheme.posterCardWidth)
+        width * (KyroLayout.posterCardHeight / KyroLayout.posterCardWidth)
     }
 
     var body: some View {
@@ -132,16 +132,16 @@ struct RequestMediaCard: View {
                     .padding(badgeInset)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: SiloTheme.cornerRadius))
+        .clipShape(RoundedRectangle(cornerRadius: KyroLayout.cornerRadius))
     }
 
     private var posterPlaceholder: some View {
         ZStack {
-            Rectangle().fill(Color.siloSurfaceElevated)
+            Rectangle().fill(Color.kyroSurfaceElevated)
             Text(title)
-                .font(.siloCaption)
+                .font(.kyroCaption)
                 .fontWeight(.semibold)
-                .foregroundColor(.siloSecondaryText)
+                .foregroundColor(.kyroSecondaryText)
                 .multilineTextAlignment(.center)
                 .padding(12)
         }
@@ -151,8 +151,8 @@ struct RequestMediaCard: View {
     private var caption: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.siloSubheadline)
-                .foregroundColor(.siloOnSurface)
+                .font(.kyroSubheadline)
+                .foregroundColor(.kyroOnSurface)
                 #if os(tvOS)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -164,8 +164,8 @@ struct RequestMediaCard: View {
                 RequestStatusLabel(progress: progress)
             } else if let year, year > 0 {
                 Text(LocaleFormat.integer(year, locale: locale))
-                    .font(.siloCaption)
-                    .foregroundColor(.siloSecondaryText)
+                    .font(.kyroCaption)
+                    .foregroundColor(.kyroSecondaryText)
             }
         }
         .frame(width: width, alignment: .leading)

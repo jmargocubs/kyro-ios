@@ -12,7 +12,7 @@ struct KyroAudioHeader<Actions: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .kyroSectionHeading().foregroundStyle(Color.siloOnSurface)
+                .kyroSectionHeading().foregroundStyle(Color.kyroOnSurface)
             Spacer()
             actions()
         }
@@ -183,7 +183,7 @@ struct KyroPodcastBrowser: View {
         .tint(KyroModernStyle.crimson)
         // Build 146: one backdrop for every section. Signature draws the dark
         // burgundy-to-black finish; Classic keeps Silo's own backdrop.
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .safeAreaInset(edge: .top, spacing: 0) {
             if let runway { Color.clear.frame(height: runway) }
@@ -294,7 +294,7 @@ struct KyroPodcastArtwork: View {
                 image.resizable().scaledToFill()
             } else {
                 ZStack {
-                    Color.siloSurfaceElevated
+                    Color.kyroSurfaceElevated
                     Image(systemName: "waveform").font(.system(size: size * 0.30, weight: .medium))
                         .foregroundStyle(KyroTheme.accentInk)
                 }
@@ -400,7 +400,7 @@ struct KyroPodcastOpeningPage: View {
                 }
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .siloPageBackground()
+                .kyroPageBackground()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !shelfCoversPushedPages { KyroRadioPageNowPlayingBar() }
                 }
@@ -539,7 +539,7 @@ struct KyroPodcastShowView: View {
         }
         .foregroundStyle(.white)
         .tint(KyroModernStyle.crimson)
-        .siloPageBackground()
+        .kyroPageBackground()
         .environment(\.colorScheme, .dark)
         .navigationTitle(show.title).navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

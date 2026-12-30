@@ -18,10 +18,10 @@ struct HeldSettingChangesSection: View {
             }
         } header: {
             Text(.settingsHeldChangeHeader)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         } footer: {
             Text(verbatim: message)
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
         }
         .kyroSettingsRowSurface()
     }

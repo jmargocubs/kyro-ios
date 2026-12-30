@@ -46,7 +46,7 @@ struct TVDetailFactsSection: View {
                         Text(overview)
                             .font(.system(size: 24, weight: .regular))
                             .lineSpacing(6)
-                            .foregroundColor(.siloOnSurface.opacity(0.88))
+                            .foregroundColor(.kyroOnSurface.opacity(0.88))
                             .opacity(overviewStatus == .translating ? 0.5 : 1)
                         if let overviewStatus {
                             DescriptionTranslationStatusLabel(status: overviewStatus, fontSize: 20)
@@ -73,11 +73,11 @@ struct TVDetailFactsSection: View {
                         Text(fact.label.uppercased(with: locale))
                             .font(.system(size: 18, weight: .bold))
                             .tracking(2.0)
-                            .foregroundColor(.siloOnSurface.opacity(0.5))
+                            .foregroundColor(.kyroOnSurface.opacity(0.5))
                             .frame(width: 260, alignment: .leading)
                         Text(fact.value)
                             .font(.system(size: 22, weight: .regular))
-                            .foregroundColor(.siloOnSurface)
+                            .foregroundColor(.kyroOnSurface)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, 22)
@@ -87,7 +87,7 @@ struct TVDetailFactsSection: View {
             // Focus highlight bleeds outward via negative padding so the
             // facts text stays aligned with the "Details" header above it.
             .background(
-                RoundedRectangle(cornerRadius: SiloTheme.smallCornerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KyroLayout.smallCornerRadius, style: .continuous)
                     .fill(Color.white.opacity(isFocused ? 0.06 : 0))
                     .padding(.horizontal, -28)
                     .padding(.vertical, -14)
@@ -95,7 +95,7 @@ struct TVDetailFactsSection: View {
             .contentShape(Rectangle())
             .focusable(true)
             .focused($isFocused)
-            .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+            .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         }
     }
 }

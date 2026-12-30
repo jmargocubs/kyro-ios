@@ -93,9 +93,9 @@ struct TVItemDetailView: View {
                 TVItemDetailLoadingView(seed: seed)
             }
         }
-        .siloBackground()
-        .siloNavigationTitleDisplayMode(.inline)
-        .siloNavigationBarBackgroundHidden()
+        .kyroBackground()
+        .kyroNavigationTitleDisplayMode(.inline)
+        .kyroNavigationBarBackgroundHidden()
         .descriptionTranslation(viewModel)
         .themeMusic(
             viewModel.detail?.themes,

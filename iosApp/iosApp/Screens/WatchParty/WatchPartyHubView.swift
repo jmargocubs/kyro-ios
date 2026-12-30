@@ -28,11 +28,11 @@ struct WatchPartyHubView: View {
                     #if os(tvOS)
                     // Nothing else here can hold focus while the party starts;
                     // without an owner Menu cannot leave a slow request.
-                    ProgressView().tint(Color.siloSecondaryText)
+                    ProgressView().tint(Color.kyroSecondaryText)
                         .tvPageFocusOwner(focusRequest: 0, isTopMenuFocused: false,
                                           accessibilityLabel: AppLanguage.string(.watchPartyPageStarting), onMoveUp: nil)
                     #else
-                    ProgressView().tint(Color.siloSecondaryText)
+                    ProgressView().tint(Color.kyroSecondaryText)
                         .accessibilityLabel(.watchPartyPageStarting)
                     #endif
                 }
@@ -238,10 +238,10 @@ private struct WatchPartyEntryView: View {
                 .font(.system(size: WatchPartyMetrics.heroTitle, weight: .bold))
                 .tracking(-WatchPartyMetrics.heroTitle * 0.02)
                 .lineSpacing(-WatchPartyMetrics.heroTitle * 0.05)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
             Text(.watchPartyPageBody)
                 .font(.system(size: WatchPartyMetrics.body))
-                .foregroundStyle(Color.siloSecondaryText)
+                .foregroundStyle(Color.kyroSecondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.leading)
@@ -276,7 +276,7 @@ private struct WatchPartyEntryView: View {
                 if session.wasReplaced {
                     Text(.watchPartyRejoinTakeOver)
                         .font(.system(size: WatchPartyMetrics.caption))
-                        .foregroundStyle(Color.siloSecondaryText)
+                        .foregroundStyle(Color.kyroSecondaryText)
                 }
             }
         }
@@ -322,8 +322,8 @@ private struct WatchPartyEntryView: View {
                 .font(.system(size: 17, weight: .medium, design: .monospaced))
                 .padding(.horizontal, 14)
                 .frame(height: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.siloChromeRestingFill))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.siloChromeRestingBorder, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.kyroChromeRestingFill))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.kyroChromeRestingBorder, lineWidth: 1))
                 #endif
                 .accessibilityIdentifier("watchParty.invitation")
                 #if os(tvOS)
@@ -335,7 +335,7 @@ private struct WatchPartyEntryView: View {
             }
             .labelStyle(.iconOnly)
             .buttonBorderShape(.roundedRectangle(radius: 14))
-            .tint(Color.siloChromeRestingFill)
+            .tint(Color.kyroChromeRestingFill)
             #endif
         }
     }
@@ -466,7 +466,7 @@ struct WatchPartyLobbyView: View {
                 phoneLobby(room)
                 #endif
             }
-            .animation(.easeOut(duration: SiloTheme.normalDuration), value: room.selectedContentId)
+            .animation(.easeOut(duration: KyroLayout.normalDuration), value: room.selectedContentId)
         }
     }
 
@@ -534,14 +534,14 @@ struct WatchPartyLobbyView: View {
             case .connected:
                 let here = room.members.filter(\.connected).count
                 return (.requestEmerald, here <= 1 ? .watchPartyConnectionOpen : .watchPartyConnectionHere(here))
-            case .connecting: return (.siloSecondaryText, .watchPartyConnectionConnecting)
+            case .connecting: return (.kyroSecondaryText, .watchPartyConnectionConnecting)
             case .reconnecting: return (.requestAmber, .watchPartyConnectionReconnecting)
             case .ended, .failed, .idle: return (.requestRose, .watchPartyConnectionDisconnected)
             }
         }()
         return HStack(spacing: 6) {
             Circle().fill(color).frame(width: WatchPartyMetrics.caption * 0.55, height: WatchPartyMetrics.caption * 0.55)
-            Text(text).font(.system(size: WatchPartyMetrics.caption)).foregroundStyle(Color.siloSecondaryText)
+            Text(text).font(.system(size: WatchPartyMetrics.caption)).foregroundStyle(Color.kyroSecondaryText)
         }
         .accessibilityElement(children: .combine)
     }
@@ -573,45 +573,45 @@ struct WatchPartyLobbyView: View {
                 Text(.watchPartyHeroVoteTitle)
                     .font(.system(size: titleSize, weight: .bold))
                     .tracking(-titleSize * 0.02)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(room.selfCanManageRoom
                      ? LocalizedStringResource.watchPartyHeroVoteCaptionManager
                      : .watchPartyHeroVoteCaptionGuest(hostName(room)))
                     .font(.system(size: WatchPartyMetrics.body))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             } else if let item = displayedItem {
                 WatchPartyEyebrow(text: room.phase == .playing
                                   ? LocalizedStringResource.watchPartyEyebrowNowWatching : .watchPartyEyebrowUpNext)
                 Text(item.title)
                     .font(.system(size: titleSize, weight: .bold))
                     .tracking(-titleSize * 0.02)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                 factsLine(item)
                 Text(room.selfRole == .host ? LocalizedStringResource.watchPartyHeroYouChose : .watchPartyHeroHostChose(hostName(room)))
                     .font(.system(size: WatchPartyMetrics.caption))
-                    .foregroundStyle(Color.siloSecondaryText.opacity(0.7))
+                    .foregroundStyle(Color.kyroSecondaryText.opacity(0.7))
             } else if room.selectedContentId != nil {
                 WatchPartyEyebrow(text: room.phase == .playing
                                   ? LocalizedStringResource.watchPartyEyebrowNowWatching : .watchPartyEyebrowUpNext)
                 Text(session.selectedItemUnavailable ? LocalizedStringResource.watchPartyHeroHidden : .watchPartyHeroLoading)
                     .font(.system(size: titleSize, weight: .bold))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                 Text(room.selfRole == .host ? LocalizedStringResource.watchPartyHeroYouChose : .watchPartyHeroHostChose(hostName(room)))
                     .font(.system(size: WatchPartyMetrics.caption))
-                    .foregroundStyle(Color.siloSecondaryText.opacity(0.7))
+                    .foregroundStyle(Color.kyroSecondaryText.opacity(0.7))
             } else {
                 WatchPartyEyebrow(text: .watchPartyEyebrowOpen)
                 Text(room.selfCanManageRoom ? LocalizedStringResource.watchPartyHeroPick : .watchPartyHeroWaiting(hostName(room)))
                     .font(.system(size: titleSize, weight: .bold))
                     .tracking(-titleSize * 0.02)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(room.selfCanManageRoom
                      ? LocalizedStringResource.watchPartyHeroPickCaption
                      : .watchPartyHeroWaitingCaption(hostName(room)))
                     .font(.system(size: WatchPartyMetrics.body))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -623,18 +623,18 @@ struct WatchPartyLobbyView: View {
                 Text(subtitle)
             }
             ForEach(Array(item.factsLine.enumerated()), id: \.offset) { index, fact in
-                if index > 0 || item.subtitle?.isEmpty == false { Text("·").foregroundStyle(Color.siloSecondaryText.opacity(0.5)) }
+                if index > 0 || item.subtitle?.isEmpty == false { Text("·").foregroundStyle(Color.kyroSecondaryText.opacity(0.5)) }
                 Text(fact)
             }
             ForEach(item.qualityChips, id: \.self) { chip in
                 Text(chip)
                     .font(.system(size: WatchPartyMetrics.caption * 0.85, weight: .semibold))
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.siloSecondaryText.opacity(0.5), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.kyroSecondaryText.opacity(0.5), lineWidth: 1))
             }
         }
         .font(.system(size: WatchPartyMetrics.body - 1))
-        .foregroundStyle(Color.siloSecondaryText)
+        .foregroundStyle(Color.kyroSecondaryText)
         .lineLimit(1)
     }
 
@@ -751,7 +751,7 @@ struct WatchPartyLobbyView: View {
         if let text {
             Text(text)
                 .font(.system(size: WatchPartyMetrics.caption))
-                .foregroundStyle(Color.siloSecondaryText.opacity(0.7))
+                .foregroundStyle(Color.kyroSecondaryText.opacity(0.7))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -766,7 +766,7 @@ struct WatchPartyLobbyView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack {
                         Button { openSheet(.invite) } label: { WatchPartyCodePill(code: room.code) }
-                            .buttonStyle(.siloFlat)
+                            .buttonStyle(.kyroFlat)
                         connectionDot(room)
                         Spacer()
                         hostMenu(room)
@@ -858,10 +858,10 @@ struct WatchPartyLobbyView: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(Color.siloChromeRestingFill))
-                .overlay(Circle().stroke(Color.siloChromeRestingBorder, lineWidth: 1))
+                .background(Circle().fill(Color.kyroChromeRestingFill))
+                .overlay(Circle().stroke(Color.kyroChromeRestingBorder, lineWidth: 1))
         }
         .disabled(session.locksControls)
         .accessibilityLabel(.watchPartyOptionsTitle)
@@ -878,7 +878,7 @@ struct WatchPartyLobbyView: View {
                 HStack(spacing: 18) {
                     Text(.watchPartyTitle)
                         .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(Color.siloOnSurface)
+                        .foregroundStyle(Color.kyroOnSurface)
                     connectionDot(room)
                 }
                 Spacer()
@@ -918,7 +918,7 @@ struct WatchPartyLobbyView: View {
                             Text(overview)
                                 .font(.system(size: 24))
                                 .lineSpacing(6)
-                                .foregroundStyle(Color.siloSecondaryText)
+                                .foregroundStyle(Color.kyroSecondaryText)
                                 .lineLimit(3)
                         }
                         statusBanner(room)
@@ -1000,7 +1000,7 @@ struct WatchPartyLobbySuggestions: View {
                 Spacer(minLength: 12)
                 Text(room.selfCanManageRoom ? LocalizedStringResource.watchPartyStripManager : .watchPartyStripGuest)
                     .font(.system(size: WatchPartyMetrics.caption))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .lineLimit(1)
             }
             #if os(tvOS)
@@ -1045,15 +1045,15 @@ private struct WatchPartySuggestionRow: View {
                              hidesStill: suggestion.hidesPoster(with: EpisodeSpoilerPreferences.shared.settings))
             VStack(alignment: .leading, spacing: 3) {
                 Text(suggestion.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(suggestion.detailLine)
-                    .font(.system(size: 12)).foregroundStyle(Color.siloSecondaryText).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(Color.kyroSecondaryText).lineLimit(1)
             }
             Spacer(minLength: 4)
             if isQueued {
                 Text(.watchPartySuggestionUpNext)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .padding(.horizontal, 8)
             } else if canQueue {
                 Button(queuesSelection ? LocalizedStringResource.watchPartySuggestionQueue : .watchPartySuggestionPlay) { onQueue(suggestion) }
@@ -1063,8 +1063,8 @@ private struct WatchPartySuggestionRow: View {
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.siloChromeRestingFill))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.siloChromeRestingBorder, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.kyroChromeRestingFill))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.kyroChromeRestingBorder, lineWidth: 1))
         .contextMenu {
             if session.canRemoveSuggestion(suggestion) {
                 Button(role: .destructive) { Task { await session.deleteSuggestion(id: suggestion.id) } } label: {
@@ -1113,12 +1113,12 @@ private struct WatchPartySuggestionCard: View {
                 WatchPartyPoster(url: suggestion.posterUrl, width: Self.poster.width, cornerRadius: 10,
                              hidesStill: suggestion.hidesPoster(with: EpisodeSpoilerPreferences.shared.settings))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(isFocused ? Color.siloOnSurface : Color.siloChromeRestingBorder, lineWidth: isFocused ? 5 : 1)
+                        .stroke(isFocused ? Color.kyroOnSurface : Color.kyroChromeRestingBorder, lineWidth: isFocused ? 5 : 1)
                         .padding(isFocused ? -8 : 0))
                     .scaleEffect(isFocused ? 1.05 : 1)
-                    .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+                    .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
             }
-            .buttonStyle(.siloFlat)
+            .buttonStyle(.kyroFlat)
             .focused($isFocused)
             .disabled(!canQueue && !session.canRemoveSuggestion(suggestion))
             .accessibilityLabel(canQueue ? Text(suggestion.queueAccessibilityLabel(queuesSelection: queuesSelection))
@@ -1129,7 +1129,7 @@ private struct WatchPartySuggestionCard: View {
                 }
             }
             Text(suggestion.title).font(.system(size: 20, weight: .semibold)).lineLimit(1)
-                .foregroundStyle(Color.siloOnSurface)
+                .foregroundStyle(Color.kyroOnSurface)
                 .frame(width: Self.poster.width, alignment: .leading)
         }
     }
@@ -1155,7 +1155,7 @@ struct WatchPartyBallot: View {
                     WatchPartyCandidateCard(session: session, room: room, suggestion: suggestion, isLeader: suggestion.id == leaderID)
                 }
                 Button(action: onSuggest) { WatchPartySuggestCardLabel() }
-                    .buttonStyle(.siloFlat)
+                    .buttonStyle(.kyroFlat)
                     .accessibilityIdentifier("watchParty.suggest")
             }
             .padding(.vertical, 20)
@@ -1170,19 +1170,19 @@ struct WatchPartyBallot: View {
             if session.votes.rows.isEmpty {
                 Text(.watchPartyBallotEmpty)
                     .font(.system(size: WatchPartyMetrics.caption))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             Button(action: onSuggest) {
                 Label(.watchPartyButtonSuggestTitle, systemImage: "plus")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-                        .foregroundStyle(Color.siloSecondaryText.opacity(0.5)))
+                        .foregroundStyle(Color.kyroSecondaryText.opacity(0.5)))
             }
-            .buttonStyle(.siloFlat)
+            .buttonStyle(.kyroFlat)
             .disabled(session.locksControls)
             .accessibilityIdentifier("watchParty.suggest")
         }
@@ -1202,10 +1202,10 @@ private struct WatchPartyVoteBadge: View {
                 .tracking(1)
                 .opacity(0.6)
         }
-        .foregroundStyle(isLeader ? Color.black : Color.siloOnSurface)
+        .foregroundStyle(isLeader ? Color.black : Color.kyroOnSurface)
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Capsule().fill(isLeader ? Color.siloOnSurface : Color.black.opacity(0.7)))
-        .overlay(Capsule().stroke(isLeader ? Color.clear : Color.siloChromeRestingBorder, lineWidth: 1))
+        .background(Capsule().fill(isLeader ? Color.kyroOnSurface : Color.black.opacity(0.7)))
+        .overlay(Capsule().stroke(isLeader ? Color.clear : Color.kyroChromeRestingBorder, lineWidth: 1))
         .accessibilityLabel(.watchPartyBallotVoteCount(count))
     }
 }
@@ -1227,18 +1227,18 @@ private struct WatchPartyCandidateRow: View {
                              hidesStill: suggestion.hidesPoster(with: EpisodeSpoilerPreferences.shared.settings))
             VStack(alignment: .leading, spacing: 3) {
                 Text(suggestion.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(suggestion.detailLine)
-                    .font(.system(size: 12)).foregroundStyle(Color.siloSecondaryText).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(Color.kyroSecondaryText).lineLimit(1)
             }
             Spacer(minLength: 4)
             VStack(spacing: 2) {
                 Text("\(suggestion.voteCount)")
                     .font(.system(size: 20, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(.watchPartyBallotVotesLabel(count: suggestion.voteCount))
                     .font(.system(size: 10, weight: .semibold)).tracking(1)
-                    .foregroundStyle(Color.siloSecondaryText)
+                    .foregroundStyle(Color.kyroSecondaryText)
             }
             .frame(minWidth: 48)
             Button {
@@ -1246,22 +1246,22 @@ private struct WatchPartyCandidateRow: View {
             } label: {
                 Image(systemName: personalVote == nil ? "clock" : personalVote == true ? "checkmark" : "plus")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(personalVote == true ? Color.black : Color.siloSecondaryText)
+                    .foregroundStyle(personalVote == true ? Color.black : Color.kyroSecondaryText)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(personalVote == true ? Color.siloOnSurface : Color.clear))
+                        .fill(personalVote == true ? Color.kyroOnSurface : Color.clear))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(personalVote == true ? Color.clear : Color.siloOutline, lineWidth: 1))
+                        .stroke(personalVote == true ? Color.clear : Color.kyroOutline, lineWidth: 1))
             }
-            .buttonStyle(.siloFlat)
+            .buttonStyle(.kyroFlat)
             .disabled(personalVote == nil || session.locksControls || session.connection != .connected)
             .accessibilityLabel(personalVote == nil ? LocalizedStringResource.watchPartyBallotLoadingVote
                                 : personalVote == true ? .watchPartyBallotRemoveVote(suggestion.title) : .watchPartyBallotVote(suggestion.title))
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isLeader ? Color.siloChromeSelectedFill : Color.siloChromeRestingFill))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isLeader ? Color.kyroChromeSelectedFill : Color.kyroChromeRestingFill))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .stroke(isLeader ? Color.siloOnSurface.opacity(0.35) : Color.siloChromeRestingBorder, lineWidth: 1))
+            .stroke(isLeader ? Color.kyroOnSurface.opacity(0.35) : Color.kyroChromeRestingBorder, lineWidth: 1))
         .contextMenu {
             if room.selfCanManageRoom, room.selectionMode == .hostPick || session.capabilities?.voteHostOverride == true {
                 Button { Task { await session.promoteSuggestion(id: suggestion.id) } } label: {
@@ -1304,7 +1304,7 @@ private struct WatchPartyCandidateCard: View {
                     WatchPartyVoteBadge(count: suggestion.voteCount, isLeader: isLeader)
                         .padding(16)
                     if personalVote == true {
-                        Circle().fill(Color.siloOnSurface)
+                        Circle().fill(Color.kyroOnSurface)
                             .overlay { Image(systemName: "checkmark").font(.system(size: 22, weight: .heavy)).foregroundStyle(.black) }
                             .frame(width: 44, height: 44)
                             .padding(16)
@@ -1312,13 +1312,13 @@ private struct WatchPartyCandidateCard: View {
                     }
                 }
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isFocused ? Color.siloOnSurface : (isLeader ? Color.siloOnSurface.opacity(0.35) : Color.siloChromeRestingBorder),
+                    .stroke(isFocused ? Color.kyroOnSurface : (isLeader ? Color.kyroOnSurface.opacity(0.35) : Color.kyroChromeRestingBorder),
                             lineWidth: isFocused ? 6 : 1)
                     .padding(isFocused ? -10 : 0))
                 .scaleEffect(isFocused ? 1.05 : 1)
-                .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+                .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
             }
-            .buttonStyle(.siloFlat)
+            .buttonStyle(.kyroFlat)
             .focused($isFocused)
             .disabled(personalVote == nil || session.locksControls || session.connection != .connected)
             .accessibilityLabel(personalVote == nil ? LocalizedStringResource.watchPartyBallotLoadingVote
@@ -1333,10 +1333,10 @@ private struct WatchPartyCandidateCard: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(suggestion.title).font(.system(size: 26, weight: .semibold)).lineLimit(1)
-                    .foregroundStyle(Color.siloOnSurface)
+                    .foregroundStyle(Color.kyroOnSurface)
                 Text(suggestion.note.isEmpty ? (suggestion.subtitle.isEmpty ? " " : suggestion.subtitle)
                      : AppLanguage.string(.watchPartyBallotNote(suggestion.note)))
-                    .font(.system(size: 20)).foregroundStyle(Color.siloSecondaryText).lineLimit(1)
+                    .font(.system(size: 20)).foregroundStyle(Color.kyroSecondaryText).lineLimit(1)
             }
             .frame(width: WatchPartyMetrics.ballotPoster.width, alignment: .leading)
         }
@@ -1348,19 +1348,19 @@ private struct WatchPartySuggestCardLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isFocused ? Color.siloChromeSelectedFill : Color.clear)
+                .fill(isFocused ? Color.kyroChromeSelectedFill : Color.clear)
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(style: StrokeStyle(lineWidth: isFocused ? 4 : 2, dash: isFocused ? [] : [10, 8]))
-                    .foregroundStyle(isFocused ? Color.siloOnSurface : Color.siloSecondaryText.opacity(0.5)))
-                .overlay { Image(systemName: "plus").font(.system(size: 72, weight: .ultraLight)).foregroundStyle(isFocused ? Color.siloOnSurface : Color.siloSecondaryText) }
+                    .foregroundStyle(isFocused ? Color.kyroOnSurface : Color.kyroSecondaryText.opacity(0.5)))
+                .overlay { Image(systemName: "plus").font(.system(size: 72, weight: .ultraLight)).foregroundStyle(isFocused ? Color.kyroOnSurface : Color.kyroSecondaryText) }
                 .frame(width: WatchPartyMetrics.ballotPoster.width, height: WatchPartyMetrics.ballotPoster.height)
                 .scaleEffect(isFocused ? 1.05 : 1)
             VStack(alignment: .leading, spacing: 4) {
-                Text(.watchPartyButtonSuggestTitle).font(.system(size: 26, weight: .semibold)).foregroundStyle(Color.siloSecondaryText)
-                Text(.watchPartyBallotAddCaption).font(.system(size: 20)).foregroundStyle(Color.siloSecondaryText.opacity(0.7))
+                Text(.watchPartyButtonSuggestTitle).font(.system(size: 26, weight: .semibold)).foregroundStyle(Color.kyroSecondaryText)
+                Text(.watchPartyBallotAddCaption).font(.system(size: 20)).foregroundStyle(Color.kyroSecondaryText.opacity(0.7))
             }
         }
-        .animation(.easeOut(duration: SiloTheme.fastDuration), value: isFocused)
+        .animation(.easeOut(duration: KyroLayout.fastDuration), value: isFocused)
         .focusEffectDisabled()
     }
 }
@@ -1378,7 +1378,7 @@ private struct WatchPartyHostControlsOverlay: View {
         ZStack {
             Color.black.opacity(0.62).ignoresSafeArea().onTapGesture(perform: dismiss)
             VStack(alignment: .leading, spacing: 18) {
-                Text(.watchPartyOptionsTitle).font(.system(size: 38, weight: .semibold)).foregroundStyle(Color.siloOnSurface)
+                Text(.watchPartyOptionsTitle).font(.system(size: 38, weight: .semibold)).foregroundStyle(Color.kyroOnSurface)
                 if room.selfCanManageRoom {
                     if room.phase == .lobby, session.capabilities?.selectionModeSwitch == true {
                         row(.watchPartyOptionsWhoChooses,
@@ -1400,8 +1400,8 @@ private struct WatchPartyHostControlsOverlay: View {
             }
             .padding(48)
             .frame(width: 900)
-            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.siloSurfaceElevated))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Color.siloChromeRestingBorder, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.kyroSurfaceElevated))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Color.kyroChromeRestingBorder, lineWidth: 1))
             .focusSection()
             .defaultFocus($focused, .close, priority: .userInitiated)
         }
