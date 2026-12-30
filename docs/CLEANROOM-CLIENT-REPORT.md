@@ -33,10 +33,11 @@ Classification (conservative):
 
 | Metric | Value |
 | --- | ---: |
-| Swift files under `iosApp/iosApp` | **1137** (after Round 3 adds) |
-| Total lines | **~378.6k** |
-| **silo_derived** | **~931 files / ~301.5k lines (~79.8%)** |
-| **jon_original** | **~206 files / ~77.1k lines (~20.2%)** |
+| Swift files under `iosApp/iosApp` | **1137** |
+| Total lines | **378,341** |
+| **silo_derived** | **931 files / 301,494 lines (79.7%)** |
+| **jon_original** | **206 files / 76,847 lines (20.3%)** |
+| Round 3 HEAD | `87d2a9ff` |
 | `Networking/` still Silo-derived | **124 files / 33,236 lines** (incl. APIv2 50 / 9,748) |
 | Jon `Kyro/` tree | **195 files / 74,883 lines** (untouched behavior) |
 | Files with `MediaServerGate.silo` | **58** (UI still on legacy facade) |
