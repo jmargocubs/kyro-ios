@@ -29,6 +29,14 @@ enum PersonalMediaSection: CaseIterable, Identifiable {
         includes(type: item.type)
     }
 
+    func includes(_ item: KyroMediaItem) -> Bool {
+        switch self {
+        case .movies: return item.kind == .movie
+        case .tvShows: return item.kind == .series || item.kind == .episode
+        case .audiobooks: return item.kind == .audiobook
+        }
+    }
+
     func includes(type: String) -> Bool {
         switch self {
         case .movies:
@@ -88,6 +96,10 @@ enum PersonalMediaFilter: String, CaseIterable, Identifiable {
         includes(type: item.type)
     }
 
+    func includes(_ item: KyroMediaItem) -> Bool {
+        section?.includes(item) ?? true
+    }
+
     /// The filters offered: Audiobooks only while audiobooks are turned on.
     static func available(showAudiobooks: Bool) -> [PersonalMediaFilter] {
         allCases.filter { showAudiobooks || $0 != .audiobooks }
@@ -132,6 +144,12 @@ extension Array where Element == BrowseItem {
     }
 }
 
+extension Array where Element == KyroMediaItem {
+    var savedListCoverAspect: MediaCardAspect {
+        !isEmpty && allSatisfy(\.isAudiobook) ? .square : .poster
+    }
+}
+
 #if os(iOS)
 /// Shared iPhone/iPad picker used by Favorites and Watchlist, so both
 /// saved-list screens keep identical tabs.
@@ -158,8 +176,8 @@ struct IOSPersonalMediaSectionPicker: View {
 /// retains the wider Home-like rails that make better use of its additional
 /// width.
 struct IOSPersonalMediaPosterLayout: View {
-    let items: [BrowseItem]
-    let onUserStateChanged: (BrowseItem, MediaItemUserState) -> Void
+    let items: [KyroMediaItem]
+    let onUserStateChanged: (KyroMediaItem, MediaItemUserState) -> Void
 
     @Environment(AppRouter.self) private var router
     @State private var uiCustomization = UICustomizationPreferences.shared
@@ -181,19 +199,16 @@ struct IOSPersonalMediaPosterLayout: View {
             ForEach(items) { item in
                 MediaCard(
                     title: item.title,
-                    posterUrl: item.posterUrl ?? "",
+                    posterUrl: item.posterURLString,
                     thumbhash: item.posterThumbhash,
-                    episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-                    imageIsEpisodeStill: item.posterIsEpisodeStill,
-                    mediaType: item.type,
+                    mediaType: item.mediaTypeKey,
                     year: item.year,
                     userState: item.userState,
-                    overlayData: OverlayData.from(item),
+                    overlayData: item.cardOverlayData,
                     action: {
-                        router.navigate(to: .itemDetail(contentId: item.contentId))
+                        router.navigate(to: .itemDetail(contentId: item.id.rawValue))
                     },
-                    contentId: item.contentId,
-                    detailSeedSource: .browse(item),
+                    contentId: item.id.rawValue,
                     aspect: coverAspect,
                     cardWidthOverride: phoneCardWidthOverride,
                     onUserStateChanged: { state in
@@ -220,25 +235,22 @@ struct IOSPersonalMediaPosterLayout: View {
                         ForEach(rowItems) { item in
                             MediaCard(
                                 title: item.title,
-                                posterUrl: item.posterUrl ?? "",
+                                posterUrl: item.posterURLString,
                                 thumbhash: item.posterThumbhash,
-                                episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-                                imageIsEpisodeStill: item.posterIsEpisodeStill,
-                                mediaType: item.type,
+                                mediaType: item.mediaTypeKey,
                                 year: item.year,
                                 userState: item.userState,
-                                overlayData: OverlayData.from(item),
+                                overlayData: item.cardOverlayData,
                                 action: {
-                                    router.navigate(to: .itemDetail(contentId: item.contentId))
+                                    router.navigate(to: .itemDetail(contentId: item.id.rawValue))
                                 },
-                                contentId: item.contentId,
-                                detailSeedSource: .browse(item),
+                                contentId: item.id.rawValue,
                                 aspect: coverAspect,
                                 onUserStateChanged: { state in
                                     onUserStateChanged(item, state)
                                 }
                             )
-                            .id(item.contentId)
+                            .id(item.id.rawValue)
                         }
                     }
                     .scrollTargetLayout()
@@ -282,7 +294,7 @@ struct IOSPersonalMediaPosterLayout: View {
         ) / uiCustomization.cardPresentation.posterSize.scale
     }
 
-    private var rows: [[BrowseItem]] {
+    private var rows: [[KyroMediaItem]] {
         stride(from: 0, to: items.count, by: 6).map { start in
             let end = min(start + 6, items.count)
             return Array(items[start..<end])
@@ -301,7 +313,7 @@ struct FavoritesView: View {
     /// Set when the list is a page of the iPhone For You tab.
     var dockPage: PersonalListDockPage?
 
-    @State private var items: [BrowseItem] = []
+    @State private var items: [KyroMediaItem] = []
     @State private var isLoading = false
     @State private var error: ErrorState?
     /// Counts loads, so a reply overtaken by a later load is dropped.
@@ -376,7 +388,7 @@ struct FavoritesView: View {
                     IOSPersonalMediaPosterLayout(items: visibleItems) { item, state in
                         guard !state.isFavorite else { return }
                         withAnimation {
-                            items.removeAll { $0.contentId == item.contentId }
+                            items.removeAll { $0.id == item.id }
                         }
                     }
                 }
@@ -387,7 +399,7 @@ struct FavoritesView: View {
         .scrollsToTopOnLibraryDockRequest()
     }
 
-    private var filteredIOSItems: [BrowseItem] {
+    private var filteredIOSItems: [KyroMediaItem] {
         if let dockPage { return items.filter(dockPage.filter.includes) }
         return items.filter(activeSection.includes)
     }
@@ -477,7 +489,7 @@ struct FavoritesView: View {
         }
         #endif
         #if os(tvOS)
-        .onChange(of: items.map(\.contentId)) { _, _ in applyFocusRequest(focusRequest) }
+        .onChange(of: items.map(\.id.rawValue)) { _, _ in applyFocusRequest(focusRequest) }
         #endif
     }
 
@@ -492,25 +504,22 @@ struct FavoritesView: View {
                 ForEach(items) { item in
                     MediaCard(
                         title: item.title,
-                        posterUrl: item.posterUrl ?? "",
+                        posterUrl: item.posterURLString,
                         thumbhash: item.posterThumbhash,
-                        episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-                        imageIsEpisodeStill: item.posterIsEpisodeStill,
-                        mediaType: item.type,
+                        mediaType: item.mediaTypeKey,
                         year: item.year,
                         userState: item.userState,
-                        overlayData: OverlayData.from(item),
+                        overlayData: item.cardOverlayData,
                         action: {
-                            router.navigate(to: .itemDetail(browseItem: item))
+                            router.navigate(to: .itemDetail(contentId: item.id.rawValue))
                         },
                         playAction: playAction(for: item),
-                        contentId: item.contentId,
-                        detailSeedSource: .browse(item),
+                        contentId: item.id.rawValue,
                         aspect: coverAspect,
                         onUserStateChanged: { state in
                             guard !state.isFavorite else { return }
                             withAnimation {
-                                items.removeAll { $0.contentId == item.contentId }
+                                items.removeAll { $0.id == item.id }
                             }
                         }
                     )
@@ -524,7 +533,7 @@ struct FavoritesView: View {
     }
 
     #if os(tvOS)
-    private var filteredItems: [BrowseItem] {
+    private var filteredItems: [KyroMediaItem] {
         items.filter(activeSection.includes)
     }
 
@@ -616,29 +625,26 @@ struct FavoritesView: View {
         .frame(maxWidth: .infinity, minHeight: 430)
     }
 
-    private func favoriteCard(for item: BrowseItem, aspect: MediaCardAspect) -> some View {
+    private func favoriteCard(for item: KyroMediaItem, aspect: MediaCardAspect) -> some View {
         MediaCard(
             title: item.title,
-            posterUrl: item.posterUrl ?? "",
+            posterUrl: item.posterURLString,
             thumbhash: item.posterThumbhash,
-            episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-            imageIsEpisodeStill: item.posterIsEpisodeStill,
-            mediaType: item.type,
+            mediaType: item.mediaTypeKey,
             year: item.year,
             userState: item.userState,
-            overlayData: OverlayData.from(item),
+            overlayData: item.cardOverlayData,
             action: {
-                router.navigate(to: .itemDetail(browseItem: item))
+                router.navigate(to: .itemDetail(contentId: item.id.rawValue))
             },
             playAction: playAction(for: item),
-            contentId: item.contentId,
-            detailSeedSource: .browse(item),
+            contentId: item.id.rawValue,
             aspect: aspect,
             cardWidthOverride: tvCardWidthOverride,
             onUserStateChanged: { state in
                 guard !state.isFavorite else { return }
                 withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) {
-                    items.removeAll { $0.contentId == item.contentId }
+                    items.removeAll { $0.id == item.id }
                 }
             }
         )
@@ -662,14 +668,14 @@ struct FavoritesView: View {
     }
     #endif
 
-    private func playAction(for item: BrowseItem) -> (() -> Void)? {
+    private func playAction(for item: KyroMediaItem) -> (() -> Void)? {
         #if os(tvOS)
-        guard SiloMediaType.isDirectlyPlayable(item.type) else { return nil }
+        guard item.isDirectlyPlayable else { return nil }
         return {
             router.presentPlayer(
-                contentId: item.contentId,
-                posterURL: item.posterUrl,
-                backdropURL: item.backdropUrl
+                contentId: item.id.rawValue,
+                posterURL: item.posterURL?.absoluteString,
+                backdropURL: item.backdropURLString
             )
         }
         #else
@@ -681,18 +687,18 @@ struct FavoritesView: View {
         loadGeneration += 1
         let generation = loadGeneration
         if items.isEmpty,
-           let cached: CatalogResponse = ResponseCache.shared.get(CacheKey.favorites) {
-            items = cached.items
+           let cached: [KyroMediaItem] = ResponseCache.shared.get(CacheKey.favorites) {
+            items = cached
         }
         if items.isEmpty {
             isLoading = true
         }
         error = nil
         do {
-            let response = try await MediaServerGate.silo.favorites()
+            let loaded = try await MediaServerGate.favoriteItems()
             guard generation == loadGeneration else { return }
-            ResponseCache.shared.set(response, for: CacheKey.favorites)
-            items = response.items
+            ResponseCache.shared.set(loaded, for: CacheKey.favorites)
+            items = loaded
         } catch let err {
             guard generation == loadGeneration else { return }
             if items.isEmpty {

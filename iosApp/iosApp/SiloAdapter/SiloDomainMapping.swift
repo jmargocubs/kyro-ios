@@ -33,12 +33,36 @@ enum SiloDomainMapping {
             overview: card.overview,
             posterURL: url(card.posterUrl) ?? url(card.stillUrl),
             backdropURL: url(card.backdropUrl),
+            posterThumbhash: card.posterThumbhash,
             runtimeMinutes: card.runtime,
             genres: card.genres ?? [],
+            contentRating: card.contentRating,
+            ratingImdb: card.ratingImdb,
+            ratingTmdb: card.ratingTmdb,
+            ratingRtCritic: card.ratingRtCritic,
+            ratingRtAudience: card.ratingRtAudience,
+            overlay: techOverlay(from: card.overlaySummary),
             played: card.userState?.played ?? card.userData?.played ?? false,
             isFavorite: card.userState?.isFavorite ?? false,
             inWatchlist: card.userState?.inWatchlist ?? false,
             backendRef: card.contentId
+        )
+    }
+
+    static func techOverlay(from summary: SiloWireOverlaySummary?) -> KyroTechOverlay? {
+        guard let summary else { return nil }
+        return KyroTechOverlay(
+            resolution: summary.resolution,
+            hdr: summary.hdr,
+            audio: summary.audio,
+            audioChannels: summary.audioChannels,
+            videoCodec: summary.videoCodec,
+            container: summary.container,
+            aspectRatio: summary.aspectRatio,
+            releaseType: summary.releaseType,
+            edition: summary.edition,
+            multiAudio: summary.multiAudio,
+            multiSub: summary.multiSub
         )
     }
 

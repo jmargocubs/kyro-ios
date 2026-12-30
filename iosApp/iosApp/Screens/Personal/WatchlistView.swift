@@ -10,7 +10,7 @@ struct WatchlistView: View {
     /// Set when the list is a page of the iPhone For You tab.
     var dockPage: PersonalListDockPage?
 
-    @State private var items: [BrowseItem] = []
+    @State private var items: [KyroMediaItem] = []
     @State private var isLoading = false
     @State private var error: ErrorState?
     /// Counts loads, so a reply overtaken by a later load is dropped.
@@ -115,7 +115,7 @@ struct WatchlistView: View {
         }
         #endif
         #if os(tvOS)
-        .onChange(of: items.map(\.contentId)) { _, _ in applyFocusRequest(focusRequest) }
+        .onChange(of: items.map(\.id.rawValue)) { _, _ in applyFocusRequest(focusRequest) }
         #endif
     }
 
@@ -140,7 +140,7 @@ struct WatchlistView: View {
                     IOSPersonalMediaPosterLayout(items: visibleItems) { item, state in
                         guard !state.inWatchlist else { return }
                         withAnimation {
-                            items.removeAll { $0.contentId == item.contentId }
+                            items.removeAll { $0.id == item.id }
                         }
                     }
                 }
@@ -156,25 +156,22 @@ struct WatchlistView: View {
                 ForEach(items) { item in
                     MediaCard(
                         title: item.title,
-                        posterUrl: item.posterUrl ?? "",
+                        posterUrl: item.posterURLString,
                         thumbhash: item.posterThumbhash,
-                        episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-                        imageIsEpisodeStill: item.posterIsEpisodeStill,
-                        mediaType: item.type,
+                        mediaType: item.mediaTypeKey,
                         year: item.year,
                         userState: item.userState,
-                        overlayData: OverlayData.from(item),
+                        overlayData: item.cardOverlayData,
                         action: {
-                            router.navigate(to: .itemDetail(browseItem: item))
+                            router.navigate(to: .itemDetail(contentId: item.id.rawValue))
                         },
                         playAction: playAction(for: item),
-                        contentId: item.contentId,
-                        detailSeedSource: .browse(item),
+                        contentId: item.id.rawValue,
                         aspect: coverAspect,
                         onUserStateChanged: { state in
                             guard !state.inWatchlist else { return }
                             withAnimation {
-                                items.removeAll { $0.contentId == item.contentId }
+                                items.removeAll { $0.id == item.id }
                             }
                         }
                     )
@@ -202,27 +199,24 @@ struct WatchlistView: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         MediaCard(
                             title: item.title,
-                            posterUrl: item.posterUrl ?? "",
+                            posterUrl: item.posterURLString,
                             thumbhash: item.posterThumbhash,
-                            episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
-                            imageIsEpisodeStill: item.posterIsEpisodeStill,
-                            mediaType: item.type,
+                            mediaType: item.mediaTypeKey,
                             year: item.year,
                             userState: item.userState,
-                            overlayData: OverlayData.from(item),
+                            overlayData: item.cardOverlayData,
                             action: {
-                                router.navigate(to: .itemDetail(contentId: item.contentId))
+                                router.navigate(to: .itemDetail(contentId: item.id.rawValue))
                             },
                             playAction: playAction(for: item),
                             focusedItemId: $focusedContentId,
-                            contentId: item.contentId,
-                            detailSeedSource: .browse(item),
+                            contentId: item.id.rawValue,
                             aspect: coverAspect,
                             cardWidthOverride: tvCardWidthOverride,
                             onUserStateChanged: { state in
                                 guard !state.inWatchlist else { return }
                                 withAnimation(.easeInOut(duration: KyroLayout.normalDuration)) {
-                                    items.removeAll { $0.contentId == item.contentId }
+                                    items.removeAll { $0.id == item.id }
                                 }
                             }
                         )
@@ -256,12 +250,12 @@ struct WatchlistView: View {
               request > 0,
               request != lastAppliedFocusRequest,
               !isTopMenuFocused,
-              let firstId = items.first?.contentId else { return }
+              let firstId = items.first?.id.rawValue else { return }
         lastAppliedFocusRequest = request
         focusedContentId = firstId
     }
     #elseif os(iOS)
-    private var filteredIOSItems: [BrowseItem] {
+    private var filteredIOSItems: [KyroMediaItem] {
         if let dockPage { return items.filter(dockPage.filter.includes) }
         return items.filter(activeSection.includes)
     }
@@ -297,14 +291,14 @@ struct WatchlistView: View {
     }
     #endif
 
-    private func playAction(for item: BrowseItem) -> (() -> Void)? {
+    private func playAction(for item: KyroMediaItem) -> (() -> Void)? {
         #if os(tvOS)
-        guard SiloMediaType.isDirectlyPlayable(item.type) else { return nil }
+        guard item.isDirectlyPlayable else { return nil }
         return {
             router.presentPlayer(
-                contentId: item.contentId,
-                posterURL: item.posterUrl,
-                backdropURL: item.backdropUrl
+                contentId: item.id.rawValue,
+                posterURL: item.posterURL?.absoluteString,
+                backdropURL: item.backdropURLString
             )
         }
         #else
@@ -316,18 +310,18 @@ struct WatchlistView: View {
         loadGeneration += 1
         let generation = loadGeneration
         if items.isEmpty,
-           let cached: CatalogResponse = ResponseCache.shared.get(CacheKey.watchlist) {
-            items = cached.items
+           let cached: [KyroMediaItem] = ResponseCache.shared.get(CacheKey.watchlist) {
+            items = cached
         }
         if items.isEmpty {
             isLoading = true
         }
         error = nil
         do {
-            let response = try await MediaServerGate.silo.watchlist()
+            let loaded = try await MediaServerGate.watchlistItems()
             guard generation == loadGeneration else { return }
-            ResponseCache.shared.set(response, for: CacheKey.watchlist)
-            items = response.items
+            ResponseCache.shared.set(loaded, for: CacheKey.watchlist)
+            items = loaded
         } catch let err {
             guard generation == loadGeneration else { return }
             if items.isEmpty {

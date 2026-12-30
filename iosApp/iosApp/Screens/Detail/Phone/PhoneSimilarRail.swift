@@ -77,11 +77,8 @@ struct PhoneSimilarRail: View {
         items = []
 
         do {
-            let cards = try await MediaServerGate.silo.recommendationsSimilar(
-                contentId: contentId,
-                limit: 12
-            )
-            items = cards.map(SimilarPosterItem.init(card:))
+            let cards = try await MediaServerGate.similarItems(id: contentId, limit: 12)
+            items = cards.map(SimilarPosterItem.init(kyro:))
         } catch {
             // Cancelled because the page left the screen (e.g. Play was
             // pressed early): load again when it comes back.
@@ -189,6 +186,20 @@ struct SimilarPosterItem: Identifiable, Hashable {
         self.subtitle = nil
         self.placeholderSymbol = ArtworkPlaceholderSymbol.forMediaType(card.type)
         self.accessibilityDescription = [card.title, card.year.map { LocaleFormat.integer($0) }]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+    }
+
+    init(kyro item: KyroMediaItem) {
+        self.card = nil
+        self.contentId = item.id.rawValue
+        self.title = item.title
+        self.posterUrl = item.posterURL?.absoluteString
+        self.posterThumbhash = item.posterThumbhash
+        self.year = item.year
+        self.subtitle = item.subtitle
+        self.placeholderSymbol = ArtworkPlaceholderSymbol.forMediaType(item.mediaTypeKey)
+        self.accessibilityDescription = [item.title, item.year.map { LocaleFormat.integer($0) }]
             .compactMap { $0 }
             .joined(separator: ", ")
     }
