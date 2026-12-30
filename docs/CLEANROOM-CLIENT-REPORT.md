@@ -19,6 +19,78 @@ Silo-derived.
 
 ---
 
+## Round 9 — household profiles + person onto Kyro gate
+
+### Inventory (measured at HEAD `bdfaf0a2`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **379,678** |
+| **silo_derived** | **929 files / 301,128 lines (79.3%)** |
+| **jon_original** | **206 files / 78,550 lines (20.7%)** |
+| Round 9 HEAD | `bdfaf0a2` (createProfile header fix after `64588c53`) |
+| `Networking/` still Silo-derived | **122 files / 32,818 lines** (SiloAPI profile/person wrappers removed; cold `APIv2Client` profile methods kept) |
+| Files with `MediaServerGate.silo` | **41** (−1 vs Round 8) |
+| Literal `MediaServerGate.silo.` call sites | **~106** (−8 vs Round 8 ~114) |
+| Files with literal `SiloAPI.shared` | **3** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 9 does **not** claim license-free or “not a
+fork.” Profile UI still uses transitional `HouseholdProfileList` /
+`UserProfile` / `VerifyPinResponse` shapes; HTTP for those ops is clean-room
+transport. Login / `TokenStore` / `HTTPClient` remain Silo-derived. Branding is
+**not** counted as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Profile list | `MediaServerGate.householdProfileList` → `GET /api/v2/profiles` (account-scoped, `X-Profile-Id: ""`) |
+| Verify PIN | `MediaServerGate.verifyProfileSelection` → `POST …/verify-pin` (200 `valid:false` → incorrectPIN; 429 → lockout) |
+| Create / update | `POST /api/v2/profiles`, `PATCH /api/v2/profiles/{id}` via `SiloWireHTTP` |
+| Person | `MediaServerGate.person` → `GET /api/v2/catalog/people/{id}` |
+| Call sites | `AuthService`, `CreateProfileView`, `OnboardingTourViewModel`, `PersonDetailView` |
+| **Deleted** | `SiloAPI` householdProfileList / listProfiles / verifyProfileSelection / createProfile / updateProfile / person |
+| Left on `.silo` | `refreshPerson`; login still on `apiV2Client`; cold `APIv2Client` profile methods |
+| Wire | `SiloWireSession.clearProfileID`, always-send `X-Profile-Id`, `exchange` / snake_case encode |
+
+**Note on rewrite order:** Full UI bridge drop (`ItemDetail` / `CatalogListPage` /
+`SectionsResponse` → Kyro-native types) remains the largest remaining *UI*
+effort and stays #1 next. Round 9 took rewrite-order item **auth/profiles**
+(concrete OpenAPI delete of SiloAPI facades) because a full bridge migration
+is multi-round.
+
+### Build evidence (Round 9)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r9-profiles-build.log`) |
+| DerivedData cleanup | Host policy blocks `rm -rf` DerivedData Products/Intermediates this session — reclaim manually if disk is tight |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse` /
+   `legacyBrowseCard` bridges when Browse/Detail/Home/Search UI speak
+   `KyroMediaItem` / `KyroHomeRow` natively; shrink cold `APIv2Catalog*`
+   (and cold `APIv2Client+Collections` when tests retarget).
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace); `refreshPerson` onto transport.
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 8 — collection mutations onto Kyro gate
 
 ### Inventory (measured at HEAD `3909222f`)
