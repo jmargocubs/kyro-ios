@@ -19,6 +19,82 @@ Silo-derived.
 
 ---
 
+## Round 10 — detail/discovery facades + refreshPerson onto Kyro gate
+
+### Inventory (measured at HEAD `33b63527`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **379,959** |
+| **silo_derived** | **929 files / 300,966 lines (79.2%)** |
+| **jon_original** | **206 files / 78,993 lines (20.8%)** |
+| Round 10 HEAD | `33b63527` (branding after `9291f69e` / `4eb1a0f0`) |
+| `Networking/` still Silo-derived | **122 files / 32,658 lines** (SiloAPI detail/discovery wrappers removed; cold `APIv2Client` counterparts kept) |
+| Files with `MediaServerGate.silo` | **34** (−7 vs Round 9) |
+| Literal `MediaServerGate.silo.` call sites | **~99** (−7 vs Round 9 ~106) |
+| Files with literal `SiloAPI.shared` | **3** (+ comments/docs still mention it) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 10 does **not** claim license-free or “not a
+fork.” Detail/calendar/discover UI still uses transitional DTO shapes
+(`CatalogBoxSetDetail`, `SectionsResponse`, `CalendarResponse`, …); HTTP for
+those ops is clean-room transport. Login / `TokenStore` / `HTTPClient` remain
+Silo-derived. Branding (device identity → **Kyro X**) is **not** counted as
+clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Person refresh | `MediaServerGate.refreshPerson` → `POST /api/v2/catalog/people/{id}/refresh` (202 queued) |
+| Box sets | `boxSet` / `itemBoxSet` / `searchBoxSets` → `/api/v2/catalog/box-sets*` (+ item box-set; capability gate) |
+| Trailers | `requestTrailersRefresh` → `POST …/trailers/refresh` (queued / cooldown / disabled) |
+| Theme music | `themeSongsCapability` / `themePlayback` → themes capabilities + playback grant |
+| Discover | `recommendationsDiscover` → `GET /api/v2/recommendations/discover` → `SectionsResponse` |
+| Calendar | `calendarEvents` → `GET /api/v2/calendar` |
+| Call sites | PersonDetail, ItemDetailViewModel, ThemeMusicCenter, StartupContentPrefetcher, CalendarViewModel, AutoDownloadSchedule, BoxSetDetailViewModel, SearchViewModel |
+| **Deleted** | SiloAPI facades for all of the above (+ `serverHasBoxSets` / `themeAudioURL` helpers) |
+| Left cold | Matching `APIv2Client` methods for wire tests |
+| Branding (parallel) | `AppleDeviceIdentity` / Siri intents / local-network usage → **Kyro X** |
+
+**Note on rewrite order:** Full UI bridge drop remains #1 next (multi-round).
+Round 10 took rewrite-order #2 leftovers (`refreshPerson`) plus adjacent
+OpenAPI detail/discovery SiloAPI facades so they could be deleted in one pass.
+Login / `TokenStore` / `HTTPClient` stay for a later auth round.
+
+### Build evidence (Round 10)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r10-detail-build.log`) |
+| DerivedData cleanup | Targeted reclaim of this session’s Kyro Products/Intermediates after sequenced builds |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse` /
+   `legacyBrowseCard` bridges when Browse/Detail/Home/Search UI speak
+   `KyroMediaItem` / `KyroHomeRow` natively; shrink cold `APIv2Catalog*`
+   (and cold `APIv2Client+Collections` when tests retarget).
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+6. Remaining SiloAPI facades (shuffle, ratings, catalogLetters/filters,
+   searchPeople, artwork/isCurrentOwner helpers, requests).
+
+---
+
 ## Round 9 — household profiles + person onto Kyro gate
 
 ### Inventory (measured at HEAD `bdfaf0a2`)
