@@ -454,7 +454,7 @@ enum KyroReminderPlanner {
             let decision = quiet.decision(at: date, calendar: calendar, userScheduled: userScheduled)
             guard decision != .skip else { return }
             oneShot.append(KyroPlannedAlert(identifier: prefix + id, fireDate: date, repeating: nil,
-                                            title: generic ? "Kyro" : title, body: generic ? genericBody : body,
+                                            title: generic ? AppBrand.name : title, body: generic ? genericBody : body,
                                             route: route, silent: decision == .silent || !preferences.sound,
                                             category: category, thread: prefix + thread))
         }
@@ -494,7 +494,7 @@ enum KyroReminderPlanner {
                         category: .radioReminders, thread: "radio", userScheduled: true)
                     continue
                 }
-                let title = generic ? "Kyro" : reminder.title
+                let title = generic ? AppBrand.name : reminder.title
                 let body = generic ? "Time for your radio reminder." : KyroReminderPlanner.stationBody(reminder)
                 let silent = quiet.contains(minute: minute) || !preferences.sound
                 let days: [Int?] = reminder.weekdays.map { $0.map(Optional.some) } ?? [nil]

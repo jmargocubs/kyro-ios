@@ -118,7 +118,7 @@ enum KyroBuild151HostChecks {
         check(quietPlan.count == 1 && quietPlan[0].silent, "user reminder delivered silently in quiet hours")
         var generic = prefs; generic.preview = .generic
         let genericPlan = KyroReminderPlanner.plan(reminders: [soon], games: [], preferences: generic, now: now, calendar: calendar, format: format)
-        check(genericPlan[0].title == "Kyro" && !genericPlan[0].body.contains("News"), "generic previews hide titles")
+        check(genericPlan[0].title == "Kyro X" && !genericPlan[0].body.contains("News"), "generic previews hide titles")
 
         // Sports: followed teams, postponement, reschedule, lead/start.
         var sports = fresh

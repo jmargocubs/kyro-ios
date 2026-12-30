@@ -190,7 +190,7 @@ enum KyroPodcastNotifications {
             let fresh = automation.claimNotifications(eligible.map(\.id))
             guard let look, let first = eligible.first(where: { fresh.contains($0.id) }) else { continue }
             let content = UNMutableNotificationContent()
-            content.title = look.generic ? "Kyro" : (show.title.isEmpty ? "New Episode" : show.title)
+            content.title = look.generic ? AppBrand.name : (show.title.isEmpty ? "New Episode" : show.title)
             content.body = look.generic ? "A show you follow has a new episode."
                 : (fresh.count == 1 ? first.episode.title : "\(first.episode.title) and \(fresh.count - 1) more")
             content.sound = look.silent ? nil : .default

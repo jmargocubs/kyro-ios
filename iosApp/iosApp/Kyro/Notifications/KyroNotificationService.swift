@@ -416,7 +416,7 @@ final class KyroNotifications {
         defer { postingAlertKeys.remove(key) }
         let generic = preferences.preview == .generic
         let silent = decision == .silent || !preferences.sound
-        let content = Self.content(title: generic ? "Kyro" : title, body: generic ? genericBody : body,
+        let content = Self.content(title: generic ? AppBrand.name : title, body: generic ? genericBody : body,
                                    route: route ?? .settings("general"), silent: silent, thread: KyroReminderPlanner.prefix + thread)
         if route == nil { content.userInfo = [:] }
         for (key, value) in extraInfo { content.userInfo[key] = value }

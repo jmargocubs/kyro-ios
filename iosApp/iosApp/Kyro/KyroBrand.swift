@@ -113,7 +113,7 @@ struct KyroWordmark: View {
                 }
                 .allowsHitTesting(false)
             }
-            .accessibilityLabel("Kyro X")
+            .accessibilityLabel(AppBrand.name)
     }
 }
 

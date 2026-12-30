@@ -113,12 +113,12 @@ struct KyroHomeCustomizationView: View {
                 Toggle(shelf.title, isOn: Binding(
                     get: { !host.arrangement.isHidden(shelf) },
                     set: { shown in host.update { $0.setHidden(shelf, !shown) } }))
-                Text("Kyro").font(.caption2).foregroundStyle(.tertiary)
+                Text(AppBrand.name).font(.caption2).foregroundStyle(.tertiary)
                 if editMode?.wrappedValue != .active {
                     moveButtons(entry)
                 }
             }
-            .accessibilityHint("Kyro shelf; local visibility and order")
+            .accessibilityHint("\(AppBrand.name) shelf; local visibility and order")
             .accessibilityAction(named: Text("Move up")) { move(entry, by: -1) }
             .accessibilityAction(named: Text("Move down")) { move(entry, by: 1) }
         }
