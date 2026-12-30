@@ -4,7 +4,8 @@ import XCTest
 
 /// Movie box sets (silo-server#677). The box set read lists its movies in
 /// release order; search lists matching box sets ahead of titles. A server
-/// or library without box sets behaves exactly as before.
+/// or library without box sets behaves exactly as before. Wire goes through
+/// clean-room ``SiloCatalogTransport`` / ``MediaServerGate``.
 @MainActor
 final class BoxSetTests: XCTestCase {
     private static let catalogPath = "/api/v2/catalog"
@@ -21,17 +22,32 @@ final class BoxSetTests: XCTestCase {
         stub = APIv2TestStub()
     }
 
-    private func api() async throws -> SiloAPI {
+    override func tearDown() async throws {
+        SiloWireHTTP.sessionOverride = nil
+        MediaServerSession.resetClientAfterTesting()
+        try await super.tearDown()
+    }
+
+    private func catalogClient() async throws -> (catalog: SiloCatalogTransport, tokens: TokenStore, api: SiloAPI) {
         let name = "BoxSetTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+        let session = stub.makeSession()
+        SiloWireHTTP.sessionOverride = session
+        addTeardownBlock {
+            SiloWireHTTP.sessionOverride = nil
+            Task { @MainActor in MediaServerSession.resetClientAfterTesting() }
+            UserDefaults().removePersistentDomain(forName: name)
+        }
         let tokens = TokenStore(keychain: SharedKeychain(service: name, accessGroup: nil),
             defaults: SharedDefaults(suite: suite, standard: suite))
         await tokens.switchActiveServer(serverId: "box-set-test")
         await tokens.setServerUrl("https://boxsets.example")
+        _ = await tokens.saveTokens(accessToken: "access", refreshToken: "refresh")
         await tokens.setProfileId("profile-one")
-        let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
-        return SiloAPI(http: http, tokenStore: tokens)
+        let catalog = SiloCatalogTransport(tokens: tokens)
+        MediaServerSession.useClientForTesting(SiloMediaServerAdapter(catalog: catalog))
+        let api = SiloAPI(http: HTTPClient(session: session, tokenStore: tokens), tokenStore: tokens)
+        return (catalog, tokens, api)
     }
 
     private func movie(_ id: String, _ title: String, year: Int, played: Bool) -> String {
@@ -41,11 +57,11 @@ final class BoxSetTests: XCTestCase {
     // MARK: Box set page
 
     func testBoxSetReadKeepsReleaseOrderAndPlaysTheFirstUnplayedMovie() async throws {
-        let api = try await api()
+        let catalog = try await catalogClient().catalog
         let body = String(harryPotter.dropLast()) + #","items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: true)),\#(movie("hp2", "Chamber of Secrets", year: 2002, played: false)),\#(movie("hp3", "Prisoner of Azkaban", year: 2004, played: true))]}"#
         stub.reply(path: "/api/v2/catalog/box-sets/1241", 200, body)
 
-        let detail = try await api.boxSet(id: "1241", libraryId: 1)
+        let detail = try await catalog.boxSet(id: "1241", libraryId: 1)
 
         let request = try XCTUnwrap(stub.requests.last { $0.path == "/api/v2/catalog/box-sets/1241" })
         XCTAssertEqual(request.query["library_id"], "1")
@@ -59,7 +75,7 @@ final class BoxSetTests: XCTestCase {
     /// A movie page asks for the movie's box set: `{"box_set": …}` draws the
     /// row, `{}` (a movie in no box set) draws none.
     func testMoviePageReadsItsBoxSetOrNone() async throws {
-        let api = try await api()
+        let catalog = try await catalogClient().catalog
         stub.reply(path: "/api/v2/catalog/search/capabilities", 200,
                    #"{"revision":"r","state":"available","allowed":true,"box_sets":true}"#)
         let path = "/api/v2/catalog/items/hp3/box-set"
@@ -67,13 +83,13 @@ final class BoxSetTests: XCTestCase {
             + #","items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: true)),\#(movie("hp3", "Prisoner of Azkaban", year: 2004, played: false))]}}"#
         stub.sequence(path: path, [.json(200, inSet), .json(200, "{}")])
 
-        let read = try await api.itemBoxSet(contentId: "hp3", libraryId: 1)
+        let read = try await catalog.itemBoxSet(contentId: "hp3", libraryId: 1)
         let found = try XCTUnwrap(read)
         XCTAssertEqual(stub.requests.last { $0.path == path }?.query["library_id"], "1")
         XCTAssertEqual(found.boxSet.id, "1241")
         XCTAssertEqual(found.items.map(\.contentId), ["hp1", "hp3"])
 
-        let none = try await api.itemBoxSet(contentId: "hp3", libraryId: nil)
+        let none = try await catalog.itemBoxSet(contentId: "hp3", libraryId: nil)
         XCTAssertNil(none)
         XCTAssertNil(stub.requests.last { $0.path == path }?.query["library_id"])
     }
@@ -82,7 +98,7 @@ final class BoxSetTests: XCTestCase {
     /// on the next movie page, so one upgraded while the app runs shows its
     /// rows without a relaunch. Once it says yes, the answer is kept.
     func testMoviePageAsksAgainUntilTheServerAdvertisesBoxSets() async throws {
-        let api = try await api()
+        let catalog = try await catalogClient().catalog
         let capabilities = "/api/v2/catalog/search/capabilities"
         stub.sequence(path: capabilities, [
             .json(200, #"{"revision":"r","state":"available","allowed":true}"#),
@@ -91,11 +107,11 @@ final class BoxSetTests: XCTestCase {
         let path = "/api/v2/catalog/items/hp3/box-set"
         stub.reply(path: path, 200, "{}")
 
-        _ = try await api.itemBoxSet(contentId: "hp3", libraryId: 1)
+        _ = try await catalog.itemBoxSet(contentId: "hp3", libraryId: 1)
         XCTAssertFalse(stub.requestedPaths.contains(path), "a server without box sets is not asked for one")
 
-        _ = try await api.itemBoxSet(contentId: "hp3", libraryId: 1)
-        _ = try await api.itemBoxSet(contentId: "hp3", libraryId: 1)
+        _ = try await catalog.itemBoxSet(contentId: "hp3", libraryId: 1)
+        _ = try await catalog.itemBoxSet(contentId: "hp3", libraryId: 1)
         XCTAssertEqual(stub.requestedPaths.filter { $0 == capabilities }.count, 2)
         XCTAssertEqual(stub.requestedPaths.filter { $0 == path }.count, 2)
     }
@@ -111,9 +127,9 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testUnavailableBoxSetExplainsWhy() async throws {
-        let api = try await api()
+        _ = try await catalogClient()
         stub.reply(path: "/api/v2/catalog/box-sets/1241", 404, notFound)
-        let model = BoxSetDetailViewModel(id: "1241", libraryId: 1, api: api)
+        let model = BoxSetDetailViewModel(id: "1241", libraryId: 1)
 
         await model.load()
 
@@ -126,7 +142,7 @@ final class BoxSetTests: XCTestCase {
     /// Back from a movie or the player, the page reloads. A box set the
     /// server no longer serves leaves the page; a dropped connection does not.
     func testReloadDropsABoxSetTheServerNoLongerServes() async throws {
-        let api = try await api()
+        _ = try await catalogClient()
         let path = "/api/v2/catalog/box-sets/1241"
         let shown = String(harryPotter.dropLast()) + #","items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: false))]}"#
         stub.sequence(path: path, [
@@ -134,7 +150,7 @@ final class BoxSetTests: XCTestCase {
             .failure(URLError(.networkConnectionLost)),
             .json(404, notFound),
         ])
-        let model = BoxSetDetailViewModel(id: "1241", libraryId: 1, api: api)
+        let model = BoxSetDetailViewModel(id: "1241", libraryId: 1)
         await model.load()
         XCTAssertNotNil(model.detail)
 
@@ -205,7 +221,7 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testSearchListsMatchingBoxSetsBesideTitles() async throws {
-        let api = try await api()
+        let api = try await catalogClient().api
         stub.reply(path: Self.boxSetSearchPath, 200, #"{"items":[\#(harryPotter)]}"#)
         stub.reply(path: Self.catalogPath, 200, #"{"items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: false))],"page":{"has_more":false},"total":1,"total_exact":true}"#)
         let model = searchModel(api, serverHasBoxSets: true)
@@ -220,7 +236,7 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testServerWithoutBoxSetsNeverAsks() async throws {
-        let api = try await api()
+        let api = try await catalogClient().api
         stub.reply(path: Self.catalogPath, 200, #"{"items":[],"page":{"has_more":false},"total":0,"total_exact":true}"#)
         let model = searchModel(api, serverHasBoxSets: false)
 
@@ -232,7 +248,7 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testNewQueryReplacesBoxSetsWhenItsLookupAnswers() async throws {
-        let api = try await api()
+        let api = try await catalogClient().api
         stub.sequence(path: Self.boxSetSearchPath, [
             .json(200, #"{"items":[\#(harryPotter)]}"#),
             .json(200, #"{"items":[]}"#),
@@ -261,7 +277,7 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testSeriesSearchLeavesBoxSetsOut() async throws {
-        let api = try await api()
+        let api = try await catalogClient().api
         stub.reply(path: Self.catalogPath, 200, #"{"items":[],"page":{"has_more":false},"total":0,"total_exact":true}"#)
         let model = searchModel(api, serverHasBoxSets: true)
         model.selectedMediaType = .series
@@ -274,7 +290,7 @@ final class BoxSetTests: XCTestCase {
     }
 
     func testFailedBoxSetSearchKeepsTheTitles() async throws {
-        let api = try await api()
+        let api = try await catalogClient().api
         stub.reply(path: Self.boxSetSearchPath, 404, notFound)
         stub.reply(path: Self.catalogPath, 200, #"{"items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: false))],"page":{"has_more":false},"total":1,"total_exact":true}"#)
         let model = searchModel(api, serverHasBoxSets: true)

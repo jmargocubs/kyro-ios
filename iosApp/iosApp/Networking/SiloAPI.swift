@@ -29,11 +29,6 @@ actor SiloAPI {
     private let imageSizeCapability: ImageSizeCapability?
     /// Test seam for row sizes; production reads `SectionItemLimitSupport.shared`.
     private let sectionItemLimitSupport: SectionItemLimitSupport?
-    /// Servers (`RefreshAccountIdentity.serverId`) that advertised
-    /// `box_sets`, so movie pages do not reread the search capabilities on
-    /// every visit. Only a yes is kept: a server upgraded to box sets while
-    /// the app runs shows its rows on the next movie page.
-    private var boxSetServerIds: Set<String> = []
 
     init(
         http: HTTPClient = .shared,
@@ -145,49 +140,7 @@ actor SiloAPI {
         }
     }
 
-    func recommendationsDiscover() async throws -> SectionsResponse {
-        let auth = try await detailReadAuth()
-        let rows = try await apiV2Client.discover(artwork: await artworkQuery(.shelves, slotWidthsOnly: true), auth: auth)
-        let resolved = rows.enumerated().map { index, row -> ResolvedSection in
-            ResolvedSection(
-                id: "discover_\(index)_\(row.type)",
-                sectionType: row.type,
-                title: row.title,
-                featured: false,
-                itemLimit: row.items.count,
-                totalCount: row.items.count,
-                isCustom: false,
-                customized: false,
-                items: row.items,
-                titleKey: row.titleKey,
-                titleArgs: row.titleArgs
-            )
-        }
-        let response = SectionsResponse(sections: resolved)
-        try await requireCurrentOwner(auth)
-        return response
-    }
-
-    // --- Calendar ---
-
-    /// Upcoming releases/airings grouped by viewer-local day. `start` /
-    /// `end` are inclusive "YYYY-MM-DD" bounds (the server caps the
-    /// window at 31 days); `timezone` is the viewer's IANA identifier
-    /// used for day grouping.
-    func calendarEvents(
-        start: String,
-        end: String,
-        filter: String,
-        timezone: String
-    ) async throws -> CalendarResponse {
-        let auth = try await detailReadAuth()
-        let response = try await apiV2Client.calendar(
-            start: start, end: end, filter: filter, timezone: timezone, auth: auth
-        )
-        // The week is cached per profile; never hand one profile's week to the next.
-        try await requireCurrentOwner(auth)
-        return response
-    }
+    // Discover / calendar: MediaServerGate / SiloCatalogTransport
 
     // --- Catalog ---
 
@@ -285,125 +238,12 @@ actor SiloAPI {
         return try people.map { try Person(catalog: $0) }
     }
 
-    /// A movie box set with its movies in `libraryId`, in release order.
-    func boxSet(id: String, libraryId: Int) async throws -> CatalogBoxSetDetail {
-        let auth = try await detailReadAuth()
-        let detail = try await apiV2Client.catalogBoxSet(
-            id: id, libraryId: String(libraryId),
-            artwork: await artworkQuery(.detail), auth: auth
-        )
-        try await requireCurrentOwner(auth)
-        return detail
-    }
-
-    /// The box set the movie `contentId` belongs to for the acting profile,
-    /// opened from `libraryId` when known. Nil when it is in none the viewer
-    /// sees, and without a request when the server does not advertise
-    /// `box_sets`.
-    func itemBoxSet(contentId: String, libraryId: Int?) async throws -> CatalogBoxSetDetail? {
-        let auth = try await detailReadAuth()
-        guard try await serverHasBoxSets(auth) else { return nil }
-        let detail: CatalogBoxSetDetail?
-        do {
-            detail = try await apiV2Client.catalogItemBoxSet(
-                id: contentId, libraryId: libraryId.map(String.init),
-                artwork: await artworkQuery(.detail), auth: auth
-            )
-        } catch let error as APIv2Error {
-            // A server with box sets from before this read.
-            switch error {
-            case .serverUpdateRequired, .httpStatus(404): detail = nil
-            case .problem(let problem) where problem.status == 404: detail = nil
-            default: throw error
-            }
-        }
-        try await requireCurrentOwner(auth)
-        return detail
-    }
-
-    /// The `box_sets` search capability of `auth`'s server, read with that
-    /// same auth so a server switch mid-read cannot file one server's answer
-    /// under another. Kept once the server says yes.
-    private func serverHasBoxSets(_ auth: CapturedOrdinaryRequestAuth) async throws -> Bool {
-        let serverId = auth.account.serverId
-        if boxSetServerIds.contains(serverId) { return true }
-        let supported = try await catalogSearchFeatures(auth: auth).boxSets
-        try await requireCurrentOwner(auth)
-        if supported { boxSetServerIds.insert(serverId) }
-        return supported
-    }
-
-    /// Box sets matching `query` for the acting profile, best match first.
-    func searchBoxSets(query: String, limit: Int) async throws -> [CatalogBoxSet] {
-        let auth = try await detailReadAuth()
-        let boxSets = try await apiV2Client.searchCatalogBoxSets(query: query, limit: limit, auth: auth)
-        guard await isCurrentOwner(auth) else { throw HTTPError.requestIdentityChanged }
-        return boxSets
-    }
-
-    /// Queue a provider refresh of the person. `non_retryable`: one dispatch,
-    /// never replayed; see ``APIv2Client/refreshPerson(id:auth:)``.
-    func refreshPerson(id: String) async throws {
-        try await apiV2Client.refreshPerson(id: id, auth: try await detailReadAuth())
-    }
-
-    /// Ask the server to look for trailers for a movie or series.
-    ///
-    /// Three expected outcomes, all decoded from a body: `202` +
-    /// `{"status":"queued"}` when a refresh started, `200` +
-    /// `{"status":"cooldown","next_allowed_at":…}` when the item was checked
-    /// too recently, and `200` + `{"status":"disabled"}` when remote videos
-    /// are switched off for every library holding the item. Problems (`409`,
-    /// `429` rate limit, …) and transport failures throw.
-    ///
-    /// The route is `non_retryable`: it is dispatched once, never replayed
-    /// after a token refresh, and a lost answer is reported rather than retried.
-    ///
-    /// There is no job id: observe completion by re-fetching item detail
-    /// until `videos` / `extras` change — see ``TrailerFetchCoordinator``.
-    func requestTrailersRefresh(contentId: String) async throws -> TrailerRefreshResponse {
-        try await apiV2Client.refreshTrailers(id: contentId, auth: try await detailReadAuth())
-    }
+    // Box sets / person refresh / trailers / theme music:
+    // MediaServerGate / SiloCatalogTransport
 
     // --- Libraries ---
 
     // --- Collections: reads + mutations via MediaServerGate / SiloCatalogTransport ---
-
-    // --- Theme music ---
-
-    func themeSongsCapability() async throws -> APIv2ThemeSongsCapability {
-        let auth = try await detailReadAuth()
-        let capability = try await apiV2Client.themeSongsCapability(auth: auth)
-        try await requireCurrentOwner(auth)
-        return capability
-    }
-
-    /// A fresh grant for one theme, listing what AVFoundation decodes so the
-    /// server converts the rest. A relative URL is this server's own audio
-    /// route; an absolute one is a proxy's origin and is used as given.
-    func themePlayback(ownerId: String, themeId: String) async throws -> ThemeMusicGrant {
-        let auth = try await detailReadAuth()
-        let formats = AppleDecodeCapabilities.themeAudioFormats.map {
-            APIv2ThemeAudioFormat(container: $0.container, audioCodec: $0.codec)
-        }
-        let wire = try await apiV2Client.themePlayback(ownerId: ownerId, themeId: themeId, accepting: formats, auth: auth)
-        try await requireCurrentOwner(auth)
-        guard let url = Self.themeAudioURL(wire.url, serverURL: await currentServerUrl()) else {
-            throw APIv2Error.unsupportedCatalogReadValue
-        }
-        return ThemeMusicGrant(url: url, isConverted: wire.delivery == "converted")
-    }
-
-    static func themeAudioURL(_ raw: String, serverURL: String) -> URL? {
-        if raw.hasPrefix("/") {
-            var base = serverURL
-            while base.hasSuffix("/") { base.removeLast() }
-            return URL(string: base + raw)
-        }
-        guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", url.host != nil else { return nil }
-        return url
-    }
 
     // --- Shuffle ---
 

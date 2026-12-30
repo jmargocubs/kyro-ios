@@ -9,14 +9,12 @@ final class BoxSetDetailViewModel {
     private(set) var detail: CatalogBoxSetDetail?
     private(set) var error: ErrorState?
 
-    private let api: SiloAPI
     /// Bumped by every load so an older answer never replaces a newer one.
     private var generation = 0
 
-    init(id: String, libraryId: Int, api: SiloAPI = .shared) {
+    init(id: String, libraryId: Int) {
         self.id = id
         self.libraryId = libraryId
-        self.api = api
     }
 
     /// Reads the box set. A reload over a shown box set (after playback, or
@@ -27,7 +25,7 @@ final class BoxSetDetailViewModel {
         generation += 1
         let myGeneration = generation
         do {
-            let fresh = try await api.boxSet(id: id, libraryId: libraryId)
+            let fresh = try await MediaServerGate.boxSet(id: id, libraryId: libraryId)
             guard myGeneration == generation, !Task.isCancelled else { return }
             detail = fresh
             error = nil

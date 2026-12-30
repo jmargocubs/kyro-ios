@@ -447,7 +447,7 @@ class SearchViewModel {
             let found: [CatalogBoxSet]
             do {
                 found = try await loadSearchFeatures().boxSets
-                    ? api.searchBoxSets(query: query, limit: boxSetLimit)
+                    ? MediaServerGate.searchBoxSets(query: query, limit: boxSetLimit)
                     : []
             } catch {
                 if !Task.isCancelled {

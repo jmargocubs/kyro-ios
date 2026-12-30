@@ -537,7 +537,7 @@ class ItemDetailViewModel {
         boxSetTask = Task { [weak self, libraryId] in
             let fresh: CatalogBoxSetDetail?
             do {
-                fresh = try await MediaServerGate.silo.itemBoxSet(contentId: contentId, libraryId: libraryId)
+                fresh = try await MediaServerGate.itemBoxSet(contentId: contentId, libraryId: libraryId)
             } catch {
                 return
             }
@@ -861,7 +861,7 @@ class ItemDetailViewModel {
             request: { [weak self] in
                 let contentId = try self?.pinnedTrailerFetchContentId()
                 guard let contentId else { throw ItemDetailViewModelError.noItemLoaded }
-                return try await MediaServerGate.silo.requestTrailersRefresh(contentId: contentId)
+                return try await MediaServerGate.requestTrailersRefresh(contentId: contentId)
             },
             fetchDetail: { [weak self, libraryId] in
                 let contentId = try self?.pinnedTrailerFetchContentId()
