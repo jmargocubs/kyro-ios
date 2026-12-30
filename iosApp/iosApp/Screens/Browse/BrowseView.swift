@@ -641,7 +641,7 @@ private class LibraryRecommendedViewModel {
             let incomplete: Bool
             if let mediaScope {
                 let scoped = try await mediaScope.refillSections(rows) { (row: ResolvedSection, cursor: APIv2CatalogContinuation?) in
-                    guard await MediaServerGate.silo.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
+                    guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
                     let page: CatalogListPage
                     if let cursor {
                         page = try await MediaServerGate.nextCatalogPage(cursor)
@@ -654,7 +654,7 @@ private class LibraryRecommendedViewModel {
                         query.limit = 100
                         page = try await MediaServerGate.catalogPage(query)
                     }
-                    guard await MediaServerGate.silo.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
+                    guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
                     return LibraryScopedPage(items: page.response.items.map { SectionItem(browseItem: $0) },
                                              next: page.continuation, startsOver: page.startsOver)
                 }
@@ -664,7 +664,7 @@ private class LibraryRecommendedViewModel {
                 loaded = rows
                 incomplete = false
             }
-            guard await MediaServerGate.silo.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
+            guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
             guard run == generation, !Task.isCancelled else { return }
             sections = loaded.filter(\.hasCards)
             scopeIncomplete = incomplete

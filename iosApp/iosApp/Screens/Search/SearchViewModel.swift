@@ -111,7 +111,6 @@ class SearchViewModel {
     private var searchTask: Task<Void, Never>?
     private var peopleTask: Task<Void, Never>?
     private var boxSetTask: Task<Void, Never>?
-    private let api: SiloAPI
     /// Only the Search screen shows people; pickers that reuse this model
     /// never ask for them.
     private let includesPeople: Bool
@@ -148,13 +147,11 @@ class SearchViewModel {
     private var generation = 0
 
     init(
-        api: SiloAPI = .shared,
         includesPeople: Bool = false,
         includesEpisodes: Bool = false,
         includesBoxSets: Bool = false,
         usesTitleRelevance: Bool = false
     ) {
-        self.api = api
         self.includesPeople = includesPeople
         self.includesEpisodes = includesEpisodes
         self.includesBoxSets = includesBoxSets
@@ -373,7 +370,9 @@ class SearchViewModel {
     /// share one request.
     private func loadSearchFeatures() async throws -> CatalogSearchFeatures {
         if let searchFeatures { return searchFeatures }
-        let task = searchFeaturesTask ?? Task { [api] in try await api.catalogSearchFeatures() }
+        let task = searchFeaturesTask ?? Task {
+            try await MediaServerGate.catalogSearchFeatures()
+        }
         searchFeaturesTask = task
         do {
             let features = try await task.value
@@ -413,7 +412,9 @@ class SearchViewModel {
     private func matchingPeople(for query: String, mediaScope: String?) async -> [Person] {
         do {
             guard try await loadSearchFeatures().peopleMediaScope else { return [] }
-            let results = try await api.searchPeople(query: query, mediaScope: mediaScope, limit: peopleLimit)
+            let results = try await MediaServerGate.searchPeople(
+                query: query, mediaScope: mediaScope, limit: peopleLimit
+            )
             #if os(iOS)
             return usesTitleRelevance ? results.rankedByMatch(query, title: \.name) : results
             #else

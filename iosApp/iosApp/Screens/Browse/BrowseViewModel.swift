@@ -97,7 +97,7 @@ class BrowseViewModel {
             try await StartupContentPrefetcher.fetchBrowseFirstPage(libraryId: $0, state: $1, mediaScope: $2)
         },
         readPage: @escaping PageRead = { try await MediaServerGate.catalogPage($0) },
-        readLetters: @escaping LettersRead = { try await MediaServerGate.silo.catalogLetters($0) }
+        readLetters: @escaping LettersRead = { try await MediaServerGate.catalogLetters($0) }
     ) {
         self.readFirstPage = readFirstPage
         self.readPage = readPage

@@ -22,26 +22,11 @@ final class TVLibraryGridViewModelTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func api(session: URLSession? = nil) async throws -> SiloAPI {
-        let name = "TVLibraryGridViewModelTests.\(UUID().uuidString)"
-        let suite = try XCTUnwrap(UserDefaults(suiteName: name))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
-        let tokens = TokenStore(keychain: SharedKeychain(service: name, accessGroup: nil),
-            defaults: SharedDefaults(suite: suite, standard: suite))
-        await tokens.switchActiveServer(serverId: "tv-grid-test")
-        await tokens.setServerUrl("https://tv-grid.example")
-        await tokens.setProfileId("profile-one")
-        let http = HTTPClient(session: session ?? stub.makeSession(), tokenStore: tokens)
-        // Its own capability, so sizing the artwork never reaches the shared client.
-        let capability = ImageSizeCapability(platformPrefersLargeImages: false) { throw URLError(.unsupportedURL) }
-        return SiloAPI(http: http, tokenStore: tokens, imageSizeCapability: capability)
-    }
-
     /// A grid opened over `ids` cached as the library's page 1. Nothing
     /// suspends between the cache write and the model's `init`, so the host
     /// app's own startup cannot clear the entry in between.
     private func cachedGrid(
-        _ ids: [String], libraryId: Int, hasMore: Bool, filter: CatalogFilterState = .none, api: SiloAPI
+        _ ids: [String], libraryId: Int, hasMore: Bool, filter: CatalogFilterState = .none
     ) throws -> TVLibraryGridViewModel {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -53,7 +38,7 @@ final class TVLibraryGridViewModelTests: XCTestCase {
         ResponseCache.shared.set(
             CatalogResponse(items: items, total: items.count, totalExact: true, hasMore: hasMore), for: key
         )
-        let model = TVLibraryGridViewModel(libraryId: libraryId, libraryType: "movies", initialFilter: filter, api: api)
+        let model = TVLibraryGridViewModel(libraryId: libraryId, libraryType: "movies", initialFilter: filter)
         XCTAssertEqual(model.items.map(\.contentId), ids, "the cached page shows before any request")
         return model
     }
@@ -70,7 +55,7 @@ final class TVLibraryGridViewModelTests: XCTestCase {
 
     func testCachedFirstPageIsRefetchedWhenTheGridOpens() async throws {
         stub.reply(page(["movie:new", "movie:old"]))
-        let model = try cachedGrid(["movie:old"], libraryId: 990_101, hasMore: false, api: try await api())
+        let model = try cachedGrid(["movie:old"], libraryId: 990_101, hasMore: false)
 
         await model.loadInitial()
 
@@ -81,7 +66,7 @@ final class TVLibraryGridViewModelTests: XCTestCase {
 
     func testCachedPageStaysUpWhileItIsRefetched() async throws {
         stub.reply(page(["movie:new", "movie:old"]))
-        let model = try cachedGrid(["movie:old"], libraryId: 990_104, hasMore: false, api: try await api())
+        let model = try cachedGrid(["movie:old"], libraryId: 990_104, hasMore: false)
         // A watched or favorite change drops the cached library pages.
         ResponseCache.shared.remove(try XCTUnwrap(cacheKeys.last))
         stub.hold()
@@ -110,9 +95,10 @@ final class TVLibraryGridViewModelTests: XCTestCase {
             return .json(otherTitle)
         }
         handler.route(StubURLProtocol.any) { _ in .json(noTitles) }
+        SiloWireHTTP.sessionOverride = handler.makeSession()
+        addTeardownBlock { SiloWireHTTP.sessionOverride = nil }
         let model = try cachedGrid(
-            ["movie:old"], libraryId: 990_105, hasMore: false, filter: filter,
-            api: try await api(session: handler.makeSession())
+            ["movie:old"], libraryId: 990_105, hasMore: false, filter: filter
         )
 
         let refresh = Task { await model.loadInitial() }
@@ -127,7 +113,7 @@ final class TVLibraryGridViewModelTests: XCTestCase {
 
     func testLivePagedListIsLeftAloneWhenTheGridReappears() async throws {
         stub.sequence([page(["movie:a"], nextCursor: "cursor-2"), page(["movie:b"])])
-        let model = try cachedGrid(["movie:old"], libraryId: 990_102, hasMore: true, api: try await api())
+        let model = try cachedGrid(["movie:old"], libraryId: 990_102, hasMore: true)
         await model.loadInitial()
         await model.loadMoreIfNeeded()
         XCTAssertEqual(model.items.map(\.contentId), ["movie:a", "movie:b"])
@@ -141,7 +127,7 @@ final class TVLibraryGridViewModelTests: XCTestCase {
 
     func testFailedRefreshKeepsTheCachedPageAndIsTriedAgain() async throws {
         stub.fail()
-        let model = try cachedGrid(["movie:old"], libraryId: 990_103, hasMore: false, api: try await api())
+        let model = try cachedGrid(["movie:old"], libraryId: 990_103, hasMore: false)
 
         await model.loadInitial()
 

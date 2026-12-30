@@ -44,7 +44,6 @@ final class TVLibraryGridViewModel {
     private let sendsType: Bool
     private static let pageSize = 100
 
-    private let api: SiloAPI
     /// Where the next page starts; `nil` before the live page 1 arrives and
     /// after the last page. A cached page 1 has no continuation.
     private var continuation: APIv2CatalogContinuation?
@@ -61,10 +60,8 @@ final class TVLibraryGridViewModel {
         libraryId: Int,
         libraryType: String,
         mediaScope: LibraryVideoScope? = nil,
-        initialFilter: CatalogFilterState = .none,
-        api: SiloAPI = .shared
+        initialFilter: CatalogFilterState = .none
     ) {
-        self.api = api
         self.libraryId = libraryId
         self.mediaScope = mediaScope
         self.mediaType = BrowseMediaType.from(libraryType: mediaScope?.rawValue ?? libraryType)
@@ -295,7 +292,9 @@ final class TVLibraryGridViewModel {
             }
 
             // Discard if another reload superseded us while we awaited.
-            guard await api.isCurrentOwner(page.auth) else { throw HTTPError.requestIdentityChanged }
+            guard await TokenStore.shared.currentOrdinaryRequestAuth(matchingIdentityOf: page.auth) != nil else {
+                throw HTTPError.requestIdentityChanged
+            }
             guard myGeneration == generation, !Task.isCancelled else { return }
 
             if startsOver || page.startsOver {

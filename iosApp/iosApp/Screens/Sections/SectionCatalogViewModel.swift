@@ -14,15 +14,13 @@ final class SectionCatalogViewModel {
     private(set) var hasMore = true
     private(set) var totalItems: Int?
 
-    private let api: SiloAPI
     private let tokens: TokenStore
     private var target: SectionCatalogTarget?
     private var owner: CapturedOrdinaryRequestAuth?
     private var continuation: APIv2CatalogContinuation?
     private var generation = 0
 
-    init(api: SiloAPI = .shared, tokens: TokenStore = .shared) {
-        self.api = api
+    init(tokens: TokenStore = .shared) {
         self.tokens = tokens
     }
 
@@ -76,7 +74,7 @@ final class SectionCatalogViewModel {
                 }
                 // Every page, so a profile switch stops the read before it
                 // follows the continuation.
-                let stillOwnsRequest = await api.isCurrentOwner(requestOwner)
+                let stillOwnsRequest = await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: requestOwner) != nil
                 guard requestGeneration == generation, !Task.isCancelled else { return }
                 guard stillOwnsRequest else { throw HTTPError.requestIdentityChanged }
                 if page.startsOver {
@@ -104,7 +102,7 @@ final class SectionCatalogViewModel {
             var error = error
             // A failure read for a profile that is no longer active says
             // nothing about this row for the current one.
-            if let owner, !(await api.isCurrentOwner(owner)) {
+            if let owner, await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: owner) == nil {
                 guard requestGeneration == generation, !Task.isCancelled else { return }
                 error = HTTPError.requestIdentityChanged
             }

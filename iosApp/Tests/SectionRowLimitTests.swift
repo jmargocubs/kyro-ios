@@ -41,11 +41,10 @@ final class SectionRowLimitTests: XCTestCase {
         guard let auth = await tokens.captureOrdinaryRequestAuth() else {
             throw HTTPError.requestIdentityChanged
         }
-        let artwork = await api.artworkQuery(.home)
         let serverID = await tokens.getActiveServerId()
         let itemLimit = support.itemLimit(serverID: serverID)
         do {
-            let read = try await api.apiV2Client.homeSections(artwork: artwork, itemLimit: itemLimit, auth: auth)
+            let read = try await api.apiV2Client.homeSections(artwork: [:], itemLimit: itemLimit, auth: auth)
             return SectionRowLimit.capped(read.response)
         } catch where SectionRowLimit.isUnsupportedItemLimit($0) {
             support.record(nil, serverID: serverID)
@@ -104,16 +103,24 @@ final class SectionRowLimitTests: XCTestCase {
     func testProbeRecordsTheAdvertisedMaximum() async throws {
         let stub = APIv2TestStub()
         let support = support()
-        let (api, _) = try await client(stub: stub, support: support)
+        let (api, tokens) = try await client(stub: stub, support: support)
         stub.sequence(path: "/api/v2/home/capabilities", [
             .json(200, #"{"revision":"r1","state":"available","allowed":true,"section_item_limit_max":100}"#),
             .json(200, #"{"revision":"r2","state":"available","allowed":true}"#),
         ])
 
-        await support.refresh(api: api)
+        let probe: @Sendable () async throws -> (serverID: String, max: Int?) = {
+            guard let auth = await tokens.captureOrdinaryRequestAuth() else {
+                throw HTTPError.requestIdentityChanged
+            }
+            let caps = try await api.apiV2Client.homeCapabilities(auth: auth)
+            return (auth.account.serverId, caps.sectionItemLimitMax)
+        }
+
+        await support.refresh(probe: probe)
         XCTAssertEqual(support.itemLimit(serverID: Self.serverID), 20)
 
-        await support.refresh(api: api)
+        await support.refresh(probe: probe)
         XCTAssertNil(support.itemLimit(serverID: Self.serverID))
     }
 }

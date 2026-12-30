@@ -18,15 +18,9 @@ final class RatingSourcesStore {
     /// profile switch discards its result.
     private var generation = 0
 
-    private let api: SiloAPI
-
-    init(api: SiloAPI = .shared) {
-        self.api = api
-    }
-
     func refresh() async {
         let gen = generation
-        let probed = try? await api.shownRatingSources()
+        let probed = try? await MediaServerGate.shownRatingSources()
         guard gen == generation else { return }
         if let probed { shown = probed }
     }

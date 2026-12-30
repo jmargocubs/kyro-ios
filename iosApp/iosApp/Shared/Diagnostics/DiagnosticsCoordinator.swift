@@ -452,7 +452,7 @@ actor DiagnosticsCoordinator {
         }
 
         async let statusRequest = siloAPI.apiV2Client.diagnosticsCapabilities()
-        async let userRequest = siloAPI.currentUser()
+        async let userRequest = SiloCatalogTransport.shared.currentUser()
         let (status, user) = try await (statusRequest, userRequest)
         // Re-check the *stable* identity after the awaits: the active server
         // registry id plus the freshly fetched account user id. Comparing
@@ -523,7 +523,7 @@ actor DiagnosticsCoordinator {
         }
 
         async let capabilitiesRequest = hostedAPI.capabilities()
-        async let currentUserRequest = siloAPI.currentUser()
+        async let currentUserRequest = SiloCatalogTransport.shared.currentUser()
         let (capabilities, user) = try await (capabilitiesRequest, currentUserRequest)
         guard statusRefreshEpoch.isCurrent(requestGeneration, destination: .hosted),
               requestServerRegistryID == ServerRegistry.activeServerIDSnapshot,
@@ -1669,7 +1669,7 @@ actor DiagnosticsCoordinator {
         }
         let serverRegistryID = requestCredentialIdentity.serverId
 
-        if let user = try? await siloAPI.currentUser(),
+        if let user = try? await SiloCatalogTransport.shared.currentUser(),
            Self.hostedCredentialIdentityMatches(
                expected: requestCredentialIdentity,
                current: await TokenStore.shared.refreshAccountIdentity(),

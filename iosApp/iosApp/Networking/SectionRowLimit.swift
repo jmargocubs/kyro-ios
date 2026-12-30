@@ -101,8 +101,12 @@ final class SectionItemLimitSupport: Sendable {
     }
 
     /// Re-read the active server's capability.
-    func refresh(api: SiloAPI = .shared) async {
-        guard let probe = try? await api.homeSectionItemLimitMax() else { return }
-        record(probe.max, serverID: probe.serverID)
+    func refresh(
+        probe: @escaping @Sendable () async throws -> (serverID: String, max: Int?) = {
+            try await SiloCatalogTransport.shared.homeSectionItemLimitMax()
+        }
+    ) async {
+        guard let result = try? await probe() else { return }
+        record(result.max, serverID: result.serverID)
     }
 }

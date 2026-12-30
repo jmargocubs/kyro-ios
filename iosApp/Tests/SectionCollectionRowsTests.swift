@@ -38,8 +38,7 @@ final class SectionCollectionRowsTests: XCTestCase {
         guard let auth = await tokens.captureOrdinaryRequestAuth() else {
             throw HTTPError.requestIdentityChanged
         }
-        let artwork = await api.artworkQuery(.home)
-        let read = try await api.apiV2Client.homeSections(artwork: artwork, auth: auth)
+        let read = try await api.apiV2Client.homeSections(artwork: [:], auth: auth)
         return APIv2HomeSectionsRead(auth: read.auth, response: SectionRowLimit.capped(read.response))
     }
 

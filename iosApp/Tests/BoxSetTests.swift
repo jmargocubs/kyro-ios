@@ -201,11 +201,11 @@ final class BoxSetTests: XCTestCase {
 
     /// A Search screen model on a server that does or does not advertise
     /// `box_sets`. No library list is cached: the capability alone decides.
-    private func searchModel(_ api: SiloAPI, serverHasBoxSets: Bool) -> SearchViewModel {
+    private func searchModel(serverHasBoxSets: Bool) -> SearchViewModel {
         let flag = serverHasBoxSets ? #","box_sets":true"# : ""
         stub.reply(path: "/api/v2/catalog/search/capabilities", 200,
                    #"{"revision":"r","state":"available","allowed":true\#(flag)}"#)
-        let model = SearchViewModel(api: api, includesBoxSets: true)
+        let model = SearchViewModel(includesBoxSets: true)
         model.query = "potter"
         return model
     }
@@ -224,7 +224,7 @@ final class BoxSetTests: XCTestCase {
         let api = try await catalogClient().api
         stub.reply(path: Self.boxSetSearchPath, 200, #"{"items":[\#(harryPotter)]}"#)
         stub.reply(path: Self.catalogPath, 200, #"{"items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: false))],"page":{"has_more":false},"total":1,"total_exact":true}"#)
-        let model = searchModel(api, serverHasBoxSets: true)
+        let model = searchModel(serverHasBoxSets: true)
 
         await model.performSearch()
         await waitForBoxSets(model)
@@ -238,7 +238,7 @@ final class BoxSetTests: XCTestCase {
     func testServerWithoutBoxSetsNeverAsks() async throws {
         let api = try await catalogClient().api
         stub.reply(path: Self.catalogPath, 200, #"{"items":[],"page":{"has_more":false},"total":0,"total_exact":true}"#)
-        let model = searchModel(api, serverHasBoxSets: false)
+        let model = searchModel(serverHasBoxSets: false)
 
         await model.performSearch()
         await waitForBoxSets(model)
@@ -254,7 +254,7 @@ final class BoxSetTests: XCTestCase {
             .json(200, #"{"items":[]}"#),
         ])
         stub.reply(path: Self.catalogPath, 200, #"{"items":[],"page":{"has_more":false},"total":0,"total_exact":true}"#)
-        let model = searchModel(api, serverHasBoxSets: true)
+        let model = searchModel(serverHasBoxSets: true)
         await model.performSearch()
         await waitForBoxSets(model)
         XCTAssertEqual(model.boxSets.map(\.id), ["1241"])
@@ -279,7 +279,7 @@ final class BoxSetTests: XCTestCase {
     func testSeriesSearchLeavesBoxSetsOut() async throws {
         let api = try await catalogClient().api
         stub.reply(path: Self.catalogPath, 200, #"{"items":[],"page":{"has_more":false},"total":0,"total_exact":true}"#)
-        let model = searchModel(api, serverHasBoxSets: true)
+        let model = searchModel(serverHasBoxSets: true)
         model.selectedMediaType = .series
 
         await model.performSearch()
@@ -293,7 +293,7 @@ final class BoxSetTests: XCTestCase {
         let api = try await catalogClient().api
         stub.reply(path: Self.boxSetSearchPath, 404, notFound)
         stub.reply(path: Self.catalogPath, 200, #"{"items":[\#(movie("hp1", "Philosopher's Stone", year: 2001, played: false))],"page":{"has_more":false},"total":1,"total_exact":true}"#)
-        let model = searchModel(api, serverHasBoxSets: true)
+        let model = searchModel(serverHasBoxSets: true)
 
         await model.performSearch()
         await waitForBoxSets(model)
