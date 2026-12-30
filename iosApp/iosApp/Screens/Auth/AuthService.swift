@@ -211,7 +211,8 @@ final class AuthService: @unchecked Sendable {
             url: normalized,
             fetchedName: fetchedName,
             lastUsedAt: Date(),
-            verifiedServerId: verifiedServerId
+            verifiedServerId: verifiedServerId,
+            serverKind: .silo
         )
         // The candidate has answered, so a cancellation from here on is too
         // late: saving it and making it active run in a task of their own and

@@ -15,7 +15,7 @@ struct AppleDeviceIdentity: Sendable {
     /// metadata (`iOS`, `tvOS`, `macOS`), while this intentionally groups
     /// interchangeable form factors across operating systems.
     let clientFamily: String
-    /// Product name the server shows in admin Activity (e.g. `Silo Apple TV`).
+    /// Product name the server shows in admin Activity (e.g. `Kyro Apple TV`).
     /// Deliberately human-facing and stable per product, not per device.
     let clientName: String
     /// `CFBundleShortVersionString` (marketing version), or `unknown`.
