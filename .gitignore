@@ -77,6 +77,7 @@ docs/tvos-player/*
 !docs/release/
 !docs/*-api-v2.md
 !docs/aether-forward-only-resume.md
+!docs/CLEANROOM-CLIENT-REPORT.md
 !docs/livetv/
 docs/livetv/*
 !docs/livetv/epg-cache-format.md
