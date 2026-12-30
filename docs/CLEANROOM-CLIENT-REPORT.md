@@ -19,6 +19,69 @@ Silo-derived.
 
 ---
 
+## Round 4 — personal lists + similar rails onto Kyro gate (delete cold APIv2)
+
+### Inventory (measured at HEAD `967c314c`)
+
+Classification unchanged from Round 3 (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **378,381** |
+| **silo_derived** | **929 files / 301,381 lines (79.7%)** |
+| **jon_original** | **206 files / 77,000 lines (20.3%)** |
+| Round 4 HEAD | `967c314c` |
+| `Networking/` still Silo-derived | **122 files / 33,107 lines** (−2 files vs Round 3) |
+| Files with `MediaServerGate.silo` | **55** (−3 vs Round 3) |
+| Files with literal `SiloAPI.shared` | **4** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~80% of app Swift lines. Round 4 does **not** claim license-free or “not a
+fork.” Screens under `Screens/` remain classified `silo_derived` even when their
+fetch path uses the clean-room gate; progress shows mainly as deleted
+`Networking/` surface and fewer `MediaServerGate.silo` call sites.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Favorites / Watchlist UI | Load via `MediaServerGate.favoriteItems()` / `watchlistItems()` → `KyroMediaItem` |
+| Phone + tvOS Similar rails | `MediaServerGate.similarItems` → `KyroMediaItem` / `SimilarPosterItem` |
+| Wire/domain expansion | Overlay + thumbhash + ratings on `SiloWireCatalogItem` / `KyroMediaItem` |
+| **Deleted** | `SiloAPI.favorites` / `watchlist` / `recommendationsSimilar` |
+| **Deleted** | `APIv2Client.similarCards`, `APIv2Client+PersonalLists.swift`, `APIv2PersonalListModels.swift` |
+| Tests | Personal-list + similar coverage moved to wire decode / remaining discover paths |
+
+### Build evidence (Round 4)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — `CODE_SIGNING_ALLOWED=NO` generic iOS → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r4-personal-build.log`) |
+| DerivedData cleanup | Removed Kyro iOS `Build/Products` + `Intermediates.noindex` after verify (~2 GiB freed with tvOS cleanup) |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Migrate home / libraries / search / detail off `MediaServerGate.silo` onto
+   `MediaServerGate` / `KyroMediaItem` (still the largest remaining catalog
+   consumers: Browse, ItemDetail, StartupContentPrefetcher, Search).
+2. Delete cold `SiloAPI` catalog / home / detail methods and shrink `APIv2Catalog*`
+   once those call sites go cold.
+3. Clean-room auth / login / token refresh (`TokenStore` + `HTTPClient` still
+   Silo-derived).
+4. Playback prepare / progress (`/api/v2/playback/*`, `/api/v2/watch/*`).
+5. Live TV contracts behind capability flags.
+6. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 3 — derived inventory + first clean-room networking slice
 
 ### Inventory (measured on working tree / post-commit HEAD)
