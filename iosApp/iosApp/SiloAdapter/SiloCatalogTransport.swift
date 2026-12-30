@@ -60,6 +60,39 @@ actor SiloCatalogTransport {
         return response.sections
     }
 
+    /// Full Home document (OpenAPI `/api/v2/home/sections`) with artwork
+    /// sizing + row cap. Used by Home UI until rows are `KyroHomeRow`-native.
+    func homeSectionsDocument() async throws -> SectionsResponse {
+        let wireSession = try await session(requiresProfile: true)
+        var query = await ImageSizeCapability.shared.requestQueryForImageRequest(.home)
+        let serverID = await tokens.getActiveServerId()
+        let sentItemLimit = SectionItemLimitSupport.shared.itemLimit(serverID: serverID)
+        if let itemLimit = sentItemLimit {
+            query["item_limit"] = String(itemLimit)
+        }
+        do {
+            let response = try await SiloWireHTTP.getSectionsResponse(
+                "/api/v2/home/sections",
+                query: query,
+                session: wireSession
+            )
+            return SectionRowLimit.capped(response)
+        } catch let error as SiloWireHTTPError {
+            // Older / downgraded servers reject `item_limit` with HTTP 422.
+            guard case .badStatus(let code, _) = error, code == 422, sentItemLimit != nil else {
+                throw error
+            }
+            SectionItemLimitSupport.shared.record(nil, serverID: serverID)
+            let retry = await ImageSizeCapability.shared.requestQueryForImageRequest(.home)
+            let response = try await SiloWireHTTP.getSectionsResponse(
+                "/api/v2/home/sections",
+                query: retry,
+                session: wireSession
+            )
+            return SectionRowLimit.capped(response)
+        }
+    }
+
     func catalogItem(id: String) async throws -> SiloWireCatalogItemDetail {
         let escaped = pathSegment(id)
         return try await SiloWireHTTP.get(
@@ -69,13 +102,21 @@ actor SiloCatalogTransport {
     }
 
     func search(query: String, limit: Int) async throws -> [SiloWireCatalogItem] {
-        let body = SiloWireCatalogQueryBody(q: query, limit: limit)
-        let page: SiloWireCatalogItemPage = try await SiloWireHTTP.postJSON(
+        try await searchPage(query: query, type: nil, limit: limit, cursor: nil).items
+    }
+
+    func searchPage(
+        query: String,
+        type: String?,
+        limit: Int,
+        cursor: String?
+    ) async throws -> SiloWireCatalogSearchPage {
+        let body = SiloWireCatalogQueryBody(q: query, limit: limit, type: type, cursor: cursor)
+        return try await SiloWireHTTP.postJSON(
             "/api/v2/catalog/query",
             body: body,
             session: try await session(requiresProfile: true)
         )
-        return page.items
     }
 
     func similarItems(id: String, limit: Int) async throws -> [SiloWireCatalogItem] {

@@ -20,7 +20,7 @@ final class SectionCollectionRowsTests: XCTestCase {
 
     // MARK: - Wire
 
-    private func client(stub: APIv2TestStub) async throws -> SiloAPI {
+    private func client(stub: APIv2TestStub) async throws -> (SiloAPI, TokenStore) {
         let name = "SectionCollectionRowsTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
@@ -30,16 +30,26 @@ final class SectionCollectionRowsTests: XCTestCase {
         await tokens.setServerUrl("https://home.example")
         await tokens.setProfileId("profile-one")
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
-        return SiloAPI(http: http, tokenStore: tokens)
+        return (SiloAPI(http: http, tokenStore: tokens), tokens)
+    }
+
+
+    private func readHomeSections(_ api: SiloAPI, tokens: TokenStore) async throws -> APIv2HomeSectionsRead {
+        guard let auth = await tokens.captureOrdinaryRequestAuth() else {
+            throw HTTPError.requestIdentityChanged
+        }
+        let artwork = await api.artworkQuery(.home)
+        let read = try await api.apiV2Client.homeSections(artwork: artwork, auth: auth)
+        return APIv2HomeSectionsRead(auth: read.auth, response: SectionRowLimit.capped(read.response))
     }
 
     func testHomeReadKeepsBothCollectionCardsInOrder() async throws {
         let stub = APIv2TestStub()
-        let api = try await client(stub: stub)
+        let (api, tokens) = try await client(stub: stub)
         stub.reply(path: "/api/v2/home/sections", 200,
                    #"{"sections":[\#(Self.franchisesJSON),\#(Self.titleRowJSON)]}"#)
 
-        let read = try await api.homeSections()
+        let read = try await readHomeSections(api, tokens: tokens)
 
         XCTAssertEqual(read.sections.map(\.id), ["franchises", "recent"])
         let row = read.sections[0]
@@ -72,12 +82,12 @@ final class SectionCollectionRowsTests: XCTestCase {
 
     func testRelativeCollectionPosterResolvesAgainstTheServer() async throws {
         let stub = APIv2TestStub()
-        let api = try await client(stub: stub)
+        let (api, tokens) = try await client(stub: stub)
         let path = "/api/v2/artwork/collections/c%2F1.jpg?exp=1&sig=a%2Bb"
         stub.reply(path: "/api/v2/home/sections", 200,
                    #"{"sections":[{"id":"mine","section_type":"collection_posters","title":"Mine","items":[],"collections":[{"id":"c-1","source":"user","title":"Mine","poster_url":"\#(path)","item_count":1}]}]}"#)
 
-        let read = try await api.homeSections()
+        let read = try await readHomeSections(api, tokens: tokens)
 
         XCTAssertEqual(read.sections.first?.collections.first?.posterUrl, "https://home.example" + path)
     }

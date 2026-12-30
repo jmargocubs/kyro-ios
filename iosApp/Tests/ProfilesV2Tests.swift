@@ -58,7 +58,8 @@ final class ProfilesV2Tests: XCTestCase {
             ]}
             """)
 
-        let response = try await api.libraries()
+        let rows = try await api.apiV2Client.userLibraries()
+        let response = LibrariesResponse(libraries: try rows.map(Library.init(v2:)))
 
         XCTAssertEqual(response.libraries.map(\.id), [1, 8])
         XCTAssertEqual(response.libraries.map(\.sortOrder), [0, 2])
@@ -70,7 +71,8 @@ final class ProfilesV2Tests: XCTestCase {
         let api = try await api()
         stub.reply(200, #"{"items":[{"id":"lib-a","name":"Movies","type":"movies","sort_order":0}]}"#)
         do {
-            _ = try await api.libraries()
+            let rows = try await api.apiV2Client.userLibraries()
+            _ = LibrariesResponse(libraries: try rows.map(Library.init(v2:)))
             XCTFail("A library the app cannot address must fail the read, not vanish from it")
         } catch APIv2Error.unsupportedCatalogReadValue { }
     }
@@ -79,7 +81,7 @@ final class ProfilesV2Tests: XCTestCase {
         let api = try await api()
         stub.reply(503, Self.problem("dependency_unavailable", status: 503, detail: "Try later"))
         do {
-            _ = try await api.libraries()
+            _ = try await api.apiV2Client.userLibraries()
             XCTFail("A failed read must throw, never read as an empty list")
         } catch APIv2Error.problem(let problem) {
             XCTAssertEqual(problem.status, 503)

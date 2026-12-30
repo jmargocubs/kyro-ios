@@ -138,8 +138,11 @@ class SearchViewModel {
         category: "Search"
     )
     /// Where the next page of the current results starts; `nil` after the
-    /// last page. A new search replaces it.
-    private var continuation: APIv2CatalogContinuation?
+    /// last page. A new search replaces it. Opaque cursor from clean-room
+    /// `MediaServerGate.searchPage`.
+    private var continuation: String?
+    /// Media type used for the in-flight / last title search (needed to page).
+    private var continuationType: String?
     /// Bumped by every new search so a load-more for the previous results
     /// cannot append to (or hand its continuation to) the new ones.
     private var generation = 0
@@ -245,29 +248,35 @@ class SearchViewModel {
         error = nil
 
         do {
-            let page: CatalogListPage
+            let mediaType: String?
+            let page: KyroCatalogPage
             if let nextPage {
-                page = try await api.nextCatalogPage(nextPage)
+                mediaType = continuationType
+                page = try await MediaServerGate.searchPage(
+                    query: trimmed, type: mediaType, limit: pageSize, cursor: nextPage
+                )
             } else {
-                let mediaType = try await mediaScope()
+                mediaType = try await mediaScope()
                 guard !Task.isCancelled, myGeneration == generation else { return }
                 startPeopleSearch(for: trimmed, mediaScope: mediaType, generation: myGeneration)
                 startBoxSetSearch(for: trimmed, generation: myGeneration)
-                page = try await api.catalogPage(.search(trimmed, type: mediaType, limit: pageSize))
+                page = try await MediaServerGate.searchPage(
+                    query: trimmed, type: mediaType, limit: pageSize, cursor: nil
+                )
+                continuationType = mediaType
             }
             guard !Task.isCancelled, myGeneration == generation else { return }
-            let response = page.response
-            let replacing = reset || page.startsOver
-            if replacing {
-                usesServerTitleOrder = CatalogSearchOrderPolicy.prefersServerOrder(page.searchDiagnostics)
-            }
+            let cards = page.items.map(SiloDomainMapping.legacyBrowseCard(from:))
+            let replacing = reset
+            // Clean-room search page has no server diagnostics yet; keep local ranking.
+            usesServerTitleOrder = false
 
             #if os(iOS)
             let applyLocalTitleRanking = usesTitleRelevance && !usesServerTitleOrder
             if applyLocalTitleRanking {
                 if replacing { results = []; resultRanks = [:] }
                 let term = KyroSearchMatch.normalize(trimmed)
-                for item in response.items where resultRanks[item.contentId] == nil {
+                for item in cards where resultRanks[item.contentId] == nil {
                     let match = KyroSearchMatch.relevance(
                         title: item.title,
                         alternateTitles: (item.alternateTitles ?? []) + [item.originalTitle].compactMap { $0 },
@@ -279,22 +288,22 @@ class SearchViewModel {
                 }
                 results = results.rankedByRelevance { resultRanks[$0.contentId] ?? .none }
             } else {
-                appendServerResults(response.items, replacing: replacing)
+                appendServerResults(cards, replacing: replacing)
             }
             #else
             let applyLocalTitleRanking = false
-            appendServerResults(response.items, replacing: replacing)
+            appendServerResults(cards, replacing: replacing)
             #endif
 
-            continuation = page.continuation
+            continuation = page.cursor
             if applyLocalTitleRanking {
                 total = results.count
                 totalExact = true
             } else {
-                total = response.total ?? results.count
-                totalExact = response.totalExact != false
+                total = page.total ?? results.count
+                totalExact = page.totalExact
             }
-            hasMore = page.continuation != nil
+            hasMore = page.cursor != nil
             hasSearched = true
         } catch let err {
             guard !Task.isCancelled, myGeneration == generation else { return }
@@ -311,6 +320,7 @@ class SearchViewModel {
                 totalExact = true
                 hasMore = false
                 continuation = nil
+                continuationType = nil
                 hasSearched = true
             }
         }
@@ -474,5 +484,6 @@ class SearchViewModel {
         total = 0
         totalExact = true
         continuation = nil
+        continuationType = nil
     }
 }

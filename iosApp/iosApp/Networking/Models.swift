@@ -1685,7 +1685,7 @@ struct Library: Codable, Identifiable, Hashable {
 }
 
 /// The viewer's supported libraries, built from `GET /api/v2/user/libraries`
-/// by `SiloAPI.libraries()`. Not a wire model; the v2 rows are
+/// by `MediaServerGate.librariesList()`. Not a wire model; the v2 rows are
 /// `APIv2UserLibrary`.
 struct LibrariesResponse: Codable {
     let libraries: [Library]

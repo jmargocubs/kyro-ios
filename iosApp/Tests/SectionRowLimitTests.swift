@@ -19,7 +19,7 @@ final class SectionRowLimitTests: XCTestCase {
         SectionItemLimitSupport(memory: .init(load: { _ in nil }, save: { _, _ in }))
     }
 
-    private func client(stub: APIv2TestStub, support: SectionItemLimitSupport) async throws -> SiloAPI {
+    private func client(stub: APIv2TestStub, support: SectionItemLimitSupport) async throws -> (SiloAPI, TokenStore) {
         let name = "SectionRowLimitTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
@@ -29,21 +29,39 @@ final class SectionRowLimitTests: XCTestCase {
         await tokens.setServerUrl("https://rows.example")
         await tokens.setProfileId("profile-one")
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
-        return SiloAPI(http: http, tokenStore: tokens, sectionItemLimitSupport: support)
+        return (SiloAPI(http: http, tokenStore: tokens, sectionItemLimitSupport: support), tokens)
     }
 
     private func sectionReads(_ stub: APIv2TestStub) -> [StubURLProtocol.Request] {
         stub.requests.filter { $0.path == Self.sectionsPath }
     }
 
+
+    private func readHomeSections(_ api: SiloAPI, tokens: TokenStore, support: SectionItemLimitSupport) async throws -> SectionsResponse {
+        guard let auth = await tokens.captureOrdinaryRequestAuth() else {
+            throw HTTPError.requestIdentityChanged
+        }
+        let artwork = await api.artworkQuery(.home)
+        let serverID = await tokens.getActiveServerId()
+        let itemLimit = support.itemLimit(serverID: serverID)
+        do {
+            let read = try await api.apiV2Client.homeSections(artwork: artwork, itemLimit: itemLimit, auth: auth)
+            return SectionRowLimit.capped(read.response)
+        } catch where SectionRowLimit.isUnsupportedItemLimit($0) {
+            support.record(nil, serverID: serverID)
+            let read = try await api.apiV2Client.homeSections(artwork: artwork, itemLimit: nil, auth: auth)
+            return SectionRowLimit.capped(read.response)
+        }
+    }
+
     func testAdvertisingServerIsAskedForShortRows() async throws {
         let stub = APIv2TestStub()
         let support = support()
         support.record(100, serverID: Self.serverID)
-        let api = try await client(stub: stub, support: support)
+        let (api, tokens) = try await client(stub: stub, support: support)
         stub.reply(path: Self.sectionsPath, 200, Self.sectionsJSON)
 
-        let read = try await api.homeSections()
+        let read = try await readHomeSections(api, tokens: tokens, support: support)
 
         XCTAssertEqual(sectionReads(stub).map { $0.query["item_limit"] }, ["20"])
         XCTAssertEqual(read.sections.first?.items.count, 20)
@@ -52,10 +70,11 @@ final class SectionRowLimitTests: XCTestCase {
 
     func testOtherServersGetNoParameterAndRowsStillStopAtTwenty() async throws {
         let stub = APIv2TestStub()
-        let api = try await client(stub: stub, support: support())
+        let support = support()
+        let (api, tokens) = try await client(stub: stub, support: support)
         stub.reply(path: Self.sectionsPath, 200, Self.sectionsJSON)
 
-        let read = try await api.homeSections()
+        let read = try await readHomeSections(api, tokens: tokens, support: support)
 
         XCTAssertEqual(sectionReads(stub).count, 1)
         XCTAssertNil(sectionReads(stub).first?.query["item_limit"])
@@ -69,13 +88,13 @@ final class SectionRowLimitTests: XCTestCase {
         let stub = APIv2TestStub()
         let support = support()
         support.record(100, serverID: Self.serverID)
-        let api = try await client(stub: stub, support: support)
+        let (api, tokens) = try await client(stub: stub, support: support)
         stub.sequence(path: Self.sectionsPath, [
             .json(422, Self.unknownParameterJSON),
             .json(200, Self.sectionsJSON),
         ])
 
-        let read = try await api.homeSections()
+        let read = try await readHomeSections(api, tokens: tokens, support: support)
 
         XCTAssertEqual(sectionReads(stub).map { $0.query["item_limit"] }, ["20", nil])
         XCTAssertEqual(read.sections.first?.items.count, 20)
@@ -85,7 +104,7 @@ final class SectionRowLimitTests: XCTestCase {
     func testProbeRecordsTheAdvertisedMaximum() async throws {
         let stub = APIv2TestStub()
         let support = support()
-        let api = try await client(stub: stub, support: support)
+        let (api, _) = try await client(stub: stub, support: support)
         stub.sequence(path: "/api/v2/home/capabilities", [
             .json(200, #"{"revision":"r1","state":"available","allowed":true,"section_item_limit_max":100}"#),
             .json(200, #"{"revision":"r2","state":"available","allowed":true}"#),

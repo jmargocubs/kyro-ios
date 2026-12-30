@@ -162,7 +162,7 @@ struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
     }
 
     func libraries(owner: SettingsBackupRemoteOwner) async throws -> [BackupLibraryIdentity] {
-        let result = try await api.libraries().libraries.map {
+        let result = try await MediaServerGate.librariesList().libraries.map {
             BackupLibraryIdentity(id: $0.id, name: $0.name, type: $0.type)
         }
         guard (try await self.owner()).scope == owner.scope else { throw SettingsBackupRemoteError.changedOwner }

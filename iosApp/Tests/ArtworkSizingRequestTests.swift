@@ -22,7 +22,7 @@ final class ArtworkSizingRequestTests: XCTestCase {
         return capability
     }
 
-    private func client(stub: APIv2TestStub, capability: ImageSizeCapability) async throws -> SiloAPI {
+    private func client(stub: APIv2TestStub, capability: ImageSizeCapability) async throws -> (SiloAPI, TokenStore) {
         let name = "ArtworkSizingRequestTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
@@ -32,7 +32,15 @@ final class ArtworkSizingRequestTests: XCTestCase {
         await tokens.setServerUrl("https://artwork.example")
         await tokens.setProfileId("profile-one")
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
-        return SiloAPI(http: http, tokenStore: tokens, imageSizeCapability: capability)
+        return (SiloAPI(http: http, tokenStore: tokens, imageSizeCapability: capability), tokens)
+    }
+
+    private func readHomeSections(_ api: SiloAPI, tokens: TokenStore) async throws {
+        guard let auth = await tokens.captureOrdinaryRequestAuth() else {
+            throw HTTPError.requestIdentityChanged
+        }
+        let artwork = await api.artworkQuery(.home)
+        _ = try await api.apiV2Client.homeSections(artwork: artwork, auth: auth)
     }
 
     private func sent(_ stub: APIv2TestStub, path: String) throws -> [String: String] {
@@ -44,13 +52,13 @@ final class ArtworkSizingRequestTests: XCTestCase {
     func testHeroReadsAskForTheSameHeroWidths() async throws {
         let stub = APIv2TestStub()
         let capability = try await capability()
-        let api = try await client(stub: stub, capability: capability)
+        let (api, tokens) = try await client(stub: stub, capability: capability)
         let detail = try XCTUnwrap(String(data: APIv2FixtureTestSupport.data(named: "get_catalog_item_ok", bundleClass: Self.self), encoding: .utf8))
         stub.reply(path: "/api/v2/home/sections", 200, sectionsJSON)
         stub.reply(path: "/api/v2/recommendations/discover", 200, #"{"items":[]}"#)
         stub.reply(path: "/api/v2/catalog/items/movie:heat-1995", 200, detail)
 
-        _ = try await api.homeSections()
+        try await readHomeSections(api, tokens: tokens)
         _ = try await api.recommendationsDiscover()
         _ = try await api.itemDetail(contentId: "movie:heat-1995")
 
@@ -71,7 +79,7 @@ final class ArtworkSizingRequestTests: XCTestCase {
     func testRailsAskForTheirOwnSlots() async throws {
         let stub = APIv2TestStub()
         let capability = try await capability()
-        let api = try await client(stub: stub, capability: capability)
+        let (api, _) = try await client(stub: stub, capability: capability)
         let episodesPath = "/api/v2/catalog/series/series:one/seasons/1/episodes"
         stub.reply(path: episodesPath, 200, #"{"items":[]}"#)
 
@@ -85,7 +93,7 @@ final class ArtworkSizingRequestTests: XCTestCase {
     /// as they always have; the other reads keep tvOS's `image_size=large`.
     func testServerWithoutSlotWidthsGetsTodaysRequests() async throws {
         let stub = APIv2TestStub()
-        let api = try await client(stub: stub, capability: try await capability(slotWidths: false))
+        let (api, tokens) = try await client(stub: stub, capability: try await capability(slotWidths: false))
         let detail = try XCTUnwrap(String(data: APIv2FixtureTestSupport.data(named: "get_catalog_item_ok", bundleClass: Self.self), encoding: .utf8))
         let episodesPath = "/api/v2/catalog/series/series:one/seasons/1/episodes"
         stub.reply(path: "/api/v2/home/sections", 200, sectionsJSON)
@@ -93,7 +101,7 @@ final class ArtworkSizingRequestTests: XCTestCase {
         stub.reply(path: "/api/v2/catalog/items/movie:heat-1995", 200, detail)
         stub.reply(path: episodesPath, 200, #"{"items":[]}"#)
 
-        _ = try await api.homeSections()
+        try await readHomeSections(api, tokens: tokens)
         _ = try await api.recommendationsDiscover()
         _ = try await api.itemDetail(contentId: "movie:heat-1995")
         _ = try await api.episodes(seriesId: "series:one", seasonNumber: 1)

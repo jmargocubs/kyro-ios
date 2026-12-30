@@ -456,16 +456,16 @@ private struct LetterboxdEntryView: View {
         guard movie?.availability != .missing else { return }
         // The requests capability may be disabled. Search is only candidate
         // discovery; never open a title without verifying its exact TMDB ID.
-        let page = try? await MediaServerGate.silo.catalogPage(.search(entry.title, type: "movie", limit: 8))
-        let candidates = (page?.response.items ?? []).filter { candidate in
-            candidate.type == "movie" && candidate.title.compare(entry.title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        let page = try? await MediaServerGate.searchPage(query: entry.title, type: "movie", limit: 8)
+        let candidates = (page?.items ?? []).filter { candidate in
+            candidate.kind == .movie && candidate.title.compare(entry.title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }
         for candidate in candidates.prefix(3) {
             guard !Task.isCancelled, scope == store.scope else { return }
-            let detail = try? await MediaServerGate.silo.itemDetail(contentId: candidate.contentId)
+            let detail = try? await MediaServerGate.silo.itemDetail(contentId: candidate.id.rawValue)
             guard !Task.isCancelled, scope == store.scope else { return }
             if detail?.tmdbId.flatMap(Int.init) == id {
-                libraryContentID = candidate.contentId
+                libraryContentID = candidate.id.rawValue
                 libraryPoster = detail?.posterUrl
                 return
             }
