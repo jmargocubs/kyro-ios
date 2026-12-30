@@ -2,7 +2,7 @@
 import AppIntents
 
 extension KyroShortcutDestination: AppEnum {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Kyro Destination")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Kyro X Destination")
     static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
         .home: "Home", .movies: "Movies", .series: "Series", .continueWatching: "Continue Watching",
         .sports: "Sports Hub", .liveTV: "Live TV", .guide: "TV Guide", .favorites: "Favorites",
@@ -27,7 +27,7 @@ protocol KyroForegroundIntent: AppIntent {
 extension KyroForegroundIntent {
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
         KyroShortcutInbox.shared.submit(command)
-        return .result(dialog: "Opening Kyro.")
+        return .result(dialog: "Opening Kyro X.")
     }
 }
 
@@ -36,10 +36,10 @@ extension KyroForegroundIntent {
 struct OpenKyroDestinationIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    static let title: LocalizedStringResource = "Open Kyro Destination"
-    static let description = IntentDescription("Open a page or audio collection in Kyro.", categoryName: "Navigation")
+    static let title: LocalizedStringResource = "Open Kyro X Destination"
+    static let description = IntentDescription("Open a page or audio collection in Kyro X.", categoryName: "Navigation")
     @Parameter(title: "Destination") var destination: KyroShortcutDestination
-    static var parameterSummary: some ParameterSummary { Summary("Open \(\.$destination) in Kyro") }
+    static var parameterSummary: some ParameterSummary { Summary("Open \(\.$destination) in Kyro X") }
     var command: KyroShortcutCommand { .open(destination) }
 }
 
@@ -47,7 +47,7 @@ struct ResumeKyroPodcastIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Resume Podcast"
-    static let description = IntentDescription("Open Kyro and continue the current or most recently unfinished episode.", categoryName: "Podcasts")
+    static let description = IntentDescription("Open Kyro X and continue the current or most recently unfinished episode.", categoryName: "Podcasts")
     var command: KyroShortcutCommand { .resumePodcast }
 }
 
@@ -55,7 +55,7 @@ struct PlayLatestKyroPodcastIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Play Latest Podcast Episode"
-    static let description = IntentDescription("Open Kyro and play the latest unfinished episode available for a subscribed show.", categoryName: "Podcasts")
+    static let description = IntentDescription("Open Kyro X and play the latest unfinished episode available for a subscribed show.", categoryName: "Podcasts")
     @Parameter(title: "Subscribed Podcast") var podcast: KyroSubscribedPodcastEntity
     static var parameterSummary: some ParameterSummary { Summary("Play the latest episode of \(\.$podcast)") }
     var command: KyroShortcutCommand { .latest(podcast.id) }
@@ -65,7 +65,7 @@ struct PlayKyroPodcastEpisodeIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Play Podcast Episode"
-    static let description = IntentDescription("Open Kyro and play or resume the selected episode.", categoryName: "Podcasts")
+    static let description = IntentDescription("Open Kyro X and play or resume the selected episode.", categoryName: "Podcasts")
     @Parameter(title: "Episode") var episode: KyroPodcastEpisodeEntity
     static var parameterSummary: some ParameterSummary { Summary("Play \(\.$episode)") }
     var command: KyroShortcutCommand { .episode(episode.id) }
@@ -85,7 +85,7 @@ struct ResumeKyroRadioIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Resume Last Radio Station"
-    static let description = IntentDescription("Open Kyro and resume the last available Internet Radio or IPTV music station.", categoryName: "Radio")
+    static let description = IntentDescription("Open Kyro X and resume the last available Internet Radio or IPTV music station.", categoryName: "Radio")
     var command: KyroShortcutCommand { .resumeRadio }
 }
 
@@ -93,9 +93,9 @@ struct PlayKyroStationIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Play Radio Station"
-    static let description = IntentDescription("Choose a favorite or recently played station. Opens Kyro to play it.", categoryName: "Radio")
+    static let description = IntentDescription("Choose a favorite or recently played station. Opens Kyro X to play it.", categoryName: "Radio")
     @Parameter(title: "Station") var station: KyroRadioStationEntity
-    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$station) in Kyro") }
+    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$station) in Kyro X") }
     var command: KyroShortcutCommand { .station(station.id) }
 }
 
@@ -103,19 +103,19 @@ struct PlayKyroFavoriteChannelIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
     static let title: LocalizedStringResource = "Play Favorite Live TV Channel"
-    static let description = IntentDescription("Open Kyro’s Live TV player for a visible favorite channel.", categoryName: "Live TV")
+    static let description = IntentDescription("Open Kyro X’s Live TV player for a visible favorite channel.", categoryName: "Live TV")
     @Parameter(title: "Favorite Channel") var channel: KyroFavoriteChannelEntity
-    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$channel) in Kyro") }
+    static var parameterSummary: some ParameterSummary { Summary("Play \(\.$channel) in Kyro X") }
     var command: KyroShortcutCommand { .channel(channel.id) }
 }
 
 struct ControlKyroAudioIntent: KyroForegroundIntent {
     static let openAppWhenRun = true
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    static let title: LocalizedStringResource = "Control Kyro Audio"
-    static let description = IntentDescription("Open Kyro and control the current Podcast or Radio session.", categoryName: "Playback")
+    static let title: LocalizedStringResource = "Control Kyro X Audio"
+    static let description = IntentDescription("Open Kyro X and control the current Podcast or Radio session.", categoryName: "Playback")
     @Parameter(title: "Control") var control: KyroShortcutTransport
-    static var parameterSummary: some ParameterSummary { Summary("\(\.$control) in Kyro") }
+    static var parameterSummary: some ParameterSummary { Summary("\(\.$control) in Kyro X") }
     var command: KyroShortcutCommand { .transport(control) }
 }
 
