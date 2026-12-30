@@ -24,10 +24,11 @@ derivative-work history.
 | `SiloMediaServerAdapter.swift` | `MediaServerClient` using the transport above |
 
 `SiloMediaServerAdapter` catalog methods **do not** call `SiloAPI` /
-`APIv2Client`. Favorites, watchlist, and similar rails call
-`MediaServerGate` / `KyroMediaItem` (clean-room transport). Other transitional
-UI still reaches legacy Silo networking through `MediaServerGate.silo` →
-`SiloAPI.shared`.
+`APIv2Client`. Favorites, watchlist, similar, Home sections, library lists,
+and title search call `MediaServerGate` (clean-room transport). Other
+transitional UI still reaches legacy Silo networking through
+`MediaServerGate.silo` → `SiloAPI.shared` (Browse paging, ItemDetail, playback,
+Live TV, …).
 
 ## What belongs here
 

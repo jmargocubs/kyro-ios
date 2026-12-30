@@ -19,6 +19,69 @@ Silo-derived.
 
 ---
 
+## Round 5 — home / libraries / search onto Kyro gate (delete SiloAPI home+libraries)
+
+### Inventory (measured at HEAD `0a392f02`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **378,692** |
+| **silo_derived** | **929 files / 301,397 lines (79.6%)** |
+| **jon_original** | **206 files / 77,295 lines (20.4%)** |
+| Round 5 HEAD | `0a392f02` |
+| `Networking/` still Silo-derived | **122 files / 33,088 lines** (SiloAPI home/libraries methods removed) |
+| Files with `MediaServerGate.silo` | **55** |
+| Literal `MediaServerGate.silo.` call sites | **~165** (−11 vs Round 4 inventory of ~176) |
+| Files with literal `SiloAPI.shared` | **3** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~80% of app Swift lines. Round 5 does **not** claim license-free or “not a
+fork.” Home/Search still cache or render transitional `SectionsResponse` /
+`BrowseItem` shapes; fetch paths for those slices are clean-room transport.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Home fetch | `StartupContentPrefetcher` / Player / debug → `MediaServerGate.homeSections()` via `SiloCatalogTransport.homeSectionsDocument` |
+| Libraries list | Prefetcher / CreateProfile / Settings backup → `MediaServerGate.librariesList()` |
+| Title search | `SearchViewModel` + debug search → `MediaServerGate.searchPage` + `legacyBrowseCard` |
+| Gate / client | `homeSectionsDocument`, `librariesDocument`, `searchPage` / `KyroCatalogPage` |
+| Wire | Richer home/catalog card fields; sections decode with artwork URL resolution |
+| **Deleted** | `SiloAPI.homeSections`, `SiloAPI.libraries` |
+| Tests | HomeSections / SectionRowLimit / ArtworkSizing / Profiles libraries retargeted off deleted facade |
+
+### Build evidence (Round 5)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r5-catalog-build2.log`) |
+| DerivedData cleanup | Removed Kyro iOS `Build/Products` + `Intermediates.noindex` after verify |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Migrate Browse / ItemDetail / catalog paging / library sections off
+   `MediaServerGate.silo`; delete cold `SiloAPI.catalogPage` / `itemDetail` /
+   seasons-episodes wrappers and shrink `APIv2Catalog*` once cold.
+2. Drop transitional `SectionsResponse` / `legacyBrowseCard` bridges when Home
+   and Search UI speak `KyroHomeRow` / `KyroMediaItem` natively.
+3. Clean-room auth / login / token refresh (`TokenStore` + `HTTPClient`).
+4. Playback prepare / progress (`/api/v2/playback/*`, `/api/v2/watch/*`).
+5. Live TV contracts behind capability flags.
+6. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 4 — personal lists + similar rails onto Kyro gate (delete cold APIv2)
 
 ### Inventory (measured at HEAD `967c314c`)
