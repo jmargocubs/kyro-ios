@@ -444,7 +444,7 @@ final class AuthService: @unchecked Sendable {
     /// offline and the profile menu knows whether another profile fits.
     func getProfiles() async throws -> [UserProfile] {
         let expectedAccount = await tokenStore.refreshAccountIdentity()
-        let list = try await MediaServerGate.silo.householdProfileList()
+        let list = try await MediaServerGate.householdProfileList()
         if let expectedAccount,
            await tokenStore.updateCachedProfiles(
                list.profiles.map(AccountProfile.init), maxProfiles: list.maxProfiles, expected: expectedAccount
@@ -503,7 +503,7 @@ final class AuthService: @unchecked Sendable {
             throw ProfileTransitionError.temporaryIdentityActive
         }
 
-        let profileToken = try await MediaServerGate.silo.verifyProfileSelection(
+        let profileToken = try await MediaServerGate.verifyProfileSelection(
             profileId: profileId,
             pin: pin
         )
@@ -558,7 +558,7 @@ final class AuthService: @unchecked Sendable {
         profileId: String,
         pin: String,
         verify: @Sendable (_ profileId: String, _ pin: String) async throws -> String? = {
-            try await MediaServerGate.silo.verifyProfileSelection(profileId: $0, pin: $1)
+            try await MediaServerGate.verifyProfileSelection(profileId: $0, pin: $1)
         }
     ) async throws {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
@@ -1014,7 +1014,7 @@ final class AuthService: @unchecked Sendable {
         allowedLibraryIds: [Int] = [],
         requestsAllowed: Bool? = nil
     ) async throws -> UserProfile {
-        try await MediaServerGate.silo.createProfile(
+        try await MediaServerGate.createProfile(
             name: name,
             avatarEmoji: avatarEmoji,
             pin: pin,
