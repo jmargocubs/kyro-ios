@@ -19,6 +19,69 @@ Silo-derived.
 
 ---
 
+## Round 6 — browse / item detail / catalog paging / seasons / watch onto Kyro gate
+
+### Inventory (measured at HEAD `e91b1881`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **378,997** |
+| **silo_derived** | **929 files / 301,272 lines (79.5%)** |
+| **jon_original** | **206 files / 77,725 lines (20.5%)** |
+| Round 6 HEAD | `e91b1881` |
+| `Networking/` still Silo-derived | **122 files / 32,964 lines** (SiloAPI catalog/detail methods removed) |
+| Files with `MediaServerGate.silo` | **42** (−13 vs Round 5) |
+| Literal `MediaServerGate.silo.` call sites | **~117** (−48 vs Round 5 ~165) |
+| Files with literal `SiloAPI.shared` | **3** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~80% of app Swift lines. Round 6 does **not** claim license-free or “not a
+fork.” Browse/Detail still render transitional `ItemDetail` / `CatalogListPage` /
+`BrowseItem` shapes; fetch paths for those slices are clean-room transport.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Catalog paging | Browse / History / Person / Collections / Section catalogs → `MediaServerGate.catalogPage` / `nextCatalogPage` via `SiloCatalogTransport` |
+| Item detail | Detail / Player / Control / Downloads / Letterboxd → `MediaServerGate.itemDetail` |
+| Seasons / episodes | Detail / Player / Notifications / Downloads → `MediaServerGate.seasons` / `episodes` documents |
+| Library sections | Prefetcher / Settings backup → `MediaServerGate.librarySections` |
+| Watch detail | Detail / PlaybackSessionBridge / Player → `MediaServerGate.watchDetail(contentId:)` |
+| Pool | `MetadataRequestPool` retargeted to `SiloCatalogTransport` |
+| **Deleted** | `SiloAPI.catalogPage`, `nextCatalogPage`, `itemDetail`, `seasons`, `episodes`, `watchDetail`, `librarySections` |
+| Tests | ArtworkSizing / CatalogPaging / LibraryBrowse / LibraryDetailScope / BrowseViewModel retargeted to `APIv2Client` helpers |
+
+### Build evidence (Round 6)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r6-catalog-build.log`) |
+| DerivedData cleanup | Attempted after verify; `rm -rf` Products/Intermediates blocked by host policy this session — reclaim manually if disk is tight |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse` /
+   `legacyBrowseCard` bridges when Browse/Detail/Home/Search UI speak
+   `KyroMediaItem` / `KyroHomeRow` natively; shrink cold `APIv2Catalog*`.
+2. Collections tab (`libraryCollections` / `collectionItems`) if still on `.silo`.
+3. Clean-room auth / login / token refresh (`TokenStore` + `HTTPClient`).
+4. Playback prepare / progress (`/api/v2/playback/*`).
+5. Live TV contracts behind capability flags.
+6. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 5 — home / libraries / search onto Kyro gate (delete SiloAPI home+libraries)
 
 ### Inventory (measured at HEAD `0a392f02`)
