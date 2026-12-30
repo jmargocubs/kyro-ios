@@ -12,8 +12,7 @@ struct KyroAudioHeader<Actions: View>: View {
     var body: some View {
         HStack {
             Text(title)
-                .font(.title2.bold()).foregroundStyle(KyroSignature.primary)
-                .accessibilityAddTraits(.isHeader)
+                .kyroSectionHeading().foregroundStyle(Color.siloOnSurface)
             Spacer()
             actions()
         }
@@ -38,8 +37,7 @@ struct KyroAudioSearchField<Field: View>: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 14).frame(minHeight: 48)
-        .background { KyroControlSurface() }
+        .kyroSearchSurface()
     }
 }
 
@@ -55,7 +53,7 @@ struct KyroAudioProblem: View {
             Button("Retry", action: retry).buttonStyle(.bordered)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(KyroDesign.Space.inset)
         .background { KyroControlSurface() }
     }
 }
@@ -65,12 +63,20 @@ struct KyroAudioSectionPicker<Selection: Hashable>: View {
     @Binding var selection: Selection
     let options: [Selection]
     let name: (Selection) -> String
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented)
+        }
+    }
+
+    private var picker: some View {
         Picker(title, selection: $selection) {
             ForEach(options, id: \.self) { Text(name($0)).tag($0) }
         }
-        .pickerStyle(.segmented)
     }
 }
 

@@ -1157,13 +1157,14 @@ private struct SearchFieldPlacement: ViewModifier {
                     query.wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        .frame(width: KyroDesign.minimumTouch, height: KyroDesign.minimumTouch)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .kyroSearchSurface()
     }
 }
 #endif

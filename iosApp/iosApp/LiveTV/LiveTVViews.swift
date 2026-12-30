@@ -94,7 +94,13 @@ struct LiveTVGuideChrome: View {
     #endif
     var body: some View {
         #if os(iOS)
-        appearance.selection == .signature ? KyroSignature.navigation : LiveTVSurface.canvas
+        switch appearance.selection {
+        case .classicDark: LiveTVSurface.canvas
+        case .signature: KyroSignature.night
+        case .oled: Color.black
+        case .cinema: Color(hex: "#160E14")
+        case .studio: Color(hex: "#0B0D12")
+        }
         #else
         LiveTVSurface.canvas
         #endif
@@ -114,6 +120,80 @@ extension View {
     }
 }
 
+/// Downstream directories only. The landing and the player keep their own geometry.
+private struct LiveTVDirectorySurface: View {
+    var selected = false
+    var radius: CGFloat = 14
+
+    var body: some View {
+        #if os(iOS)
+        let theme = KyroAppAppearanceStore.shared.selection
+        let shape = RoundedRectangle(cornerRadius: theme.surfaceRadius(radius), style: .continuous)
+        shape.fill(theme.isOLED ? Color.siloGroupedCell : theme.panel)
+            .overlay(shape.fill(selected ? LiveTVAccent.primary.opacity(0.18) : .clear))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        #else
+        LiveTVSurface.row
+        #endif
+    }
+}
+
+extension View {
+    func liveDirectorySearch() -> some View {
+        #if os(iOS)
+        font(KyroAppAppearanceStore.shared.font.styled(.body, size: 17, relativeTo: .body))
+            .padding(.horizontal, KyroDesign.Space.inset)
+            .frame(minHeight: KyroDesign.controlHeight)
+            .background { LiveTVDirectorySurface() }
+        #else
+        kyroSearchSurface()
+        #endif
+    }
+
+    func liveDirectoryBand() -> some View {
+        padding(.horizontal, 16).padding(.vertical, 8)
+            .background { LiveTVGuideChrome() }
+    }
+
+    func liveDirectoryTile(selected: Bool = false) -> some View {
+        #if os(iOS)
+        background { LiveTVDirectorySurface(selected: selected) }
+        #else
+        background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+        #endif
+    }
+
+    func liveDirectoryRow(selected: Bool = false) -> some View {
+        #if os(iOS)
+        liveDirectoryTile(selected: selected)
+            .padding(.horizontal, 16).padding(.vertical, 3)
+        #else
+        self
+        #endif
+    }
+
+    func liveDirectoryListRow() -> some View {
+        #if os(iOS)
+        listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 12))
+            .listRowBackground(LiveTVDirectorySurface(radius: 0))
+        #else
+        listRowBackground(LiveTVSurface.row)
+        #endif
+    }
+
+    func liveDirectoryList() -> some View {
+        #if os(iOS)
+        listStyle(.insetGrouped)
+            .listSectionSpacing(12)
+            .contentMargins(.top, 4, for: .scrollContent)
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+        #else
+        self
+        #endif
+    }
+}
+
 #if os(iOS)
 /// The channel browser's search field, pinned to the top of the list.
 ///
@@ -125,7 +205,7 @@ extension View {
 /// the system drawer. Same text and the same presented state as before, so
 /// the Search destination and the header's search button work unchanged.
 struct LiveTVChannelSearchField: View {
-    private static let edgeFade: CGFloat = 16
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var text: String
     @Binding var isActive: Bool
@@ -154,9 +234,7 @@ struct LiveTVChannelSearchField: View {
                     .accessibilityLabel("Clear search")
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background(Color.white.opacity(0.09), in: Capsule())
+            .liveDirectorySearch()
             if isActive {
                 Button("Cancel") {
                     text = ""
@@ -165,23 +243,8 @@ struct LiveTVChannelSearchField: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        // Flat canvas over the scrolling rows, fading out below the strip so it meets
-        // the page's soft wash without an edge.
-        .background {
-            LiveTVSurface.canvas
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.edgeFade)
-                    }
-                }
-                .padding(.bottom, -Self.edgeFade)
-                .allowsHitTesting(false)
-        }
-        .animation(.easeOut(duration: 0.2), value: isActive)
+        .liveDirectoryBand()
+        .animation(KyroDesign.transition(reduceMotion: reduceMotion), value: isActive)
         .onChange(of: isActive, initial: true) { _, active in
             if isFocused != active { isFocused = active }
         }

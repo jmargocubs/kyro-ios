@@ -100,7 +100,7 @@ struct KyroIntroductionView: View {
                         .contentTransition(.opacity)
                     Image(systemName: "arrow.right")
                 }
-                .font(.system(size: 18, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -118,7 +118,7 @@ struct KyroIntroductionView: View {
                 if !isLastPage {
                     Button(action: finish) {
                         Text("Skip")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.callout.weight(.medium))
                             .foregroundStyle(.white.opacity(0.75))
                             .frame(minWidth: 88, minHeight: 44)
                             .contentShape(Rectangle())
@@ -200,7 +200,7 @@ private struct KyroIntroductionPageContent: View {
                 .modifier(KyroReveal(isRevealed: isRevealed, delay: 0, rise: 18, reduceMotion: reduceMotion))
 
             Text(page.headline)
-                .font(.system(size: 34, weight: .bold))
+                .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
@@ -211,7 +211,7 @@ private struct KyroIntroductionPageContent: View {
                 .accessibilityAddTraits(.isHeader)
 
             Text(page.message)
-                .font(.system(size: 16))
+                .font(.callout)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
                 .foregroundStyle(.white.opacity(0.82))

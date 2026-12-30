@@ -800,7 +800,7 @@ struct LiveTVChannelBrowserScreen: View {
                     .accessibilityValue(browse.selectedCategory ?? "All Categories")
                     .accessibilityHint("Chooses which channel category to browse")
                     .accessibilityIdentifier("liveTVBrowserCategory")
-                    .listRowBackground(LiveTVSurface.row)
+                    .liveDirectoryListRow()
                 }
                 if browse.browserIsSearching && browse.browserResultCount == 0 {
                     Section {
@@ -808,10 +808,10 @@ struct LiveTVChannelBrowserScreen: View {
                             ProgressView()
                             Text("Loading channels…").foregroundStyle(Color.siloSecondaryText)
                         }
-                        .listRowBackground(LiveTVSurface.row)
+                        .liveDirectoryListRow()
                     }
                 } else if browse.browserResultCount == 0 {
-                    Section { ContentUnavailableView.search(text: browse.searchText).listRowBackground(LiveTVSurface.row) }
+                    Section { ContentUnavailableView.search(text: browse.searchText).liveDirectoryListRow() }
                 } else {
                     if browse.selectedCategory != nil {
                         // A category-specific page already names its category in the navigation
@@ -822,17 +822,23 @@ struct LiveTVChannelBrowserScreen: View {
                         }
                     } else {
                         ForEach(browse.browserSections) { section in
-                            Section(section.category) {
+                            Section {
                                 ForEach(section.channels) { channel in
                                     channelRow(channel)
                                         .onAppear { browse.loadMoreIfNeeded(after: channel) }
                                 }
+                            } header: {
+                                Text(verbatim: section.category)
+                                    .textCase(nil)
+                                    .kyroSectionHeading()
+                                    .foregroundStyle(Color.siloOnSurface)
                             }
                         }
                     }
                 }
             }
         }
+        .liveDirectoryList()
         .scrollContentBackground(.hidden)
         .scrollPosition($browse.listPosition)
         // Build 82.1: changing category / favorites / search must not keep another list's offset.
@@ -901,7 +907,7 @@ struct LiveTVChannelBrowserScreen: View {
                 HStack(alignment: .firstTextBaseline) {
                     if !isPushed {
                         Text("Favorite Channels")
-                            .font(.title2.weight(.bold))
+                            .kyroSectionHeading()
                             .foregroundStyle(Color.siloOnSurface)
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("liveTVFavoritesTitle")
@@ -931,7 +937,7 @@ struct LiveTVChannelBrowserScreen: View {
                         ProgressView()
                         Text("Loading Favorites…").foregroundStyle(Color.siloSecondaryText)
                     }
-                    .listRowBackground(LiveTVSurface.row)
+                    .liveDirectoryListRow()
                 }
             case .empty:
                 Section {
@@ -964,6 +970,7 @@ struct LiveTVChannelBrowserScreen: View {
                 .accessibilityIdentifier("liveTVFavoritesList")
             }
         }
+        .liveDirectoryList()
         .scrollContentBackground(.hidden)
         .scrollPosition($browse.listPosition)
         .id(browse.browserListIdentity)
@@ -977,7 +984,7 @@ struct LiveTVChannelBrowserScreen: View {
                     ProgressView()
                     Text("Loading channels…").foregroundStyle(Color.siloSecondaryText)
                 }
-                .listRowBackground(LiveTVSurface.row)
+                .liveDirectoryListRow()
             }
         } else if case .failed(let error) = browse.contentState {
             Section {
@@ -989,7 +996,7 @@ struct LiveTVChannelBrowserScreen: View {
                     Button("Try Again") { Task { await service.refreshSelectedProvider() } }
                         .tint(LiveTVAccent.primaryText)
                 }
-                .listRowBackground(LiveTVSurface.row)
+                .liveDirectoryListRow()
             }
         } else if case .setup = browse.contentState {
             Section {
@@ -1002,7 +1009,7 @@ struct LiveTVChannelBrowserScreen: View {
                         .buttonStyle(.borderedProminent)
                         .tint(LiveTVAccent.primary)
                 }
-                .listRowBackground(LiveTVSurface.row)
+                .liveDirectoryListRow()
             }
         } else if case .noChannels = browse.contentState {
             Section {
@@ -1011,14 +1018,14 @@ struct LiveTVChannelBrowserScreen: View {
                     systemImage: "tv",
                     description: Text("Refresh the playlist or check its settings.")
                 )
-                .listRowBackground(LiveTVSurface.row)
+                .liveDirectoryListRow()
             }
         }
         if service.selectedChannelCount > 0, let error = LiveTVHomeErrorPresentation.message(service.errorMessage) {
             Section {
                 Label(error, systemImage: "exclamationmark.circle")
                     .font(.footnote).foregroundStyle(Color.siloErrorInk)
-                    .listRowBackground(LiveTVSurface.row)
+                    .liveDirectoryListRow()
             }
         }
     }
@@ -1029,13 +1036,13 @@ struct LiveTVChannelBrowserScreen: View {
                 service.choose(channel, from: .list)
             } label: {
                 HStack(spacing: 12) {
-                    LiveTVChannelLogo(channel: channel, size: CGSize(width: 52, height: 42))
-                        .frame(width: 56, height: 52)
+                    LiveTVChannelLogo(channel: channel, size: CGSize(width: 40, height: 36))
+                        .frame(width: 44, height: 44)
                         .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(channel.name)
-                            .font(.body.weight(.medium))
+                            .fontWeight(.medium)
                             .foregroundStyle(Color.siloOnSurface)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -1043,7 +1050,7 @@ struct LiveTVChannelBrowserScreen: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 68, alignment: .center)
+                .frame(minHeight: 56, alignment: .center)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1071,7 +1078,7 @@ struct LiveTVChannelBrowserScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel(service.isFavorite(channel) ? "Remove \(channel.name) from Favorites" : "Add \(channel.name) to Favorites")
         }
-        .listRowBackground(LiveTVSurface.row)
+        .liveDirectoryListRow()
     }
 
     @ViewBuilder

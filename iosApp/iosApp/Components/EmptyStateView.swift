@@ -9,21 +9,22 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 44))
-                .foregroundColor(.siloOnSurface.opacity(0.3))
+                .kyroStateSymbol()
+                .foregroundColor(.siloSecondaryText)
 
             Text(title)
-                .font(.siloSubheadline)
+                .kyroSectionHeading()
                 .foregroundColor(.siloOnSurface)
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.siloCaption)
+                    .font(.siloBody)
                     .foregroundColor(.siloSecondaryText)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, SiloTheme.largePadding)
             }
         }
+        .kyroReadingColumn()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

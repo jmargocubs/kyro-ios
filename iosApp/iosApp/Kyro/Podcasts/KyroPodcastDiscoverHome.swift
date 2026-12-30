@@ -133,7 +133,7 @@ struct KyroAudioShelfHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text(title).kyroSectionHeading()
                 if let caption { Text(caption).font(.caption).foregroundStyle(KyroSignature.secondary) }
             }
             Spacer()
@@ -1197,7 +1197,7 @@ struct KyroPodcastLibraryHome: View {
         let sorted = PodcastLibrarySort.sorted(library.shows, by: sort, latest: sort == .recentlyUpdated ? latestDates : [:], matching: query)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
-                Text("Your Shows").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                Text("Your Shows").kyroSectionHeading()
                 Text("\(library.shows.count)").font(.subheadline).foregroundStyle(KyroModernStyle.tertiary)
                 Spacer()
                 Menu {

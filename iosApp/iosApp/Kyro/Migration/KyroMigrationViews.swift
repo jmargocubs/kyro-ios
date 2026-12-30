@@ -46,7 +46,7 @@ struct KyroMigrationView: View {
     var body: some View {
         List {
             if let message {
-                Section { Text(message) }.listRowBackground(Color.siloGroupedCell)
+                Section { Text(message) }.kyroSettingsRowSurface()
             }
             Section {
                 SecureField("Password", text: $password)
@@ -58,7 +58,7 @@ struct KyroMigrationView: View {
             } footer: {
                 Text("Includes Live TV providers and their sign-ins, Radio source addresses, favorites, history and statistics, podcasts including private feeds, and each profile's Letterboxd members. At least 10 characters. A lost password can't be recovered.")
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
             Section {
                 Button("Choose Migration Backup") { presentFilePicker() }.disabled(isBusy)
                 if chosen != nil && payload == nil {
@@ -81,7 +81,7 @@ struct KyroMigrationView: View {
             } footer: {
                 Text("Import adds to what's here and deletes nothing. It is applied the next time Kyro opens, and has no Undo. Newer podcast progress is kept unless you choose otherwise.")
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
         .settingsListChrome()
         .navigationTitle("Complete Migration")

@@ -265,7 +265,11 @@ struct MarqueeHeadline: View {
     var body: some View {
         VStack(alignment: alignment, spacing: leadSpacing) {
             Text(title)
+                #if os(iOS)
+                .font(.largeTitle.bold())
+                #else
                 .font(.system(size: MarqueeMetrics.heroFont, weight: .heavy))
+                #endif
                 .kerning(-MarqueeMetrics.heroFont * 0.025)
                 .foregroundStyle(Color.siloOnSurface)
                 .multilineTextAlignment(textAlignment)
@@ -273,7 +277,11 @@ struct MarqueeHeadline: View {
                 .accessibilityAddTraits(.isHeader)
             if let lead {
                 Text(lead)
+                    #if os(iOS)
+                    .font(.body)
+                    #else
                     .font(.system(size: MarqueeMetrics.leadFont))
+                    #endif
                     .foregroundStyle(Color.siloOnSurface.opacity(0.62))
                     .multilineTextAlignment(textAlignment)
                     .lineSpacing(2)

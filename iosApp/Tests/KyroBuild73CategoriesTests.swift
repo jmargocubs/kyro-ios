@@ -305,11 +305,10 @@ final class KyroBuild73CategoriesTests: XCTestCase {
         XCTAssertEqual(LiveTVCategoryNavigation.browserFilters(for: .all), .channels)
     }
 
-    /// The watch screen's Guide keeps Watch and its player: a fixed full-height page, never a push
-    /// into the tab under the player. The full Guide pushes.
-    func testGuidePresentationMatchesItsHost() {
-        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: true), .fullHeightSheet)
-        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: false), .push)
+    /// Both Guide hosts keep category filtering in a scrollable dropdown over the current Guide.
+    func testGuideCategoryPickerStaysInlineForBothHosts() {
+        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: true), .inlineDropdown)
+        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: false), .inlineDropdown)
     }
 
     /// Home, browser and Guide each keep their own remembered row; cancelling (no remember call
@@ -426,8 +425,8 @@ final class KyroExplicitNavigationPathTests: XCTestCase {
         push(&routes, &root) { $0.openCategories(source: "Home") }
         let before = root
         XCTAssertEqual(LiveTVCategoryNavigation.filterSelection(for: .category("Sports")), "Sports")
-        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: true), .fullHeightSheet)
-        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: false), .push)
+        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: true), .inlineDropdown)
+        XCTAssertEqual(LiveTVCategoryNavigation.guidePresentation(isWatchGuide: false), .inlineDropdown)
         XCTAssertEqual(root, before)
     }
 

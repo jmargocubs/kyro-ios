@@ -1,5 +1,15 @@
 # Repository Guidelines
 
+## Required iOS and iPadOS UI standard
+
+Follow [Kyro X Design System](docs/kyro-development/DESIGN-SYSTEM.md) for every new
+screen, nested destination and UI edit. It supersedes legacy visual guidance in
+`iosApp/DESIGN_LANGUAGE.md`. Reuse existing semantic components first. Extend
+the shared role rather than forking a screen-local style; document exceptions,
+including accessibility and performance rationale. Update the screen matrix
+when routes or shared components change. Keep the Build 27 landing guard intact.
+Separate source/host results from rendered and owner acceptance.
+
 ## Kyro X workspace rules (owner-approved repository separation, 2026-12-08)
 
 These rules override any older notes about projects, worktrees or branches.

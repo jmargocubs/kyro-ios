@@ -1,5 +1,6 @@
 #if KYRO_STANDALONE_TESTS
 import Foundation
+import CoreText
 import Observation
 import os
 
@@ -9,6 +10,7 @@ enum KyroBuild136HostChecks {
 
     static func main() async throws {
         try appearance()
+        try bundledFonts()
         try await directory()
         try presentationContracts()
         print("Build 136: \(count) appearance, backup, directory and presentation checks passed.")
@@ -17,6 +19,24 @@ enum KyroBuild136HostChecks {
     private static func check(_ value: Bool, _ title: String) {
         precondition(value, title)
         count += 1
+    }
+
+    private static func bundledFonts() throws {
+        let root = URL(fileURLWithPath: "iosApp/iosApp", isDirectory: true)
+        let data = try Data(contentsOf: root.appendingPathComponent("Info.plist"))
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
+        let files = plist["UIAppFonts"] as! [String]
+        let directory = root.appendingPathComponent("Kyro/InterfaceFonts")
+        let expected: [KyroAppFont] = [.barlowCondensed, .inter, .jetBrainsMono, .montserrat, .oswald, .playfairDisplay]
+        for face in expected {
+            let name = face.title.replacingOccurrences(of: " ", with: "")
+            let url = directory.appendingPathComponent(name + ".ttf")
+            check(files.contains(url.lastPathComponent), "font registered for iOS")
+            check(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name + "-OFL.txt").path), "license bundled")
+            check(CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil), "font data loads")
+            let font = CTFontCreateWithName(face.postScriptName! as CFString, 17, nil)
+            check(CTFontCopyFamilyName(font) as String == face.title, "expected typeface, not fallback")
+        }
     }
 
     private static func appearance() throws {
@@ -32,6 +52,11 @@ enum KyroBuild136HostChecks {
         appearance.select(.classicDark)
         check(changes.withLock { $0 } == 1 && radio.theme == .modernStream, "app switches live without changing Radio theme")
         check(KyroAppAppearanceStore(defaults: defaults).selection == .classicDark, "Classic Dark persists")
+        appearance.select(.oled)
+        check(appearance.selection.isOLED && appearance.selection.title == "OLED Black", "OLED Black is selectable")
+        check(KyroAppAppearanceStore(defaults: defaults).selection == .oled, "OLED Black persists")
+        check(!KyroAppAppearance.classicDark.isOLED && !KyroAppAppearance.signature.isOLED, "only OLED Black is OLED")
+        appearance.select(.classicDark)
 
         let entry = appearance.backupSetting()
         check(!entry.group.isServerSynced && !entry.group.isDeviceSpecific, "appearance is portable device-local data")
@@ -52,6 +77,22 @@ enum KyroBuild136HostChecks {
         let oldPreview = SettingsBackupPlanner.preview(try SettingsBackupCodec.decode(legacy), registry: registry)
         _ = applier.apply(preview: oldPreview, selectedGroups: [.general])
         check(appearance.selection == .classicDark && oldPreview.totalChanges == 0, "omitted older appearance does not reset the current choice")
+        check(appearance.font == .system, "legacy preferences inherit system type")
+        let fontEntry = appearance.fontBackupSetting()
+        check(!fontEntry.validate(.string("unsupported")), "reject unknown font")
+        for font in KyroAppFont.allCases {
+            appearance.selectFont(font)
+            let saved = fontEntry.read()!
+            for theme in KyroAppAppearance.allCases {
+                appearance.select(theme)
+                let reopened = KyroAppAppearanceStore(defaults: defaults)
+                check(reopened.selection == theme && reopened.font == font, "theme and font persist independently")
+                check(entry.validate(entry.read()!) && radio.theme == .modernStream, "theme is portable and isolated from radio")
+            }
+            appearance.selectFont(.system)
+            try fontEntry.write(saved)
+            check(appearance.font == font && appearance.selection == .classicDark, "font restore does not change theme")
+        }
     }
 
     private static func directory() async throws {

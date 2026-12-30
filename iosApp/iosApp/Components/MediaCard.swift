@@ -463,7 +463,7 @@ struct MediaCard: View {
 
     private func titleLabel(_ text: String) -> some View {
         Text(text)
-            .font(.siloCardTitle)
+            .kyroCaptionFont(.siloCardTitle, size: 15, style: .subheadline, title: true)
             .foregroundColor(.siloOnSurface)
     }
 
@@ -471,7 +471,7 @@ struct MediaCard: View {
     private var yearText: some View {
         if let secondLine = subtitle ?? year.map({ LocaleFormat.integer($0, locale: locale) }) {
             Text(secondLine)
-                .font(.siloCardMetadata)
+                .kyroCaptionFont(.siloCardMetadata, size: 12, style: .caption)
                 .foregroundColor(.siloSecondaryText)
                 // One line, tail-truncated: an episode title must never wrap
                 // and push the row below it.

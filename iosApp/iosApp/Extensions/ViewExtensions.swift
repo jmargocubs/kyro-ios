@@ -25,6 +25,13 @@ struct SiloPageBackdrop: View {
             } else {
                 KyroSignatureBackdrop(finish: feature ? .feature : .dense)
             }
+        } else if appearance.selection.customCanvas {
+            appearance.selection.canvas.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        } else if appearance.selection.isOLED {
+            Color.black
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else {
             classicBackdrop
         }

@@ -84,6 +84,9 @@ struct AetherSubtitleOverlay: View {
                              style: style, videoRect: textRect, secondary: true, bottomClearance: clearance)
             }
         }
+        #if os(iOS)
+        .fontDesign(nil)
+        #endif
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         // Every primary track switch changes the engine's active index, and the

@@ -172,7 +172,7 @@ struct ServerListView: View {
                 Text(.serversSavedHeader)
                     .foregroundColor(.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 Button {
@@ -182,7 +182,7 @@ struct ServerListView: View {
                         .foregroundColor(.siloOnSurface)
                 }
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
         .settingsListChrome()
     }

@@ -32,7 +32,7 @@ struct SettingsOverviewRow: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(subtitle)
-                    .font(.footnote)
+                    .kyroCaptionFont(.footnote, size: 13, style: .footnote)
                     .foregroundStyle(Color.siloSecondaryText)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)

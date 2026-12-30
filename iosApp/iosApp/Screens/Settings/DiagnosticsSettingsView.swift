@@ -44,7 +44,7 @@ struct DiagnosticsSettingsView: View {
                 Text(.diagnosticsAvailabilityOfflineDetail)
             }
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var loggingSection: some View {
@@ -54,7 +54,7 @@ struct DiagnosticsSettingsView: View {
         } footer: {
             Text("Technical logging is stored on this device. Crash-report consent and sharing destination are managed under Privacy.")
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var pendingSection: some View {
@@ -79,7 +79,7 @@ struct DiagnosticsSettingsView: View {
         } header: {
             Text(.diagnosticsSectionPending(model.pendingReports.count))
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var manualSection: some View {
@@ -117,7 +117,7 @@ struct DiagnosticsSettingsView: View {
                 Text(.diagnosticsManualSelfHostedFooter)
             }
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var sentHistorySection: some View {
@@ -144,7 +144,7 @@ struct DiagnosticsSettingsView: View {
         } header: {
             Text(.diagnosticsSectionSentHistory)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
 }

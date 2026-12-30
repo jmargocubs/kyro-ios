@@ -436,7 +436,7 @@ struct HomePosterCard: View {
     private var caption: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(HomeFeedMeta.cardTitle(for: item))
-                .font(HomeFeedMetrics.captionTitleFont)
+                .kyroCaptionFont(HomeFeedMetrics.captionTitleFont, size: 13, style: .footnote, title: true)
                 .foregroundStyle(Color.siloOnSurface)
                 // One line, always. Reserving two lines (as the shipping card
                 // does) makes every row 17pt taller than it needs to be; letting
@@ -447,7 +447,7 @@ struct HomePosterCard: View {
 
             if let secondLine = secondLineOverride ?? HomeFeedMeta.cardSecondLine(for: item, locale: locale) {
                 Text(secondLine)
-                    .font(HomeFeedMetrics.captionMetadataFont)
+                    .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
                     .foregroundStyle(Color.siloOnSurface.opacity(0.5))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -671,7 +671,7 @@ struct HomeStillCard: View {
     private var caption: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(HomeFeedMeta.cardTitle(for: item))
-                .font(HomeFeedMetrics.captionTitleFont)
+                .kyroCaptionFont(HomeFeedMetrics.captionTitleFont, size: 13, style: .footnote, title: true)
                 .foregroundStyle(Color.siloOnSurface)
                 .lineLimit(1)
 
@@ -679,7 +679,7 @@ struct HomeStillCard: View {
             // reserved even when empty so a row mixing episodes and
             // movies keeps one caption height.
             Text(HomeFeedMeta.cardSecondLine(for: item, locale: locale) ?? "")
-                .font(HomeFeedMetrics.captionMetadataFont)
+                .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
                 .foregroundStyle(Color.siloOnSurface.opacity(0.7))
                 .monospacedDigit()
                 .lineLimit(1, reservesSpace: true)
@@ -689,7 +689,7 @@ struct HomeStillCard: View {
             if reservesResumeCaption || resumeCaption != nil {
                 // The hidden placeholder only reserves the line's height.
                 Text(resumeCaption ?? AppLanguage.string(.homeTimeLeft("0m"), locale: locale))
-                    .font(HomeFeedMetrics.captionMetadataFont)
+                    .kyroCaptionFont(HomeFeedMetrics.captionMetadataFont, size: 11, style: .caption2)
                     .foregroundStyle(Color.siloOnSurface.opacity(0.55))
                     .lineLimit(1)
                     .opacity(resumeCaption == nil ? 0 : 1)
@@ -757,10 +757,9 @@ struct HomeSectionHeader: View {
         }
 
         Text(title)
-            .font(.siloHeadline)
-            .tracking(-0.3)
+            .kyroSectionHeading()
             .foregroundStyle(Color.siloOnSurface)
-            .lineLimit(1)
+            .lineLimit(2)
     }
 }
 

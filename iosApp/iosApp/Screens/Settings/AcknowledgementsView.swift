@@ -51,7 +51,7 @@ struct AcknowledgementsView: View {
                 ForEach(ThirdPartyCredits.credits) { credit in
                     ThirdPartyCreditRow(credit: credit)
                         .padding(.vertical, 4)
-                        .listRowBackground(Color.siloGroupedCell)
+                        .kyroSettingsRowSurface()
                 }
             } header: {
                 Text(.settingsAboutServicesHeader)
@@ -68,7 +68,7 @@ struct AcknowledgementsView: View {
                     Text(.settingsAboutOpenSourceLicenses)
                         .foregroundStyle(Color.siloOnSurface)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             } header: {
                 Text(.settingsAboutOpenSourceHeader)
                     .foregroundStyle(Color.siloSecondaryText)

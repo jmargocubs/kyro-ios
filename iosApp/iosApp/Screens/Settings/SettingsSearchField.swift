@@ -1,7 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// Capsule search field in the system search-bar style, placed in the
+/// Shared inline search field, placed in the
 /// Settings list between the profile and the first section.
 struct SettingsSearchField: View {
     @Binding var text: String
@@ -25,16 +25,15 @@ struct SettingsSearchField: View {
                     text = ""
                 } label: {
                     Label(.settingsSearchClear, systemImage: "xmark.circle.fill")
+                        .frame(width: KyroDesign.minimumTouch, height: KyroDesign.minimumTouch)
+                        .contentShape(Rectangle())
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.siloSecondaryText)
-                .frame(width: 44, height: 44)
             }
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background { KyroControlSurface(cornerRadius: 22) }
+        .kyroSearchSurface()
     }
 }
 #endif

@@ -148,29 +148,173 @@ struct KyroSignatureBackdrop: View {
     }
 }
 
+extension KyroAppAppearance {
+    var panel: Color {
+        switch self {
+        case .cinema: Color(hex: "#291921")
+        case .studio: Color(hex: "#1A1C23")
+        case .oled: .black
+        case .signature: KyroSignature.card
+        case .classicDark: .siloGroupedCell
+        }
+    }
+
+    var customCanvas: Bool { self == .cinema || self == .studio }
+
+    func surfaceRadius(_ base: CGFloat) -> CGFloat {
+        guard base == KyroDesign.Radius.card else { return base }
+        return self == .studio ? 7 : (self == .cinema ? 18 : base)
+    }
+
+    @ViewBuilder var canvas: some View {
+        if self == .cinema {
+            LinearGradient(colors: [Color(hex: "#461922"), Color(hex: "#160E14"), Color(hex: "#100B0F")],
+                           startPoint: .topTrailing, endPoint: .bottomLeading)
+        } else {
+            Color(hex: "#0B0D12")
+        }
+    }
+}
+
+extension KyroAppFont {
+    var design: Font.Design? {
+        switch self {
+        case .system: nil
+        case .rounded: .rounded
+        case .serif: .serif
+        case .mono: .monospaced
+        default: nil
+        }
+    }
+
+    @MainActor static let available = allCases.filter { face in
+        guard let name = face.postScriptName else { return true }
+        return UIFont(name: name, size: 17) != nil
+    }
+
+    func styled(_ fallback: Font, size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+        guard let name = postScriptName else { return fallback }
+        return .custom(name, size: size, relativeTo: style)
+    }
+}
+
+struct KyroInterfaceTypography: ViewModifier {
+    func body(content: Content) -> some View {
+        let face = KyroAppAppearanceStore.shared.font
+        content.font(face.postScriptName.map { Font.custom($0, size: 17, relativeTo: .body) })
+            .fontDesign(face.design)
+    }
+}
+
+private struct KyroEditorialHeading: ViewModifier {
+    func body(content: Content) -> some View {
+        let theme = KyroAppAppearanceStore.shared.selection
+        let face = KyroAppAppearanceStore.shared.font
+        let heading = theme == .studio ? face.styled(.subheadline, size: 15, relativeTo: .subheadline).bold()
+            : (theme == .cinema ? face.styled(.title2, size: 22, relativeTo: .title2).bold()
+                : face.styled(.title3, size: 20, relativeTo: .title3).weight(.semibold))
+        content
+            .font(heading)
+            .textCase(theme == .studio ? .uppercase : nil)
+            .tracking(theme == .studio ? 1.1 : 0)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Shared button/search chrome. A leaf reader, not a shell preference.
 struct KyroControlSurface: View {
     var selected = false
-    var cornerRadius: CGFloat = 14
+    var cornerRadius: CGFloat = KyroDesign.Radius.card
     private let appearance = KyroAppAppearanceStore.shared
 
     var body: some View {
         let signature = appearance.selection == .signature
-        let shape = RoundedRectangle(cornerRadius: cornerRadius)
-        shape.fill(selected ? (signature ? KyroSignature.selected : KyroTheme.selectedFill)
-                            : (signature ? KyroSignature.search : Color.siloChromeRestingFill))
-            .overlay(shape.strokeBorder(signature ? KyroSignature.border : Color.siloChromeRestingBorder))
+        let oled = appearance.selection.isOLED
+        let theme = appearance.selection
+        let radius = theme.surfaceRadius(cornerRadius)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if theme.customCanvas {
+            shape.fill(selected ? (theme == .studio ? Color(hex: "#673733") : KyroTheme.accent) : theme.panel)
+        } else {
+            shape.fill(selected ? (signature ? KyroSignature.selected
+                                          : (oled ? Color.white.opacity(0.16) : KyroTheme.selectedFill))
+                            : (signature ? KyroSignature.search
+                                         : (oled ? Color.white.opacity(0.06) : Color.siloChromeRestingFill)))
+            .overlay(shape.strokeBorder(signature ? KyroSignature.border
+                                                  : (oled ? Color.white.opacity(0.12) : Color.siloChromeRestingBorder)))
+        }
     }
 }
 
-struct KyroAppAppearancePicker: View {
+struct KyroVisualSettings: View {
     private let appearance = KyroAppAppearanceStore.shared
 
     var body: some View {
-        Picker("App Appearance", selection: Binding(get: { appearance.selection }, set: appearance.select)) {
-            ForEach(KyroAppAppearance.allCases) { Text($0.title).tag($0) }
+        List {
+            Section {
+                Picker("App Appearance", selection: Binding(get: { appearance.selection }, set: appearance.select)) {
+                    ForEach(KyroAppAppearance.allCases) { theme in
+                        Text(theme.title).tag(theme)
+                    }
+                }
+                .accessibilityIdentifier("kyroAppAppearance")
+                .kyroSettingsRowSurface()
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Continue Watching").kyroSectionHeading()
+                    Text("Season 1 · Episode 3 · 24 min left")
+                        .foregroundStyle(Color.siloSecondaryText)
+                }
+                .padding(.vertical, 6)
+                .kyroSettingsRowSurface()
+            } header: {
+                Text("Preview")
+            }
+            Section {
+                ForEach(KyroAppFont.available) { face in
+                    let selected = face == appearance.font
+                    Button {
+                        appearance.selectFont(face)
+                    } label: {
+                        HStack {
+                            Text(face.title)
+                                .font(face.styled(.body, size: 17, relativeTo: .body))
+                                .fontDesign(face.design)
+                            Spacer()
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(KyroTheme.accentInk)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .frame(minHeight: KyroDesign.minimumTouch)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("kyroAppFont." + face.rawValue)
+                    .kyroSettingsRowSurface()
+                }
+            } header: {
+                Text("App Font")
+            } footer: {
+                Text("Follows your device’s text size. Subtitles use their own settings.")
+            }
+            Section {
+                Button("Reset Visual Settings") {
+                    appearance.select(.signature)
+                    appearance.selectFont(.system)
+                }
+                .kyroSettingsRowSurface()
+            }
         }
-        .accessibilityIdentifier("kyroAppAppearance")
+        .scrollContentBackground(.hidden)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(SettingsBackdrop())
+        .navigationTitle("Visual Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -178,13 +322,92 @@ struct KyroSettingsRowSurface: View {
     private let appearance = KyroAppAppearanceStore.shared
 
     var body: some View {
-        appearance.selection == .signature ? KyroSignature.card : Color.siloGroupedCell
+        appearance.selection.panel
     }
 }
 
 extension View {
     func kyroSettingsRowSurface() -> some View {
         listRowBackground(KyroSettingsRowSurface())
+    }
+
+    func kyroSearchSurface() -> some View {
+        padding(.horizontal, KyroDesign.Space.inset)
+            .frame(minHeight: KyroDesign.controlHeight)
+            .background { KyroControlSurface() }
+    }
+
+    func kyroChip(selected: Bool) -> some View {
+        font(KyroDesign.TypeRole.control)
+            .foregroundStyle(Color.siloOnSurface)
+            .padding(.horizontal, KyroDesign.Space.inset)
+            .frame(minHeight: 40)
+            .background { KyroControlSurface(selected: selected, cornerRadius: 22) }
+            .frame(minHeight: KyroDesign.minimumTouch)
+            .contentShape(Rectangle())
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+#else
+extension View {
+    func kyroSettingsRowSurface() -> some View {
+        listRowBackground(Color.siloGroupedCell)
+    }
+
+    func kyroSearchSurface() -> some View {
+        padding(.horizontal, 12).frame(minHeight: 40)
+            .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+#endif
+
+extension View {
+    @MainActor
+    func kyroCaptionFont(_ fallback: Font, size: CGFloat, style: Font.TextStyle, title: Bool = false) -> some View {
+        #if os(iOS)
+        let face = KyroAppAppearanceStore.shared.font
+        let font = face.styled(fallback, size: size, relativeTo: style)
+        return self.font(title && face.postScriptName != nil ? font.weight(.semibold) : font)
+        #else
+        return self.font(fallback)
+        #endif
+    }
+
+    func kyroSectionHeading() -> some View {
+        #if os(iOS)
+        modifier(KyroEditorialHeading())
+        #else
+        font(.siloHeadline)
+        #endif
+    }
+
+    func kyroReadingColumn() -> some View {
+        #if os(iOS)
+        multilineTextAlignment(.center)
+            .frame(maxWidth: KyroDesign.readingWidth)
+            .padding(.horizontal, KyroDesign.Space.inset)
+        #else
+        self
+        #endif
+    }
+
+    func kyroStateSymbol() -> some View {
+        font(.largeTitle).accessibilityHidden(true)
+    }
+}
+
+#if os(iOS)
+extension KyroDesign {
+    enum TypeRole {
+        static let section = Font.title3.weight(.semibold)
+        static let control = Font.subheadline.weight(.semibold)
+    }
+
+    static let controlHeight: CGFloat = 48
+    static let readingWidth: CGFloat = 520
+
+    static func transition(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.2)
     }
 }
 
@@ -221,6 +444,22 @@ struct KyroAudioMiniChrome: ViewModifier {
             case .accessory:
                 content.background {
                     Capsule().fill(KyroSignature.burgundy.opacity(0.36)).allowsHitTesting(false)
+                }
+            }
+        } else if appearance.selection.isOLED || appearance.selection.customCanvas {
+            switch style {
+            case .card:
+                let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                content
+                    .background {
+                        shape.fill(appearance.selection.panel)
+                            .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75))
+                            .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
+                            .allowsHitTesting(false)
+                    }
+            case .accessory:
+                content.background {
+                    Capsule().fill(appearance.selection.panel.opacity(0.86)).allowsHitTesting(false)
                 }
             }
         } else {

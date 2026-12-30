@@ -23,7 +23,7 @@ struct HeldSettingChangesSection: View {
             Text(verbatim: message)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 }
 #endif

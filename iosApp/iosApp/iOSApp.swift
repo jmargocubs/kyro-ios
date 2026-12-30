@@ -59,6 +59,9 @@ struct SiloApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if os(iOS)
+                .modifier(KyroInterfaceTypography())
+                #endif
                 .onOpenURL { url in
                     // The browser sign-in's app redirect is never a deep
                     // link: it goes to the flow in progress, or nowhere.

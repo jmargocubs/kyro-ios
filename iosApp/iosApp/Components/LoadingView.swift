@@ -22,7 +22,8 @@ struct LoadingView: View {
 
                 if let message {
                     Text(message)
-                        .font(.siloCaption)
+                        .font(.siloBody)
+                        .kyroReadingColumn()
                         .foregroundColor(.siloSecondaryText)
                 }
             }

@@ -100,7 +100,7 @@ struct PlaybackSettingsView: View {
             Text(verbatim: qualityFooterText)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     /// The quality note, the buffering description, then the cellular note,
@@ -151,7 +151,7 @@ struct PlaybackSettingsView: View {
                     .foregroundStyle(Color.siloSecondaryText)
             }
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     /// The budget, then the last test's answer, one line each.
@@ -191,7 +191,7 @@ struct PlaybackSettingsView: View {
             Text(SettingsViewModel.hdrFooterText)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Advanced Playback
@@ -214,7 +214,7 @@ struct PlaybackSettingsView: View {
             Text(PlaybackSettingsLayout.advancedEntryFooter)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
         #endif
     }
 
@@ -268,7 +268,7 @@ struct PlaybackSettingsView: View {
             Text(PlaybackSettingsLayout.Group.episodeBehavior.title)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Refused change
@@ -285,7 +285,7 @@ struct PlaybackSettingsView: View {
             Text(SettingsViewModel.rejectedPlaybackChangeMessage)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Use Profile Settings
@@ -299,7 +299,7 @@ struct PlaybackSettingsView: View {
             Text(.settingsProfileSettingsResetFooter)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Options
@@ -515,7 +515,7 @@ private struct SeekrSettingsSection: View {
             Text("Seekr thumbnail previews are optional and use your own API key. Playback and server thumbnails continue to work when Seekr is unavailable.")
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
         .task { if !hasStoredKey { SeekrPreviewSettings.shared.setPreviewsEnabled(false) } }
         .confirmationDialog("Remove Seekr API key?", isPresented: $confirmRemoval, titleVisibility: .visible) {
             Button("Remove Key", role: .destructive) {
@@ -576,7 +576,7 @@ struct PlaybackAdvancedSettingsSections: View {
             Text(PlaybackSettingsLayout.advancedPageFooter)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
 
         Section {
             Toggle("Lossless Multichannel Audio", isOn: $viewModel.losslessAudioEnabled)
@@ -595,7 +595,7 @@ struct PlaybackAdvancedSettingsSections: View {
                 : PlaybackSettingsLayout.advancedAudioFooterWithoutObjectAudio)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
 
         Section {
             Picker("Deinterlacing", selection: $viewModel.deinterlaceMode) {
@@ -614,7 +614,7 @@ struct PlaybackAdvancedSettingsSections: View {
             .foregroundStyle(Color.siloOnSurface)
             .settingsPickerStyle()
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
 
         // The sentence wraps, so Reset takes its own row rather than sitting
         // under it inside the same cell.
@@ -634,7 +634,7 @@ struct PlaybackAdvancedSettingsSections: View {
                         .foregroundStyle(Color.siloSecondaryText)
                 }
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
     }
 }
@@ -724,7 +724,7 @@ struct SettingsChoiceList: View {
                     .accessibilityAddTraits(option.id == selection ? .isSelected : [])
                 }
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
         .settingsListChrome()
         .navigationTitle(Text(title))

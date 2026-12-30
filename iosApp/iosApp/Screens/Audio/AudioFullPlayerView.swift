@@ -315,12 +315,18 @@ private struct AudioOptionChip: View {
             .monospacedDigit()
             .lineLimit(1)
             .foregroundStyle(isActive ? accent : Color.siloOnSurface)
+            #if os(iOS)
+            .padding(.horizontal, KyroDesign.Space.inset)
+            .frame(minHeight: KyroDesign.minimumTouch)
+            .background { KyroControlSurface(selected: isActive, cornerRadius: 22) }
+            #else
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(.white.opacity(0.08), in: Capsule())
+            #endif
             .overlay {
                 Capsule().strokeBorder(
-                    isActive ? accent.opacity(0.5) : Color.siloOutline,
+                    isActive ? accent.opacity(0.5) : Color.clear,
                     lineWidth: 1
                 )
             }

@@ -99,7 +99,7 @@ struct KyroSportsEventPreview: View {
                     overview
                 }
             }
-            .background(KyroTheme.background)
+            .siloPageBackground()
             // Build 66: pinned to the bottom edge, as the Guide's programme sheet pins Watch. At the
             // end of the scroll view it sat below the fold of the half-height sheet.
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -107,7 +107,7 @@ struct KyroSportsEventPreview: View {
                     Button(action: watch) {
                         Label("Watch Live", systemImage: "play.fill")
                             .font(.headline)
-                            .frame(maxWidth: 640, minHeight: 48)
+                            .frame(maxWidth: 640, minHeight: KyroDesign.controlHeight)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(KyroTheme.accent)
@@ -116,7 +116,7 @@ struct KyroSportsEventPreview: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 10)
                     .padding(.bottom, 8)
-                    .background(KyroTheme.background)
+                    .background { KyroSettingsRowSurface() }
                     .overlay(alignment: .top) { Divider() }
                 }
             }
@@ -456,7 +456,7 @@ private struct KyroSportsUpcomingStreamsSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(20)
             }
-            .background(KyroTheme.background)
+            .siloPageBackground()
             .navigationTitle("Upcoming Streams")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

@@ -6,7 +6,7 @@
 | App target/scheme | `iosApp/Silo.xcodeproj`, `Silo`, generic iOS, unsigned arm64 Release |
 | Identity | Installed **Kyro X**, `com.cubbiestream.kyro.rooms`, iOS 18+ |
 | Distribution | `kyro-rooms` in `jmargocubs/feather-apps`; existing Nullsign entry, not a new app |
-| Numbering | Check live Rooms catalog, GitHub tag/assets, local artifacts and source ancestry before each release. Build 32 is the latest public release as of 2026-12-16; Build 29 remains a pre-policy private artifact. Allocate the next unused monotonically increasing build above both the public and local artifact baselines. Keep marketing version and build number independent. |
+| Numbering | Check live Rooms catalog, GitHub tag/assets, local artifacts and source ancestry before each release. Build 35 is the latest public release as of 2026-12-25; Build 29 remains a pre-policy private artifact. Allocate the next unused monotonically increasing build above both the public and local artifact baselines. Keep marketing version and build number independent. |
 
 The owner has given standing approval to publish **every newly created iOS
 IPA** to the existing Nullsign listing; never ask for per-release approval.

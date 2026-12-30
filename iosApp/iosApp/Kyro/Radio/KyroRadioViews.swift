@@ -138,6 +138,10 @@ struct KyroRadioView: View {
             if appearance.selection == .signature {
                 // Build 146: the same dark finish as Podcasts, in every section.
                 KyroSignatureBackdrop(finish: .dense)
+            } else if appearance.selection.customCanvas {
+                appearance.selection.canvas.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            } else if appearance.selection.isOLED {
+                Color.black
             } else {
                 Color.siloPageCanvas.ignoresSafeArea()
             }
@@ -424,7 +428,7 @@ private struct KyroRadioDiscoverContent: View {
     private var results: some View {
         Group {
             Text(resultsTitle)
-                .font(.title3.bold())
+                .kyroSectionHeading()
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .accessibilityAddTraits(.isHeader)
@@ -614,7 +618,7 @@ struct KyroRadioFavoritesList: View {
                 .listRowBackground(Color.clear)
         } else {
             HStack(spacing: 12) {
-                Text("Favorite Stations").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("Favorite Stations").kyroSectionHeading()
                 Spacer()
                 Menu {
                     Picker("Sort", selection: $sort) {

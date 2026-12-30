@@ -963,7 +963,7 @@ struct KyroIPTVSearchResults: View {
         Group {
             if library.preferences.enabled, scope.includesIPTV {
                 Text(scope.collection.map { "\($0.title) Channels" } ?? "Music Channels")
-                    .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    .kyroSectionHeading()
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 if search.isSearching {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
@@ -979,7 +979,7 @@ struct KyroIPTVSearchResults: View {
                 showMore(total: search.resultCount, loaded: search.results.count, expanded: $showAll)
                 if !search.possible.isEmpty {
                     Text("Possible Music Channels")
-                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        .kyroSectionHeading()
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     Text("Matched by genre or name. These channels aren’t confirmed music stations.")
                         .font(.caption).foregroundStyle(.secondary).listRowBackground(Color.clear)

@@ -150,7 +150,7 @@ private struct PhoneMyRequestsView: View {
                                 { router.navigate(to: .itemDetail(contentId: id)) }
                             }
                         )
-                        .listRowBackground(Color.siloGroupedCell)
+                        .kyroSettingsRowSurface()
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if viewModel.canCancel(record) {
                                 Button(role: .destructive) {

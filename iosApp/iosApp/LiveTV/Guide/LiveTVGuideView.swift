@@ -22,8 +22,6 @@ struct LiveTVGuideView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedCategory: String?
     @State private var isShowingCategoryPicker = false
-    @State private var categoryPickerPosition: LiveTVGuideCategoryPickerID?
-    @State private var categoryPickerState = LiveTVGuideCategoryPickerState()
     @State private var favoritesOnly = false
     @State private var rows: [LiveTVChannel] = []
     @State private var searchText = ""
@@ -36,7 +34,8 @@ struct LiveTVGuideView: View {
     @State private var pagedChannels = LiveTVPagedChannelModel()
     @State private var guideViewportWidth: CGFloat = 0
     @State private var visibleGuideDay: Date?
-    @ScaledMetric(relativeTo: .caption) private var guideChannelFontSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .footnote) private var guideChannelFontSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .caption) private var watchChannelFontSize: CGFloat = 12
     @State private var guideRowHeights = LiveTVGuideRowHeightCache()
     @State private var guideBadges = LiveTVGuideBadgeResult()
     @State private var pendingCategoryHide: LiveTVGuideCategoryHideRequest?
@@ -75,7 +74,7 @@ struct LiveTVGuideView: View {
         let original = LiveTVGuideMetrics.forWatchScreen(watch != nil)
         #if os(iOS)
         return original.withChannelColumn(width: LiveTVGuideChannelGeometry.columnWidth(viewport: guideViewportWidth),
-                                          fontSize: guideChannelFontSize)
+                                          fontSize: watch == nil ? guideChannelFontSize : watchChannelFontSize)
         #else
         return original
         #endif
@@ -189,17 +188,6 @@ struct LiveTVGuideView: View {
                     self.detail = nil
                 }
             }
-            // The full Guide pushes Categories. The watch screen's Guide is a tab under the player
-            // inside Watch's own cover, so it presents a fixed full-height page instead: no
-            // resizing detents, and Watch, playback and this Guide all stay where they are.
-            .navigationDestination(isPresented: categoryPushBinding) { categoryPicker }
-            .sheet(isPresented: categorySheetBinding) {
-                NavigationStack {
-                    categoryPicker
-                }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.hidden)
-            }
             .onChange(of: watch?.activeChannelID) { _, channelID in
                 // A channel chosen outside this tab (the full-screen picker) is revealed here;
                 // one tapped in this tab is already on screen.
@@ -244,21 +232,14 @@ struct LiveTVGuideView: View {
                 searchText = ""
                 isSearchPending = false
                 rows = []
+                isShowingCategoryPicker = false
                 restoreBrowsingContext(for: providerID)
-                guard let providerID else {
-                    categoryPickerPosition = nil
-                    return
-                }
-                categoryPickerPosition = categoryPickerState.target(
-                    providerID: providerID, selectedCategory: selectedCategory, categories: service.categories)
+                guard providerID != nil else { return }
             }
             .onChange(of: service.categories) { _, categories in
                 reconcileBrowsingContext()
-                guard let providerID = service.selectedProviderID else { return }
-                categoryPickerState.reconcile(providerID: providerID, categories: categories)
-                if isShowingCategoryPicker {
-                    categoryPickerPosition = categoryPickerState.target(
-                        providerID: providerID, selectedCategory: selectedCategory, categories: categories)
+                if let selectedCategory, !categories.contains(selectedCategory) {
+                    self.selectedCategory = nil
                 }
             }
             .onChange(of: timeZone) { rebuildTimeline(at: .now) }
@@ -319,9 +300,10 @@ struct LiveTVGuideView: View {
     private var mainSearchBar: some View {
         HStack(spacing: 8) {
             if isSearchPresented {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Color.siloSecondaryText)
+                        .accessibilityHidden(true)
                     TextField("Search channels", text: $searchText)
                         .focused($isCompactSearchFocused)
                         .submitLabel(.search)
@@ -343,33 +325,26 @@ struct LiveTVGuideView: View {
                         .accessibilityLabel("Clear search")
                     }
                 }
-                .font(.subheadline)
-                .padding(.horizontal, 10)
-                .frame(height: 44)
-                .background(LiveTVSurface.row, in: Capsule())
+                .liveDirectorySearch()
                 Button("Cancel") { closeSearch() }
                     .font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("liveTVGuideSearchCancel")
             } else {
                 Button { beginSearch() } label: {
-                    Label("Search channels", systemImage: "magnifyingglass")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.siloSecondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .background(LiveTVSurface.row, in: Capsule())
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                        Text("Search channels").lineLimit(1)
+                    }
+                    .foregroundStyle(Color.siloSecondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liveDirectorySearch()
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("liveTVGuideSearch")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 44)
-        .background { LiveTVGuideChrome() }
-        .overlay(alignment: .bottom) { Divider() }
+        .liveDirectoryBand()
     }
 
     /// The watch screen's one persistent control area. List/Grid moved into View so normal text
@@ -464,6 +439,10 @@ struct LiveTVGuideView: View {
                         symbol: "line.3.horizontal.decrease", isActive: selectedCategory != nil,
                         identifier: "liveTVWatchGuideCategory") {
                 openCategoryPicker()
+            }
+            .popover(isPresented: $isShowingCategoryPicker, arrowEdge: .top) {
+                categoryDropdown
+                    .presentationCompactAdaptation(.popover)
             }
             .accessibilityLabel(selectedCategory.map { "Category, \($0)" } ?? "Category, all")
             .accessibilityHint("Choose which channel category the guide shows")
@@ -927,50 +906,24 @@ struct LiveTVGuideView: View {
                 }
                 .accessibilityLabel("Filter by category")
                 .accessibilityHint("Choose which channel category the guide shows")
+                .accessibilityIdentifier("liveTVGuideCategoryButton")
+                .popover(isPresented: $isShowingCategoryPicker, arrowEdge: .top) {
+                    categoryDropdown
+                        .presentationCompactAdaptation(.popover)
+                }
             }
         }
     }
 
-    private var categoryPresentation: LiveTVCategoryNavigation.Presentation {
-        LiveTVCategoryNavigation.guidePresentation(isWatchGuide: watch != nil)
-    }
-
-    private var categoryPushBinding: Binding<Bool> {
-        Binding(get: { isShowingCategoryPicker && categoryPresentation == .push }, set: { if !$0 { isShowingCategoryPicker = false } })
-    }
-
-    private var categorySheetBinding: Binding<Bool> {
-        Binding(get: { isShowingCategoryPicker && categoryPresentation == .fullHeightSheet }, set: { if !$0 { isShowingCategoryPicker = false } })
-    }
-
-    /// Only the chosen category reaches the Guide; scrolling the page writes no Guide state.
-    private var categoryPicker: some View {
-        LiveTVCategoryBrowserPage(
-            providerID: service.selectedProviderID,
-            title: "Categories",
-            allTitle: "All Categories",
-            mode: .filter(selected: selectedCategory),
-            categories: service.categoryManagementNames,
-            channels: service.channels,
-            favoriteIDs: service.favoriteChannelIDs,
-            catalogRevision: service.channelCatalogRevision,
-            indexedDirectory: liveTVIndexedCategoryDirectory(service: service),
-            initialPosition: categoryPickerPosition,
-            select: { choice in
-                selectedCategory = LiveTVCategoryNavigation.filterSelection(for: choice)
-                isShowingCategoryPicker = false
-            },
-            rememberPosition: { position in
-                categoryPickerPosition = position
-                rememberCategoryPickerPosition()
-            },
-            cancel: categoryPresentation == .push ? nil : { isShowingCategoryPicker = false })
+    private var categoryDropdown: some View {
+        LiveTVGuideCategoryDropdown(categories: service.categories, selectedCategory: selectedCategory) { category in
+            selectedCategory = category
+            isShowingCategoryPicker = false
+        }
     }
 
     private func openCategoryPicker() {
-        guard let providerID = service.selectedProviderID else { return }
-        categoryPickerPosition = categoryPickerState.target(
-            providerID: providerID, selectedCategory: selectedCategory, categories: service.categories)
+        guard service.selectedProviderID != nil else { return }
         isShowingCategoryPicker = true
     }
 
@@ -1017,11 +970,6 @@ struct LiveTVGuideView: View {
 
     private func revealPlayingChannel() {
         requestListReveal(activeChannelID: watch?.activeChannelID, force: true)
-    }
-
-    private func rememberCategoryPickerPosition() {
-        guard let providerID = service.selectedProviderID else { return }
-        categoryPickerState.remember(categoryPickerPosition, providerID: providerID, categories: service.categories)
     }
 
     private func select(_ program: EPGProgram, on channel: LiveTVChannel, at now: Date) {
@@ -1780,7 +1728,7 @@ private struct LiveTVGuideRow: View, Equatable {
                     Text(isGuideLoading ? "Loading guide…" : "No guide information")
                         .font(.footnote)
                         .foregroundStyle(Color.siloSecondaryText)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 14)
                         .frame(height: rowHeight)
                         .pinnedToScrollLeading(inset: metrics.channelColumnWidth)
                 } else {
@@ -1915,7 +1863,7 @@ private struct LiveTVGuideChannelSurface: ViewModifier {
         content
             .background {
                 ZStack {
-                    LiveTVSurface.row
+                    LiveTVGuideChrome()
                     if isPlaying { LiveTVAccent.primary.opacity(0.22) }
                 }
             }
@@ -2141,7 +2089,7 @@ struct LiveTVProgramDetailView: View {
                     .padding(.bottom, 8)
                 }
             }
-            .background(Color.siloBackground)
+            .liveTVPageBackground()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         #if os(iOS)

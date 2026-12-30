@@ -20,7 +20,7 @@ struct SettingsBackupPasteView: View {
                 } footer: {
                     Text("To get the text, tap Copy Settings as Text in Backup & Restore on the device you're copying from. Or open a .kyrosettings file in a text app and copy all of it.")
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 Section {
                     PasteButton(payloadType: String.self) { values in
@@ -43,7 +43,7 @@ struct SettingsBackupPasteView: View {
                         Text("\(text.count.formatted()) characters")
                     }
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 if let problem {
                     Section {
@@ -57,7 +57,7 @@ struct SettingsBackupPasteView: View {
                         .accessibilityLabel("Not imported. \(problem)")
                         .accessibilityIdentifier("settingsBackup.pasteProblem")
                     }
-                    .listRowBackground(Color.siloGroupedCell)
+                    .kyroSettingsRowSurface()
                 }
             }
             .settingsListChrome()

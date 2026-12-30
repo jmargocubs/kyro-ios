@@ -1462,7 +1462,7 @@ private struct KyroSportsSectionHeader: View {
                 .foregroundStyle(section.bucket == .liveNow ? KyroTheme.live : KyroTheme.accentInk)
             if !section.bucket.isDateGrouped || section.isFirstInBucket {
                 Text(section.bucket.title)
-                    .font(.headline)
+                    .kyroSectionHeading()
                     .foregroundStyle(KyroTheme.textPrimary)
             }
             if section.bucket == .liveNow {

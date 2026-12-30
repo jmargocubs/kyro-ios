@@ -1,5 +1,16 @@
 # Third-Party Notices and Media Binary Provenance
 
+## iOS interface typefaces
+
+Inter, Montserrat, Playfair Display, Oswald, Barlow Condensed and JetBrains
+Mono are bundled under the SIL Open Font License 1.1. The unmodified fonts
+and their respective copyright and license files are in
+`iosApp/iosApp/Kyro/InterfaceFonts/`. Source: [Google Fonts, pinned revision](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl).
+The upright variable files (Barlow Condensed: Regular) are renamed only on
+disk. Apple-supplied faces are requested from the OS, not redistributed.
+
+## Other dependencies
+
 This file describes third-party code shipped by the installable Silo Apple
 applications. Build and release tools that do not ship in an application
 bundle are outside its scope. Complete license texts are committed under

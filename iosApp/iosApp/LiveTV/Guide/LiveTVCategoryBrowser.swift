@@ -214,13 +214,11 @@ enum LiveTVCategoryChoice: Equatable, Sendable {
 
 /// Navigation decisions for the Categories page, kept pure so they can be tested without a host.
 enum LiveTVCategoryNavigation {
-    /// How a caller shows the page. The watch screen's Guide is a tab under the player inside
-    /// Watch's own cover; a push there would squeeze the page into that tab, so it gets a fixed
-    /// full-height sheet with its own stack. Every other caller pushes.
-    enum Presentation: Equatable { case push, fullHeightSheet }
+    /// The Guide filter stays anchored to the current Guide in both host layouts.
+    enum Presentation: Equatable { case inlineDropdown }
 
-    static func guidePresentation(isWatchGuide: Bool) -> Presentation {
-        isWatchGuide ? .fullHeightSheet : .push
+    static func guidePresentation(isWatchGuide _: Bool) -> Presentation {
+        .inlineDropdown
     }
 
     /// Home's choice becomes the browser's starting filters.
@@ -681,8 +679,7 @@ struct LiveTVCategoryBrowserPage: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Color.siloSecondaryText)
-                        // Build 75: a finger-sized target without growing the field.
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -690,12 +687,8 @@ struct LiveTVCategoryBrowserPage: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 40)
-        .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        .liveDirectorySearch()
+        .liveDirectoryBand()
     }
 
     @ViewBuilder
@@ -759,7 +752,7 @@ struct LiveTVCategoryBrowserPage: View {
                 Label("Pinned", systemImage: "pin.fill").font(.caption2)
             }
             .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
-            .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+            .liveDirectoryTile(selected: mode.selected == name)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(mode.selected == name ? LiveTVAccent.primaryText : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
@@ -785,7 +778,7 @@ struct LiveTVCategoryBrowserPage: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: tileMinHeight, alignment: .top)
-            .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 12))
+            .liveDirectoryTile(selected: mode.selected == name)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(mode.selected == name ? LiveTVAccent.primaryText : .clear, lineWidth: 2))
             .overlay(alignment: .topTrailing) {
                 if preferences.pinned.contains(name) {
@@ -829,6 +822,7 @@ struct LiveTVCategoryBrowserPage: View {
                 .equatable()
         }
         .buttonStyle(.plain)
+        .liveDirectoryRow()
         .accessibilityIdentifier("liveTVCategoriesFavorites")
     }
 
@@ -853,6 +847,7 @@ struct LiveTVCategoryBrowserPage: View {
                 .equatable()
         }
         .buttonStyle(.plain)
+        .liveDirectoryRow(selected: isSelected)
         .id(id)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -866,7 +861,7 @@ struct LiveTVCategoryBrowserPage: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.title3.weight(.bold))
+            .kyroSectionHeading()
             .foregroundStyle(Color.siloOnSurface)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
@@ -1014,16 +1009,7 @@ struct LiveTVCategoryRowLabel: View, Equatable {
             accessoryView
         }
         .padding(.horizontal, 16)
-        .frame(minHeight: 64)
-        // Build 75: a hairline from the title's leading edge, as in the reference list, so long
-        // runs of similar provider names read as separate rows. Icons stay unbroken.
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 0.5)
-                .padding(.leading, 16 + Self.iconSize.width + 12)
-                .accessibilityHidden(true)
-        }
+        .frame(minHeight: 56)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: title))

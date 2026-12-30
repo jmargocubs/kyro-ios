@@ -47,19 +47,26 @@ struct LiveTVCatchUpBrowser: View {
     private var directory: some View {
         VStack(spacing: 0) {
             if service.selectedProvider?.kind == .xtream {
-                Label {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.siloSecondaryText).accessibilityHidden(true)
                     TextField("Find catch-up channels", text: $query)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .submitLabel(.search)
                         .accessibilityIdentifier("liveTVCatchUpSearch")
-                } icon: {
-                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Color.siloSecondaryText)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
                 }
-                .padding(12)
-                .background(LiveTVSurface.row, in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .liveDirectorySearch()
+                .liveDirectoryBand()
             }
             if isLoading {
                 ProgressView("Finding catch-up channels…").frame(maxHeight: .infinity)
@@ -77,25 +84,29 @@ struct LiveTVCatchUpBrowser: View {
                     ForEach(channels) { channel in
                         Button { selected = channel } label: {
                             HStack(spacing: 12) {
-                                LiveTVChannelLogo(channel: channel, size: CGSize(width: 34, height: 30))
+                                LiveTVChannelLogo(channel: channel, size: CGSize(width: 40, height: 36))
+                                    .frame(width: 44, height: 44)
+                                    .background(Color.siloSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(channel.name).foregroundStyle(Color.siloOnSurface)
+                                    Text(channel.name).fontWeight(.medium).foregroundStyle(Color.siloOnSurface)
                                     Text(channel.category).font(.caption).foregroundStyle(Color.siloSecondaryText)
                                 }
                                 Spacer(minLength: 8)
-                                Image(systemName: "chevron.right").font(.caption)
+                                Image(systemName: "chevron.forward").font(.caption)
                                     .foregroundStyle(Color.siloSecondaryText).accessibilityHidden(true)
                             }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 56)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .liveDirectoryListRow()
                     }
                     if hasMore {
                         Button(paging == nil ? "More Channels" : "Loading more…", action: loadMore)
                             .disabled(paging != nil)
                     }
                 }
+                .liveDirectoryList()
                 .scrollContentBackground(.hidden)
                 .scrollDismissesKeyboard(.immediately)
             }
@@ -155,7 +166,7 @@ private struct LiveTVCatchUpProgrammes: View {
                         model.cancel()
                         showChannels()
                     }
-                    Text(channel.name).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(channel.name).kyroSectionHeading()
                     if let failure { Label(failure, systemImage: "exclamationmark.circle") }
                     if model.channelID == nil || model.isLoadingArchive {
                         ProgressView("Loading programmes…")
@@ -171,8 +182,9 @@ private struct LiveTVCatchUpProgrammes: View {
                             .foregroundStyle(Color.siloSecondaryText)
                     }
                 }
+                .liveDirectoryListRow()
                 ForEach(days) { day in
-                    Section(day.title) {
+                    Section {
                         ForEach(Array(day.entries.reversed())) { entry in
                             if entry.isPlayable {
                                 Button { play(entry.id) } label: {
@@ -187,9 +199,14 @@ private struct LiveTVCatchUpProgrammes: View {
                                 programme(entry)
                             }
                         }
+                    } header: {
+                        Text(day.title).textCase(nil).kyroSectionHeading()
+                            .foregroundStyle(Color.siloOnSurface)
                     }
+                    .liveDirectoryListRow()
                 }
             }
+            .liveDirectoryList()
             .scrollContentBackground(.hidden)
         }
         .onAppear { model.load(channel, service: service) }

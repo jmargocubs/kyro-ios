@@ -52,16 +52,9 @@ struct KyroRoomsSearchFilters: View {
     private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.siloBackground : Color.siloOnSurface)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(Capsule().fill(isSelected ? Color.siloOnSurface : Color.siloChromeRestingFill))
-                .frame(minHeight: KyroDesign.minimumTouch)
-                .contentShape(Rectangle())
+                .kyroChip(selected: isSelected)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

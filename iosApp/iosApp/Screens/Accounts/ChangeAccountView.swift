@@ -26,7 +26,7 @@ struct ChangeAccountView: View {
             } footer: {
                 Text(.accountsChangeAccountAddServerFooter(AppLanguage.string(AddChoice.server.detail, locale: locale)))
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
         .settingsListChrome()
         // The app's tint, whichever screen opened this one.
@@ -75,7 +75,7 @@ struct ChangeAccountView: View {
         } header: {
             ChangeAccountServerHeader(server: server.server)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     /// Asks first, through the app's shared sign-out confirmation.

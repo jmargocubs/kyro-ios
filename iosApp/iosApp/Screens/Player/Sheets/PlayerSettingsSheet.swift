@@ -52,6 +52,8 @@ struct PlayerSettingsSheet: View {
                 seekrPreviewSection
                 statsSection
             }
+            .scrollContentBackground(.hidden)
+            .siloPageBackground()
             .navigationTitle(Text(.playerSettingsSheetTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -29,7 +29,7 @@ struct EpisodeSpoilerSettingsSection: View {
             Text(verbatim: footerText)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private func toggle(

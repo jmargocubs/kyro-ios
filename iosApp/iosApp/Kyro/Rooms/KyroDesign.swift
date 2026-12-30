@@ -6,6 +6,7 @@ import SwiftUI
 
 enum KyroDesign {
     enum Space {
+        static let inset: CGFloat = 14
         /// Screen edge to content.
         static let gutter = HomeFeedMetrics.gutter
         /// Between cards in a shelf.
@@ -33,10 +34,11 @@ struct KyroPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(appearance.selection.isOLED ? Color.black : Color.white)
             .padding(.horizontal, 24)
-            .frame(minHeight: 48)
-            .background(Capsule().fill(appearance.selection == .signature ? KyroSignature.crimson : KyroTheme.accent))
+            .frame(minHeight: KyroDesign.controlHeight)
+            .background(Capsule().fill(appearance.selection == .signature ? KyroSignature.crimson
+                : (appearance.selection.isOLED ? Color.siloOnSurface : KyroTheme.accent)))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
     }
@@ -49,7 +51,7 @@ struct KyroSecondaryButtonStyle: ButtonStyle {
             .font(.body.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 20)
-            .frame(minHeight: 48)
+            .frame(minHeight: KyroDesign.controlHeight)
             .background(Capsule().fill(Color.white.opacity(0.18)))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : 1)
@@ -74,11 +76,7 @@ struct KyroListChip: View {
                     .foregroundStyle(Color.siloOnSurface)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: KyroDesign.minimumTouch - 4)
-            .background { KyroControlSurface(cornerRadius: 22) }
-            .frame(minHeight: KyroDesign.minimumTouch)
-            .contentShape(Rectangle())
+            .kyroChip(selected: false)
         }
         .buttonStyle(.plain)
     }
@@ -89,8 +87,9 @@ struct KyroCardSurface: View {
     private let appearance = KyroAppAppearanceStore.shared
 
     var body: some View {
-        RoundedRectangle(cornerRadius: KyroDesign.Radius.card, style: .continuous)
-            .fill(appearance.selection == .signature ? KyroSignature.card.opacity(0.85) : Color.siloGroupedCell)
+        let theme = appearance.selection
+        RoundedRectangle(cornerRadius: theme.surfaceRadius(KyroDesign.Radius.card), style: .continuous)
+            .fill(theme == .signature ? KyroSignature.card.opacity(0.85) : theme.panel)
     }
 }
 #endif

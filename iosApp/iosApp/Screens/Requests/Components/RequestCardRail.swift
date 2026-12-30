@@ -73,9 +73,14 @@ struct RequestsSectionHeader: View {
                         .foregroundColor(.siloOnSurface.opacity(0.55))
                 }
                 Text(title)
+                    #if os(iOS)
+                    .kyroSectionHeading()
+                    .lineLimit(2)
+                    #else
                     .font(.system(size: titleSize, weight: .semibold))
-                    .foregroundColor(.siloOnSurface)
                     .lineLimit(1)
+                    #endif
+                    .foregroundColor(.siloOnSurface)
             }
 
             Spacer(minLength: 8)

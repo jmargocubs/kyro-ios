@@ -518,6 +518,11 @@ private struct LetterboxdCardSurface: View {
         if appearance.selection == .signature {
             shape.fill(KyroSignature.card)
                 .overlay(shape.strokeBorder(KyroSignature.border))
+        } else if appearance.selection.customCanvas {
+            shape.fill(appearance.selection.panel)
+        } else if appearance.selection.isOLED {
+            shape.fill(Color.black)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.14)))
         } else {
             shape.fill(.thinMaterial)
         }
@@ -651,7 +656,7 @@ struct LetterboxdMovieReviews: View {
             .padding(.top, 12)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Letterboxd").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("Letterboxd").kyroSectionHeading()
                 Text(summary).font(.subheadline).foregroundStyle(Color.siloSecondaryText)
             }
         }

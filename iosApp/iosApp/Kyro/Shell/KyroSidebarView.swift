@@ -410,27 +410,21 @@ private struct KyroSidebarPanel: View, Equatable {
         return Button { actions.select(id) } label: {
             HStack(spacing: 14) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(isCurrent && isRooms ? AnyShapeStyle(KyroTheme.accentInk) : AnyShapeStyle(.foreground))
                     .frame(width: 28)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.body.weight(isCurrent ? .bold : .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(isCurrent ? Color.white : Color.white.opacity(0.9))
             .padding(.horizontal, 14)
             .frame(minHeight: snapshot.groups == nil ? 48 : KyroDesign.minimumTouch)
             .background {
-                if isCurrent, isRooms {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.09))
-                } else if isCurrent {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(LinearGradient(colors: [KyroSignature.crimson, KyroSignature.crimsonDeep],
-                                             startPoint: .leading, endPoint: .trailing))
-                }
+                if isCurrent { KyroControlSurface(selected: true) }
             }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }

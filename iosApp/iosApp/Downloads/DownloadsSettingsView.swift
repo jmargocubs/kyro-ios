@@ -95,7 +95,7 @@ struct DownloadsSettingsView: View {
                     Text(qualityFooter)
                 }
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 Toggle(isOn: $settings.defaultDeleteWatched) { Text(.downloadsSettingsDeleteWatched) }
@@ -114,7 +114,7 @@ struct DownloadsSettingsView: View {
             } header: {
                 Text(.downloadsSettingsMonitoringDefaults)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 Toggle(isOn: $settings.keepWatchedDownloads) { Text(.downloadsSettingsKeepWatched) }
@@ -128,7 +128,7 @@ struct DownloadsSettingsView: View {
                 Text(.downloadsSettingsCleanupFooter)
                 #endif
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 HStack {
@@ -147,7 +147,7 @@ struct DownloadsSettingsView: View {
             } header: {
                 Text(.downloadsSettingsStorage)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             if !manager.otherDownloadStorage.isEmpty {
                 Section {
@@ -177,7 +177,7 @@ struct DownloadsSettingsView: View {
                 } footer: {
                     Text(.downloadsSettingsOtherDataFooter)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             }
 
             if manager.heldProgressCount > 0 {
@@ -192,7 +192,7 @@ struct DownloadsSettingsView: View {
                 } footer: {
                     Text(.downloadsSettingsHeldProgressFooter(count: manager.heldProgressCount, LocaleFormat.integer(manager.heldProgressCount)))
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             }
         }
         .navigationTitle(Text(.downloadsSettingsTitle))

@@ -7,6 +7,14 @@ import SwiftUI
 /// `LoginViewModel` owns the sign-in rules; this view lays them out.
 struct LoginView: View {
     var router: AppRouter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var feedbackAnimation: Animation? {
+        #if os(iOS)
+        KyroDesign.transition(reduceMotion: reduceMotion)
+        #else
+        reduceMotion ? nil : .easeInOut(duration: 0.2)
+        #endif
+    }
     @State private var viewModel = LoginViewModel()
     @State private var server = SignInServerModel()
     @State private var choosesProviderForAccountSwitch = false
@@ -44,9 +52,9 @@ struct LoginView: View {
             )
             options
                 .padding(.top, 24)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.error)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.networkSignInError)
-                .animation(.easeInOut(duration: 0.2), value: viewModel.discovery)
+                .animation(feedbackAnimation, value: viewModel.error)
+                .animation(feedbackAnimation, value: viewModel.networkSignInError)
+                .animation(feedbackAnimation, value: viewModel.discovery)
                 .sensoryFeedback(.error, trigger: viewModel.error) { _, error in error != nil }
                 .sensoryFeedback(.error, trigger: viewModel.networkSignInError) { _, error in error != nil }
         }

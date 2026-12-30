@@ -66,11 +66,11 @@ struct DownloadActiveRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.siloOnSurface)
                     .lineLimit(1)
                 Text(statusLine)
-                    .font(.system(size: 12.5))
+                    .font(.footnote)
                     .foregroundColor(.siloSecondaryText)
                     .lineLimit(1)
             }
@@ -308,11 +308,11 @@ struct DownloadAttentionRow: View {
             )
             VStack(alignment: .leading, spacing: 4) {
                 Text(record.displayTitle(locale: locale))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundColor(.siloOnSurface)
                     .lineLimit(1)
                 Text(record.failureReason)
-                    .font(.system(size: 12.5))
+                    .font(.footnote)
                     .foregroundColor(.siloError)
                     .lineLimit(2)
             }

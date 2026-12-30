@@ -20,6 +20,7 @@ xcrun swiftc -D KYRO_STANDALONE_TESTS -D KYRO_LIVETV166_HOST_TESTS -D KYRO_CHANN
   "$OUTPUT/LiveTVModels.swift" \
   "$LIVE"/Archive/LiveTV{ArchiveModels,ArchivePlayback,ProgrammeTimeline,QualityVariants}.swift \
   "$LIVE"/LiveTV{ChannelCatalogStore,ChannelCatalogImporter,PlayerChromeLayout,EventChannel}.swift \
+  "$LIVE"/XtreamJSONStreamScanner.swift \
   "$LIVE"/LiveTVChannelHealth.swift \
   "$LIVE"/Guide/LiveTVGuideLayout.swift \
   "$LIVE"/EPG/*.swift \

@@ -18,11 +18,11 @@ struct ErrorView: View {
     var body: some View {
         VStack(spacing: SiloTheme.padding) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 48))
+                .kyroStateSymbol()
                 .foregroundColor(.siloError)
 
             Text(Self.headlineResource(for: state))
-                .font(.siloHeadline)
+                .kyroSectionHeading()
                 .foregroundColor(.siloOnSurface)
                 .multilineTextAlignment(.center)
 
@@ -36,7 +36,7 @@ struct ErrorView: View {
                 if let primary = primaryAction {
                     Button(primary.title, action: primary.run)
                         .siloPrimaryButton()
-                        .frame(width: 200)
+                        .frame(maxWidth: 320)
                 }
                 ForEach(Array(secondaryActions.enumerated()), id: \.offset) { _, action in
                     Button(action.title, action: action.run)
@@ -48,6 +48,7 @@ struct ErrorView: View {
             }
             .padding(.top, SiloTheme.smallPadding)
         }
+        .kyroReadingColumn()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

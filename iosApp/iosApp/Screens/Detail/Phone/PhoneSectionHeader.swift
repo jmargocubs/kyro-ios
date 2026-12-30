@@ -34,7 +34,7 @@ struct PhoneSectionHeader: View {
 
     private var titleText: some View {
         Text(title)
-            .siloScaledFont(size: 22, weight: .semibold, relativeTo: .title2)
+            .kyroSectionHeading()
             .foregroundColor(.siloOnSurface)
     }
 

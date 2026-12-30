@@ -14,6 +14,10 @@ struct SettingsBackdrop: View {
         #elseif os(iOS)
         if appearance.selection == .signature {
             KyroSignatureBackdrop(finish: .dense)
+        } else if appearance.selection.customCanvas {
+            appearance.selection.canvas.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        } else if appearance.selection.isOLED {
+            Color.black.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         } else {
             Color.siloBackground.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }

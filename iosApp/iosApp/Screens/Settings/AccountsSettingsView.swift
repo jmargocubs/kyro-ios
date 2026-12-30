@@ -25,7 +25,7 @@ struct AccountsSettingsView: View {
                         .foregroundColor(.siloOnSurface)
                 }
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
         }
         .settingsListChrome()
         .navigationTitle(Text(.accountsTitle))
@@ -77,7 +77,7 @@ struct AccountsSettingsView: View {
         } header: {
             ServerSectionHeader(server: server)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     /// Asks first, through the app's shared sign-out confirmation.
@@ -198,7 +198,7 @@ private struct AccountDetailView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 if !account.cachedProfiles.isEmpty {
                     Section {
@@ -208,7 +208,7 @@ private struct AccountDetailView: View {
                     } header: {
                         Text(.accountProfiles)
                     }
-                    .listRowBackground(Color.siloGroupedCell)
+                    .kyroSettingsRowSurface()
                 }
 
                 Section {
@@ -223,7 +223,7 @@ private struct AccountDetailView: View {
                 } footer: {
                     Text(.settingsAccountsPageSignOutFooter)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             }
         }
         .settingsListChrome()

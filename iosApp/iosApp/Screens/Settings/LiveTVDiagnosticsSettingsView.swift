@@ -37,7 +37,7 @@ struct LiveTVDiagnosticsSettingsView: View {
                 Text(LiveTVDiagnosticsCopy.performanceOverlayNote)
                     .foregroundStyle(Color.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 Button("Copy Playback and Sports Log") {
@@ -65,7 +65,7 @@ struct LiveTVDiagnosticsSettingsView: View {
                 Text(journalCopyStatus ?? LiveTVDiagnosticsCopy.logNote + " " + LiveTVDiagnosticsCopy.playbackReportNote)
                     .foregroundStyle(Color.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 LiveTVCatchupDiagnosticsRows(diagnostics: catchup)
@@ -76,7 +76,7 @@ struct LiveTVDiagnosticsSettingsView: View {
                 Text(LiveTVDiagnosticsCopy.catchupNote)
                     .foregroundStyle(Color.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             #if KYRO_INTERNAL_EPG_STORAGE_TOGGLE
             Section {
@@ -95,7 +95,7 @@ struct LiveTVDiagnosticsSettingsView: View {
                 Text("Currently active: \(service.activeEPGStorageMode == .sqlite ? "SQLite" : "Existing in-memory backend"). Changes apply after force-quitting and reopening Kyro. This control is included only in the owner’s experimental test build.")
                     .foregroundStyle(Color.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
 
             Section {
                 Toggle("Show Sports Match Report", isOn: $sportsDiagnosticsVisible)
@@ -109,7 +109,7 @@ struct LiveTVDiagnosticsSettingsView: View {
                 Text("Adds the Sports Match Report to Choose a Stream and Other Streams. Off by default so the normal interface stays clean.")
                     .foregroundStyle(Color.siloSecondaryText)
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
             #endif
         }
         .settingsListChrome()

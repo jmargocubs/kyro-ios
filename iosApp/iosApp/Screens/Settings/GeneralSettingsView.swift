@@ -49,7 +49,7 @@ struct GeneralSettingsView: View {
             Text(launchPreferences.behavior.standardDescription)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var languageSection: some View {
@@ -81,7 +81,7 @@ struct GeneralSettingsView: View {
             }
             .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private var advisoryAgeSection: some View {
@@ -110,7 +110,7 @@ struct GeneralSettingsView: View {
             }
             .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 }
 #endif

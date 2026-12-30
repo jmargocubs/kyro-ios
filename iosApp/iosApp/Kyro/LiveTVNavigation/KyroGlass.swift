@@ -13,14 +13,18 @@ private struct KyroGlassBackground<S: InsettableShape>: ViewModifier {
 
     private var opaqueFill: Color {
         #if os(iOS)
+        if appearance.selection.customCanvas { return appearance.selection.panel }
         if appearance.selection == .signature { return KyroSignature.navigation }
+        if appearance.selection.isOLED { return .black }
         #endif
         return KyroTheme.glassOpaque
     }
 
     private var wash: Color {
         #if os(iOS)
+        if appearance.selection.customCanvas { return appearance.selection.panel.opacity(0.8) }
         if appearance.selection == .signature { return KyroSignature.burgundy.opacity(0.62) }
+        if appearance.selection.isOLED { return Color.black.opacity(0.55) }
         #endif
         return KyroTheme.glassTint
     }
@@ -40,7 +44,7 @@ private struct KyroGlassBackground<S: InsettableShape>: ViewModifier {
                 }
                 .environment(\.colorScheme, .dark)
                 .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
-                .shadow(color: KyroTheme.accent.opacity(glow ? 0.4 : 0.16), radius: 20)
+                .shadow(color: KyroTheme.accent.opacity(glow && !reduceTransparency ? 0.25 : 0), radius: 12)
             }
     }
 }

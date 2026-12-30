@@ -74,7 +74,7 @@ enum IOSSettingsOverviewCategory: String, CaseIterable, Identifiable {
         case .notifications:
             ["notifications", "alerts", "reminders", "quiet hours", "push", "remind me", "new episodes", "game reminders", "final scores", "program reminders"]
         case .appearanceNavigation:
-            ["appearance & navigation", "appearance", "layout", "rooms", "interface", "navigation", "menu", "cards", "posters", "theme music", "theme song", "features", "extra features", "experimental", "audiobooks", "watch party", "home", "shelves", "teams", "leagues"]
+            ["visual settings", "app font", "appearance & navigation", "appearance", "theme", "cinema", "oled", "studio", "font", "rounded", "serif", "mono", "layout", "rooms", "interface", "navigation", "menu", "cards", "posters", "theme music", "theme song", "features", "extra features", "experimental", "audiobooks", "watch party", "home", "shelves", "teams", "leagues"] + KyroAppFont.allCases.map(\.title)
         case .downloadsStorage:
             ["downloads & storage", "downloads", "offline", "quality", "cleanup", "storage"]
         case .backup:
@@ -292,7 +292,9 @@ struct IOSSettingsOverview: View {
     @ViewBuilder private func settingsRow(for category: IOSSettingsOverviewCategory) -> some View {
         switch category {
         case .appearanceNavigation:
-            KyroAppAppearancePicker()
+            NavigationLink { KyroVisualSettings() } label: {
+                SettingsOverviewRow(title: "Visual Settings", subtitle: "App appearance and fonts", systemImage: "textformat")
+            }
             if KyroUnifiedNavigation.isActive { KyroRoomsSettingsRow() }
             NavigationLink { IOSAppearanceNavigationSettingsView(uiCustomization: uiCustomization) } label: {
                 SettingsOverviewRow(title: category.title, subtitle: "Home, interface, navigation, and optional features", systemImage: "rectangle.3.group.fill")

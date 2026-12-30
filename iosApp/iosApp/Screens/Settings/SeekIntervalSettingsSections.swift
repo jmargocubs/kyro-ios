@@ -56,7 +56,7 @@ struct SeekIntervalSettingsSections: View {
             Text(verbatim: footerText(footer, media: media))
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private func picker(

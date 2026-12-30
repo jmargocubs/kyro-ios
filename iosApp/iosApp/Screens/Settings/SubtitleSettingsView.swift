@@ -61,7 +61,7 @@ struct SubtitleSettingsView: View {
                 .foregroundStyle(Color.siloSecondaryText)
         }
         .disabled(viewModel.prefs.serverUpgradeRequired)
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Profile prefs (server-backed)
@@ -136,7 +136,7 @@ struct SubtitleSettingsView: View {
             .foregroundStyle(Color.siloSecondaryText)
         }
         .disabled(viewModel.prefs.serverUpgradeRequired || viewModel.subtitleMatchesSystemAppearance)
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     // MARK: - Appearance (profile, with an optional device override)
@@ -159,7 +159,7 @@ struct SubtitleSettingsView: View {
                     .foregroundStyle(Color.siloError)
             }
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
 
         Section {
             Toggle(
@@ -201,7 +201,7 @@ struct SubtitleSettingsView: View {
             }
             .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
 
         Section {
             Picker(.settingsSubtitlesFontSize, selection: appearanceBinding(\.fontSize)) {
@@ -256,7 +256,7 @@ struct SubtitleSettingsView: View {
             Text(.settingsSubtitlesText)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
         .opacity(manualEditingDisabled ? 0.45 : 1)
 
@@ -284,7 +284,7 @@ struct SubtitleSettingsView: View {
             Text(.settingsSubtitlesBackground)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
         .opacity(manualEditingDisabled ? 0.45 : 1)
 
@@ -300,7 +300,7 @@ struct SubtitleSettingsView: View {
             Text(.settingsSubtitlesLayout)
                 .foregroundStyle(Color.siloSecondaryText)
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
         .disabled(manualEditingDisabled)
         .opacity(manualEditingDisabled ? 0.45 : 1)
     }

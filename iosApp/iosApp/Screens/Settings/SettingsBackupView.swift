@@ -41,7 +41,7 @@ struct SettingsBackupView: View {
                     Label(banner.text, systemImage: banner.kind == .success ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(banner.kind == .success ? Color.green : Color.orange)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             }
             if model.needsRecovery {
                 Section {
@@ -50,7 +50,7 @@ struct SettingsBackupView: View {
                 } footer: {
                     Text("A restore didn't finish. Roll it back before importing another backup.")
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             }
             backupSection
             restoreSection
@@ -61,7 +61,7 @@ struct SettingsBackupView: View {
             } footer: {
                 Text("Personal builds only. Moves providers, sources, credentials and listening data in a password-protected file.")
             }
-            .listRowBackground(Color.siloGroupedCell)
+            .kyroSettingsRowSurface()
             #endif
             if model.undoAvailable && !model.needsRecovery { undoSection }
         }
@@ -138,7 +138,7 @@ struct SettingsBackupView: View {
         } footer: {
             Text("Includes supported settings. Passwords, account credentials, server addresses, and provider details are never included.")
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private func exportToggle(_ group: SettingsBackupGroup) -> some View {
@@ -176,7 +176,7 @@ struct SettingsBackupView: View {
                  ? "Roll back the interrupted restore before importing again."
                  : "Choose a .kyrosettings file to review changes before restoring. Paste text if you can't choose the file.")
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 
     private func presentFilePicker() {
@@ -202,7 +202,7 @@ struct SettingsBackupView: View {
         } footer: {
             Text("Puts back values from the last restore. Settings changed since then stay as they are.")
         }
-        .listRowBackground(Color.siloGroupedCell)
+        .kyroSettingsRowSurface()
     }
 }
 
@@ -228,13 +228,13 @@ private struct SettingsBackupReviewScreen: View {
                     Button("Done") { dismiss() }
                         .accessibilityIdentifier("settingsBackup.done")
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             } else if let preview = model.preview {
                 if let banner = model.banner {
                     Section {
                         Text(banner.text).foregroundStyle(Color.orange)
                     }
-                    .listRowBackground(Color.siloGroupedCell)
+                    .kyroSettingsRowSurface()
                 }
                 Section {
                     if preview.totalChanges == 0 {
@@ -254,7 +254,7 @@ private struct SettingsBackupReviewScreen: View {
                             .font(.footnote).foregroundStyle(Color.siloSecondaryText)
                     }
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 ForEach(preview.groups) { group in
                     if group.changeCount > 0 {
@@ -274,7 +274,7 @@ private struct SettingsBackupReviewScreen: View {
                                 .accessibilityIdentifier("settingsBackup.change.\(item.id)")
                             }
                         }
-                        .listRowBackground(Color.siloGroupedCell)
+                        .kyroSettingsRowSurface()
                     }
                 }
 
@@ -295,7 +295,7 @@ private struct SettingsBackupReviewScreen: View {
                         }
                     }
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 Section {
                     DisclosureGroup("Settings not included in backups") {
@@ -307,7 +307,7 @@ private struct SettingsBackupReviewScreen: View {
                     .font(.footnote)
                     .foregroundStyle(Color.siloSecondaryText)
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
 
                 Section {
                     if preview.totalChanges == 0 {
@@ -321,7 +321,7 @@ private struct SettingsBackupReviewScreen: View {
                         .accessibilityIdentifier("settingsBackup.apply")
                     }
                 }
-                .listRowBackground(Color.siloGroupedCell)
+                .kyroSettingsRowSurface()
             } else if let banner = model.banner {
                 Section {
                     Text(banner.text)
