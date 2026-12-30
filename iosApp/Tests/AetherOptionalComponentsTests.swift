@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 import AetherEngine
 
 /// Silo's AetherEngine fork sets which optional engine components are compiled in.

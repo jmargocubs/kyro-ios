@@ -1,4 +1,4 @@
-@testable import Silo
+@testable import Kyro
 import XCTest
 
 /// Server text with a catalog key: section `title_key` (5.6), problem details

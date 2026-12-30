@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The poster's watch-status corner, matched against the web client's
 /// `remainingEpisodes` in `CardWatchStatus.tsx`.

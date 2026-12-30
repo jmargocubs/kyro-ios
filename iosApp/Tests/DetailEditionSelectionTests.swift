@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-@testable import Silo
+@testable import Kyro
 
 /// Edition is the cut; Version is which file of that cut plays. Auto never
 /// changes the cut.

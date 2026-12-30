@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// What the app offers for each downloads capability the server can send:
 /// usable, unavailable with a reason, or nothing.

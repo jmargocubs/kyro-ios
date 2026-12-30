@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class ProfileMenuRowTests: XCTestCase {
     /// The avatar menu's profile row by the open account's profile count and

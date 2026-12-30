@@ -1,7 +1,7 @@
 import CoreGraphics
 import ImageIO
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class SeekrCredentialLifecycleTests: XCTestCase {
     func testStoreReadAndRemoveUsesOnlyTheProvidedKeychain() {

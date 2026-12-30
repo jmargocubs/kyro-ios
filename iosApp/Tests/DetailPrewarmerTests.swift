@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Cards that stay on screen prewarm the detail page their tap opens, within
 /// fixed bounds, and the page then opens from what they cached.

@@ -1,6 +1,6 @@
 import XCTest
 import Foundation
-@testable import Silo
+@testable import Kyro
 
 /// The rows of the title page's Media Info section.
 final class DetailMediaInfoTests: XCTestCase {

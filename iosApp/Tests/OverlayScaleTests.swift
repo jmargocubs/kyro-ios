@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Card overlay badges follow both the card's size and the viewer's text size.
 final class OverlayScaleTests: XCTestCase {

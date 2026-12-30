@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Downloaded playback honors and updates the per-series track preference
 /// streaming uses: which key a download reads and writes, which audio track

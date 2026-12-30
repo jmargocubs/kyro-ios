@@ -6,12 +6,12 @@
 // The Mac app shares the iOS and tvOS bundle ID so all three ship as one
 // App Store app (Universal Purchase) with one TestFlight build sequence.
 //
-// The Mac App Store requires the App Sandbox. SiloMac.entitlements also
+// The Mac App Store requires the App Sandbox. KyroMac.entitlements also
 // allows incoming connections because AetherEngine serves HLS to AVPlayer
 // from a loopback listener.
 
 SILO_MAC_BUNDLE_ID = com.cubbiestream.kyro.mac
-SILO_MAC_ENTITLEMENTS = SiloMac.entitlements
+SILO_MAC_ENTITLEMENTS = KyroMac.entitlements
 
 PRODUCT_BUNDLE_IDENTIFIER = $(SILO_MAC_BUNDLE_ID)
 CODE_SIGN_ENTITLEMENTS = $(SILO_MAC_ENTITLEMENTS)

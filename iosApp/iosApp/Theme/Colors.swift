@@ -130,10 +130,10 @@ extension Color {
 
     /// The viewer's own rating: filled stars, the nudge outline and the
     /// Undo button. The one accent the title page allows.
-    static let siloRatingStar = Color(hex: "#F5C24B")
+    static let kyroRatingStar = Color(hex: "#F5C24B")
 
     /// Unfilled stars in a rating track.
-    static let siloRatingStarOutline = Color(hex: "#8B8F99")
+    static let kyroRatingStarOutline = Color(hex: "#8B8F99")
 
     #if os(macOS)
     /// Mac page canvas: one flat charcoal behind every signed-in page.

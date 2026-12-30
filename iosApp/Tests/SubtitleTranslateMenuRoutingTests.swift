@@ -7,7 +7,7 @@
 //
 
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class SubtitleTranslateMenuRoutingTests: XCTestCase {
     private func audio(_ ordinal: Int, lang: String, isDefault: Bool = false, isSelected: Bool = false,

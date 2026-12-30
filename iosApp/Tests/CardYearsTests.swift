@@ -1,4 +1,4 @@
-@testable import Silo
+@testable import Kyro
 import XCTest
 
 /// The years line under a series card, read through a Home card's caption

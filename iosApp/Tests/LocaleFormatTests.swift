@@ -1,4 +1,4 @@
-@testable import Silo
+@testable import Kyro
 import XCTest
 
 /// Numbers, durations, sizes and names follow the app's language (D26, D55),

@@ -1,7 +1,7 @@
 #if os(tvOS)
 import UIKit
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The timeline preview shows while a thumb rests on the Siri Remote clickpad
 /// and hides once the capture view reports the contact ended. SwiftUI removes

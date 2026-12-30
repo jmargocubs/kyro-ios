@@ -25,7 +25,7 @@
 
 import XCTest
 import Foundation
-@testable import Silo
+@testable import Kyro
 
 @MainActor
 final class LiveSubtitleCoordinatorTests: XCTestCase {

@@ -1,6 +1,6 @@
 #if os(tvOS)
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The full-description screen scrolls passage by passage, so every passage
 /// must fit on screen and together they must keep all of the text.

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class TopShelfHTTPClientTests: XCTestCase {
     /// The first request of every Home read.

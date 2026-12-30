@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// A detail page opened from a card draws the card until its own detail
 /// loads, and a series starts its seasons alongside that request.

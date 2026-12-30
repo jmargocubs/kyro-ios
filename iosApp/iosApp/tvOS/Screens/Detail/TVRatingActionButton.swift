@@ -193,7 +193,7 @@ private struct TVRatingPillSurface: View {
         .overlay {
             Capsule()
                 .inset(by: -2)
-                .strokeBorder(Color.siloRatingStar, lineWidth: 2)
+                .strokeBorder(Color.kyroRatingStar, lineWidth: 2)
                 .opacity(showsNudge ? 1 : 0)
         }
         .scaleEffect(isPressed && !isEditing ? 0.95 : 1)
@@ -243,8 +243,8 @@ private struct TVRatingPillSurface: View {
             stroke = Self.ink
             fill = score.isRated ? Self.ink : .clear
         } else {
-            stroke = score.isRated || isWatched ? .siloRatingStar : .white
-            fill = score.isRated ? .siloRatingStar : .clear
+            stroke = score.isRated || isWatched ? .kyroRatingStar : .white
+            fill = score.isRated ? .kyroRatingStar : .clear
         }
         let style = StrokeStyle(lineWidth: size * 2 / 24, lineJoin: .round)
         return ZStack {

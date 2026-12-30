@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Badge colours and the style layer, matched against the web client's
 /// `presets.ts` and `applyOverlayStyle` in `style.ts`.

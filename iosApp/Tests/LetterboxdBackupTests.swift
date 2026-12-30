@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 #if !KYRO_STANDALONE_TESTS
-@testable import Silo
+@testable import Kyro
 #endif
 
 /// Letterboxd in Settings Backup (.kyrosettings) and in the complete migration's Letterboxd

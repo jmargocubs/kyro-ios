@@ -1,7 +1,7 @@
 #if os(iOS) || KYRO_STANDALONE_TESTS
 import XCTest
 import UniformTypeIdentifiers
-@testable import Silo
+@testable import Kyro
 
 // Build 88 core tests. They use in-memory settings and an in-memory restore point, never live
 // account settings, the network or the Keychain.

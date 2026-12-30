@@ -1,6 +1,6 @@
 #if os(iOS)
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 private actor FakeBackupRemoteTransport: SettingsBackupRemoteTransport {
     enum Failure: Error { case offline }

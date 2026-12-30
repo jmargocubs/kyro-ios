@@ -1,7 +1,7 @@
 #if os(iOS) || KYRO_HOST_TESTS
 import XCTest
 #if !KYRO_HOST_TESTS
-@testable import Silo
+@testable import Kyro
 #endif
 
 /// Build 104: the device performance report splits frame pacing by top-level section and by the

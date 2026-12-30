@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 #if !os(iOS)
 /// On Apple TV, titles push onto the shell's stack instead of an iOS detail

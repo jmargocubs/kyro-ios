@@ -1,6 +1,6 @@
 #if os(iOS)
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Phase 3A: a scanned Apple TV pairing QR must open the send screen, and only a valid pairing
 /// link may take that path. Other kyro:// links keep going to the normal deep-link router.

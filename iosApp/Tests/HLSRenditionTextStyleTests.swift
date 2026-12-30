@@ -1,7 +1,7 @@
 import AVFoundation
 import CoreMedia
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// AVPlayer draws a server HLS stream's subtitle renditions itself, so Silo's
 /// appearance reaches them as text style rules instead of through the overlay.

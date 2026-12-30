@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Solo playback refuses seeks once the item has ended, so a scrub still open
 /// at that moment can never be committed. Playback ending has to close it.

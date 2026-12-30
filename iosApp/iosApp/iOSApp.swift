@@ -102,8 +102,6 @@ struct KyroApp: App {
     }
 }
 
-/// Migration alias for the former `@main` type name.
-
 /// The app language at the root, live: every view's text, plurals and
 /// formatting follow `\.locale`, and layout follows its direction.
 private struct AppLanguageEnvironment: ViewModifier {

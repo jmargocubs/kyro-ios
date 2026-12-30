@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class PlayerEndTimeTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_794_248_460)

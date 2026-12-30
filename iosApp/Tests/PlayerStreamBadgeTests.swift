@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The stream badges describe what is playing now: the selected audio track
 /// and the file the session is on, not what the load started with.

@@ -38,8 +38,8 @@ struct RatingStarsView: View {
 struct RatingStarView: View {
     let fill: RatingStarFill
     let size: CGFloat
-    var outline: Color = .siloRatingStarOutline
-    var accent: Color = .siloRatingStar
+    var outline: Color = .kyroRatingStarOutline
+    var accent: Color = .kyroRatingStar
 
     var body: some View {
         // The design's stroke is 1.6 of the star's 24-unit box.

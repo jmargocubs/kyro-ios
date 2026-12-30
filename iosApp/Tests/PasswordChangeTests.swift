@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// #872: an account holding a temporary password signed in, then got a
 /// generic "Not allowed" with no way forward. The app now replaces the

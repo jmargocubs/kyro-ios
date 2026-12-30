@@ -1,7 +1,7 @@
 import Foundation
 import Security
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class AccountSessionPersistenceTests: XCTestCase {
     private func harness() async throws -> (TokenStore, SharedKeychain, SharedDefaults, AccountStore) {

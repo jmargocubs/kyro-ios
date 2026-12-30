@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// A skip sets `isScrubbing` while its seek waits, but the scrub preview
 /// (bubble, faded controls, taller bar) belongs to scrubs the viewer drives.

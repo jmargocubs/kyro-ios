@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 #if !KYRO_STANDALONE_TESTS
-@testable import Silo
+@testable import Kyro
 #endif
 
 final class LetterboxdSocialTests: XCTestCase {

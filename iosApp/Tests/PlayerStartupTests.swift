@@ -45,7 +45,7 @@ enum PlayerStartupHostChecks {
 }
 #elseif os(iOS)
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 extension PlayerViewModel {
     /// Tests not exercising engine creation require a working controller.

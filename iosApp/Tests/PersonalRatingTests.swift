@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The viewer's own star rating: `user_rating` on item detail, the two
 /// `non_retryable` writes, the title page's optimistic value with its

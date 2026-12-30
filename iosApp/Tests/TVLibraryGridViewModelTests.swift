@@ -1,7 +1,7 @@
 #if os(tvOS)
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The Apple TV library grid paints page 1 from the response cache, then
 /// fetches it again once, so a title added or removed on the server shows

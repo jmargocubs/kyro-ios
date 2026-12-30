@@ -1,4 +1,4 @@
-@testable import Silo
+@testable import Kyro
 import XCTest
 
 /// D31: subtitle fallback reads the device's language list, not the app's own

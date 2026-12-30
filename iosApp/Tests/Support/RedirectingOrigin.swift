@@ -1,6 +1,6 @@
 import Foundation
 import Network
-@testable import Silo
+@testable import Kyro
 
 /// A loopback origin whose connections document redirects to another path,
 /// where a different document waits: a saved address that sends the local

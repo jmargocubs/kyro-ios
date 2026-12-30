@@ -1,7 +1,7 @@
 #if os(iOS)
 import XCTest
 import UniformTypeIdentifiers
-@testable import Silo
+@testable import Kyro
 
 // Build 88: the real stores behind the backup registry, in an isolated defaults domain. These never
 // read or write the app's own settings, the Keychain or the network.

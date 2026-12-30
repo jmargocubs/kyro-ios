@@ -1,4 +1,4 @@
-@testable import Silo
+@testable import Kyro
 import XCTest
 
 /// `ui.app_language`: matching (D6), the `AppleLanguages` ledger, the write-back

@@ -3,7 +3,7 @@ import AetherEngine
 import SwiftUI
 import UIKit
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Fill crops the picture to the surface. A subtitle with no authored
 /// position has to stay on the part of the picture that is still on screen.

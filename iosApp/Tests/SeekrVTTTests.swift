@@ -1,6 +1,6 @@
 import CoreGraphics
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class SeekrVTTTests: XCTestCase {
     func testParsesCuesAndXywhFragments() {

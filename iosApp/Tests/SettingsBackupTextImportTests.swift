@@ -1,6 +1,6 @@
 #if os(iOS) || KYRO_STANDALONE_TESTS
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Build 92: importing a backup from pasted text. The text must go through exactly the same decoder,
 /// limits, integrity check, preview, selective restore and Undo as a file.

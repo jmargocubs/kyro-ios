@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// A movie is listed on its first home release, and the server names that
 /// release with a `digital` or `physical` badge (silo-apple#945).

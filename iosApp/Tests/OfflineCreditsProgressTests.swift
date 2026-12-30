@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// `/sync/progress` judges offline progress by percentage alone, so a
 /// download stopped in its end credits goes up at the end of the file for

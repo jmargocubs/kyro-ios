@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Movie box sets (silo-server#677). The box set read lists its movies in
 /// release order; search lists matching box sets ahead of titles. A server

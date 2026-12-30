@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// App Transport Security lets the app reach a plain-HTTP server a person
 /// picks, so the API session itself has to stop a request that went out over

@@ -3,7 +3,7 @@ import Foundation
 #if os(iOS)
 import Network
 #endif
-@testable import Silo
+@testable import Kyro
 
 final class PairingProtocolTests: XCTestCase {
     private let encoder = JSONEncoder()

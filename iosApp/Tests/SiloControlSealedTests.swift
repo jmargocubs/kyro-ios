@@ -1,6 +1,6 @@
 import Network
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Level `sealed` against the vectors in silo-roku's
 /// `tests/control/sealed.spec.bs`, which come from Node's crypto module, so

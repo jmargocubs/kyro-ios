@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Combined tech badges, matched against the web client's
 /// `registry/tech.ts` and `overlaySuppressedBy` in `schema.ts`.

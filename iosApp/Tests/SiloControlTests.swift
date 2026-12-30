@@ -1,6 +1,6 @@
 import Network
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class SiloControlTests: XCTestCase {
     private func roundTrip(_ message: SiloControlMessage) throws -> SiloControlMessage {

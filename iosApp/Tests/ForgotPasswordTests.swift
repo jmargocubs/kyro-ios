@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// "Forgot password?" on the login screen: offered only when the server emails
 /// reset links (`GET /api/v2/capabilities/password-reset`), and the request

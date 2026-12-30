@@ -517,7 +517,7 @@ private struct TVHeroPersonalRatingEntry: View {
                 .font(.system(size: (size * 0.87).rounded(), weight: .semibold))
                 .opacity(0.72)
             HStack(alignment: .firstTextBaseline, spacing: (size * 0.25).rounded()) {
-                RatingStarView(fill: .full, size: (size * 0.8).rounded(), outline: .siloRatingStar)
+                RatingStarView(fill: .full, size: (size * 0.8).rounded(), outline: .kyroRatingStar)
                     // Sit the star on the baseline, as tall as the digits.
                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - size * 0.06 }
                 Text(value)

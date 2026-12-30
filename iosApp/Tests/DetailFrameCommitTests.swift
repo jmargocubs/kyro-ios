@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The sections below a detail page's fold wait for the first frame's
 /// commit, and must never wait longer than the fallback.

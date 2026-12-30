@@ -248,7 +248,7 @@ private struct PhoneRatingChip: View {
 
     private var borderColor: Color {
         if isRated { return .clear }
-        return nudges ? .siloRatingStar : RatingPalette.chipBorder
+        return nudges ? .kyroRatingStar : RatingPalette.chipBorder
     }
 
     var body: some View {
@@ -297,10 +297,10 @@ private struct PhoneRatingChip: View {
     private var star: some View {
         ZStack {
             if isRated {
-                RatingStarShape().fill(Color.siloRatingStar)
+                RatingStarShape().fill(Color.kyroRatingStar)
             }
             RatingStarShape().stroke(
-                isRated || nudges ? Color.siloRatingStar : RatingPalette.mutedText,
+                isRated || nudges ? Color.kyroRatingStar : RatingPalette.mutedText,
                 style: StrokeStyle(lineWidth: starSize * 2 / 24, lineJoin: .round)
             )
         }

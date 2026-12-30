@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The `ui.card_overlays` document, matched against the web client's
 /// `parseOverlayPrefs` in `schema.ts` and the contract's `card-overlays.json`.

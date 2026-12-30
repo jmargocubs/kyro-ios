@@ -9,7 +9,7 @@
 //
 
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class SubtitleSearchModelTests: XCTestCase {
     private var encoder: JSONEncoder {

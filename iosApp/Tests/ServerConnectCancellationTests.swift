@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Cancelling a server connect stops it and leaves no trace: no error, no
 /// plain-HTTP question, no further address, and the saved servers as they

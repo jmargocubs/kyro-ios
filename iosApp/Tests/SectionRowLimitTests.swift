@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Home and library rows hold at most `SectionRowLimit.cards` cards, and only
 /// a server that advertises `item_limit` is sent it.

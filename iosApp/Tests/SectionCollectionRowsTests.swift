@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// Rows of collections (`section_type` `collection_posters`): their cards
 /// arrive, survive caching and every pass over Home and library rows, and

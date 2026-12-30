@@ -1,6 +1,6 @@
 #if !os(tvOS)
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 /// The title page rating control's commit rules: one write per visit to the
 /// row, removal through Done or Clear, Undo, and the open row's fit.

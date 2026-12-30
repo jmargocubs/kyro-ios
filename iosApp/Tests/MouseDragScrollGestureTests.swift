@@ -1,5 +1,5 @@
 import XCTest
-@testable import Silo
+@testable import Kyro
 
 final class MouseDragScrollGestureTests: XCTestCase {
     private let start = CGPoint(x: 100, y: 100)
