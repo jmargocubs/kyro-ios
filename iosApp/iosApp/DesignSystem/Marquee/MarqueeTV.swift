@@ -102,11 +102,10 @@ struct MarqueeTVSetupSteps: View {
     }
 }
 
-/// The Silo app icon: the mark on the deep blue field.
+/// The Kyro app icon illustration used on Marquee setup screens.
 private struct SetupAppIcon: View {
     var body: some View {
-        // The icon draws the mark at 84% of its height.
-        Image("SiloMark")
+        Image("KyroXWordmark")
             .resizable()
             .scaledToFit()
             .frame(height: 77)
@@ -116,6 +115,7 @@ private struct SetupAppIcon: View {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
             )
+            .accessibilityLabel(AppBrand.name)
     }
 }
 

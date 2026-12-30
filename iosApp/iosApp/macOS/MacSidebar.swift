@@ -51,7 +51,7 @@ struct MacSidebar: View {
         .scrollContentBackground(.hidden)
         .background(Color.siloSidebarCanvas)
         .safeAreaInset(edge: .top, spacing: 0) {
-            SiloWordmarkView(width: SiloTheme.macSidebarWordmarkWidth)
+            AppWordmarkView(placement: .topBar)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, SiloTheme.padding)
                 .padding(.vertical, SiloTheme.spacing)

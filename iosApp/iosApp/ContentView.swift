@@ -245,6 +245,7 @@ struct ContentView: View {
         .onChange(of: LiveTVService.shared.channelCatalogRevision) { _, _ in KyroWidgetPublisher.shared.invalidateRadio(visibilityChange: true) }
         #endif
         .onAppear {
+            MediaServerGate.syncFromRegistry()
             drainIncomingDeepLink()
             // Reachability recovery edge for a sticky update-required verdict
             // (see `ConnectionMonitor.onContractRecheckNeeded`). Idempotent,

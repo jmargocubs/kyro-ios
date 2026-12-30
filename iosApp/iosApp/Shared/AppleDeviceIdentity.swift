@@ -35,7 +35,7 @@ struct AppleDeviceIdentity: Sendable {
         name: String,
         platform: String,
         clientFamily: String,
-        clientName: String = "Silo",
+        clientName: String = "Kyro",
         appVersion: String = "unknown",
         appBuild: String = "unknown",
         channel: String = "unknown"
@@ -111,13 +111,13 @@ struct AppleDeviceIdentity: Sendable {
     /// running the same binary are distinguishable in admin Activity.
     private static func currentClientName() -> String {
         #if os(tvOS)
-        return "Silo Apple TV"
+        return "Kyro Apple TV"
         #elseif os(macOS)
-        return "Silo Mac"
+        return "Kyro Mac"
         #elseif os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .pad ? "Silo iPad" : "Silo iPhone"
+        return UIDevice.current.userInterfaceIdiom == .pad ? "Kyro iPad" : "Kyro iPhone"
         #else
-        return "Silo"
+        return "Kyro"
         #endif
     }
 
@@ -146,7 +146,8 @@ struct AppleDeviceIdentity: Sendable {
         #if DEBUG
         return "dev"
         #else
-        let raw = Bundle.main.object(forInfoDictionaryKey: "SiloBuildChannel") as? String
+        let raw = Bundle.main.object(forInfoDictionaryKey: "KyroBuildChannel") as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "SiloBuildChannel") as? String
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? "release" : trimmed
         #endif

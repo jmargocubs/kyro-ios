@@ -33,6 +33,9 @@ class ServerSetupViewModel {
     var host: String = ""
     var selectedScheme: ServerSetupScheme = .auto
     var port: String = ""
+    /// Backend product for this connection attempt. Non-Silo kinds fail
+    /// before any HTTP probe until an adapter ships.
+    var selectedServerKind: MediaServerKind = .silo
     /// What a running connect is for. Set while `isLoading`.
     @ObservationIgnored private var submitted: (host: String, scheme: ServerSetupScheme, port: String)?
     /// The running connect, kept so `cancelConnect` can stop it.
@@ -121,6 +124,10 @@ class ServerSetupViewModel {
     /// Validate the server URL and determine whether setup or login is needed.
     @MainActor
     func connect(router: AppRouter) async {
+        guard selectedServerKind.isSupported else {
+            error = FormError(selectedServerKind.unsupportedMessage)
+            return
+        }
         guard !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             error = FormError(AppLanguage.string(.setupErrorEmpty))
             return

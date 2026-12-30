@@ -48,7 +48,13 @@ struct ServerSetupView: View {
                 }
             }
         } content: {
-            MarqueeHeadline(title: AppLanguage.string(.setupConnectHeadline), lead: AppLanguage.string(.setupBody))
+            MarqueeHeadline(
+                title: AppLanguage.string(.setupConnectHeadline),
+                lead: "Choose a server type, then enter its address."
+            )
+
+            serverKindPicker
+                .padding(.top, 16)
 
             MarqueeTextField(
                 systemImage: "globe",
@@ -146,6 +152,28 @@ struct ServerSetupView: View {
         guard !viewModel.isLoading else { return }
         submittedWithKeyboard = focusedField != nil
         viewModel.begin { await viewModel.connect(router: router) }
+    }
+
+    private var serverKindPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Server type")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.siloOnSurface.opacity(0.62))
+                .padding(.leading, 2)
+            Picker("Server type", selection: $viewModel.selectedServerKind) {
+                ForEach(MediaServerKind.allCases) { kind in
+                    Text(kind.isSupported ? kind.displayName : "\(kind.displayName) (soon)")
+                        .tag(kind)
+                }
+            }
+            .pickerStyle(.menu)
+            if !viewModel.selectedServerKind.isSupported {
+                Text(viewModel.selectedServerKind.unsupportedMessage)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.siloSecondaryText)
+                    .padding(.leading, 2)
+            }
+        }
     }
 
     // MARK: - Advanced options

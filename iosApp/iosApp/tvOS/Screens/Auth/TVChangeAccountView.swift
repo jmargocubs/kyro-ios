@@ -103,7 +103,7 @@ struct TVChangeAccountView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SiloWordmarkView(width: 150)
+            AppWordmarkView(placement: .topBar)
                 .frame(height: 64)
                 .padding(.bottom, 30)
             Text(.accountsHeadline)

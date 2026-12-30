@@ -448,7 +448,7 @@ struct TVTopMenuBar: View {
     /// Brand logo (mark + wordmark asset), sized to the bar row so it sits
     /// on the same centre line as the tab capsules and trailing icons.
     private var wordmark: some View {
-        SiloWordmarkView(width: SiloTheme.Skyline.wordmarkWidth)
+        AppWordmarkView(placement: .compactHeader)
             .frame(height: SiloTheme.Skyline.barHeight)
             .accessibilityHidden(true)
     }

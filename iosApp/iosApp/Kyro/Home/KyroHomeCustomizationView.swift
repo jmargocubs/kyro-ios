@@ -100,10 +100,10 @@ struct KyroHomeCustomizationView: View {
                 Toggle(titles[id].flatMap { $0.isEmpty ? nil : $0 } ?? "Unavailable Silo shelf", isOn: Binding(
                     get: { !host.arrangement.hiddenSilo.contains(id) },
                     set: { shown in host.update { $0.setHiddenSilo(id, !shown) } }))
-                Text("Silo").font(.caption2).foregroundStyle(.tertiary)
+                Text(MediaServerKind.silo.displayName).font(.caption2).foregroundStyle(.tertiary)
                 if editMode?.wrappedValue != .active { moveButtons(entry) }
             }
-            .accessibilityHint("Silo shelf; local visibility and order")
+            .accessibilityHint("\(MediaServerKind.silo.displayName) shelf; local visibility and order")
             .accessibilityAction(named: Text("Move up")) { move(entry, by: -1) }
             .accessibilityAction(named: Text("Move down")) { move(entry, by: 1) }
         case .kyro(let shelf):
