@@ -39,12 +39,10 @@ class CollectionsViewModel {
     var isRefreshing = false
     var error: ErrorState?
     private(set) var groupSupport: CollectionGroupSupport = .checking
-    private let api: SiloAPI
 
     private static let logger = Logger(subsystem: "com.cubbiestream.kyro", category: "collections")
 
-    init(api: SiloAPI = .shared) {
-        self.api = api
+    init() {
         if let cached: CollectionsResponse = ResponseCache.shared.get(CacheKey.collections) {
             collections = cached.collections ?? []
             groups = sortGroups(cached.groups ?? [])
@@ -154,7 +152,7 @@ class CollectionsViewModel {
     /// leaves a retryable state instead of deciding groups are unsupported.
     private func refreshGroupSupport() async {
         do {
-            let capabilities = try await api.collectionCapabilities()
+            let capabilities = try await MediaServerGate.collectionCapabilities()
             groupSupport = capabilities.supportsGroups ? .available : .unavailable
         } catch {
             switch groupSupport {
@@ -209,7 +207,7 @@ class CollectionsViewModel {
         defer { isSaving = false }
         createError = nil
         do {
-            _ = try await api.createCollection(name: name)
+            _ = try await MediaServerGate.createCollection(name: name)
             newCollectionName = ""
             showCreateSheet = false
             await loadCollections()
@@ -234,12 +232,12 @@ class CollectionsViewModel {
             case .create:
                 break
             case .rename(let group), .delete(let group):
-                let editor = try await api.collectionGroupEditor(id: group.id)
+                let editor = try await MediaServerGate.collectionGroupEditor(id: group.id)
                 guard pendingGroupAction?.id == action.id else { return }
                 replaceGroup(editor.value)
                 editorVersion = editor.version
             case .move(let collection), .deleteCollection(let collection):
-                let editor = try await api.collectionEditor(id: collection.id)
+                let editor = try await MediaServerGate.collectionEditor(id: collection.id)
                 guard pendingGroupAction?.id == action.id else { return }
                 replaceCollection(editor.value)
                 editorVersion = editor.version
@@ -264,7 +262,7 @@ class CollectionsViewModel {
         guard let edit = beginEdit() else { return }
         defer { isSaving = false }
         do {
-            try await api.deleteCollection(edit.version)
+            try await MediaServerGate.deleteCollection(edit.version)
             collections.removeAll { $0.id == id }
             rebuildSections()
             writeBackCache()
@@ -287,7 +285,7 @@ class CollectionsViewModel {
         defer { isSaving = false }
         let sheet = sheetGeneration
         do {
-            let created = try await api.createCollectionGroup(name: trimmed)
+            let created = try await MediaServerGate.createCollectionGroup(name: trimmed)
             groups = sortGroups(groups + [created])
             rebuildSections()
             writeBackCache()
@@ -310,7 +308,7 @@ class CollectionsViewModel {
         guard let edit = beginEdit() else { return }
         defer { isSaving = false }
         do {
-            let updated = try await api.renameCollectionGroup(edit.version, name: trimmed)
+            let updated = try await MediaServerGate.renameCollectionGroup(edit.version, name: trimmed)
             replaceGroup(updated)
             writeBackCache()
             closeSheet(edit.sheet)
@@ -323,7 +321,7 @@ class CollectionsViewModel {
         guard let edit = beginEdit() else { return }
         defer { isSaving = false }
         do {
-            try await api.deleteCollectionGroup(edit.version)
+            try await MediaServerGate.deleteCollectionGroup(edit.version)
             groups.removeAll { $0.id == id }
             // Collections in the deleted group fall back to Ungrouped.
             collections = collections.map { c in
@@ -354,7 +352,7 @@ class CollectionsViewModel {
         guard let edit = beginEdit() else { return }
         defer { isSaving = false }
         do {
-            let updated = try await api.moveCollection(edit.version, toGroupId: targetGroupId)
+            let updated = try await MediaServerGate.moveCollection(edit.version, toGroupId: targetGroupId)
             replaceCollection(updated)
             writeBackCache()
             closeSheet(edit.sheet)
