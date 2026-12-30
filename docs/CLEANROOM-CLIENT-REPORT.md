@@ -2,10 +2,10 @@
 
 **Branch:** `grok/standalone-client-experiment`  
 **Worktree:** `/Users/paolazanetti/.t3/worktrees/kyro-ios-grok-standalone`  
-**Baseline:** `da1f519a` (snapshot of Jon’s 73 uncommitted kyro-ios changes)  
+**Baseline:** `da1f519a` (snapshot of Jon’s uncommitted kyro-ios changes)  
 **Agent:** Grok (Jon experiment)  
 **Date:** 2026-12-30  
-**HEAD (Round 2 close):** `f78af124`
+**Steering:** Jon 2026-12-30 — renames are cosmetic and do **not** count as progress; goal is clean-room ownership of app code.
 
 ## Honesty frame (required)
 
@@ -13,112 +13,86 @@ Renaming and rebranding do **not** erase derivative-work history. Code copied
 from Silo Apple remains Silo-derived under AGPL-3.0-or-later (+ App Store
 exception). Attribution and license notices the license requires **must** be
 retained. The only path to “not using Silo’s code” is a clean-room rewrite of
-the derived parts from Silo API *behavior*. This report measures progress; it
-does **not** claim the app is no longer substantially Silo-derived.
+the derived parts from Silo API *behavior* / public OpenAPI. This report
+measures progress; it does **not** claim the app is no longer substantially
+Silo-derived.
 
 ---
 
-## Round 2 metrics (measured)
+## Round 3 — derived inventory + first clean-room networking slice
 
-| Metric | Round 1 end (`45dd0665`) | Round 2 end (`f78af124`) |
-| --- | ---: | ---: |
-| Files calling `SiloAPI.shared` (literal) | 62 | **3** |
-| Files referencing `MediaServerGate` | ~7 | **63** |
-| Files using transitional `MediaServerGate.silo` | 0 | **58** |
-| Swift files under `iosApp/iosApp` mentioning `Silo` | ~870 | **303** |
-| `Silo` line hits in those Swift files | ~3516 | **1312** |
-| `Color.silo*` / `SiloTheme` chrome leftovers | many | **0** (incl. `siloRatingStar` → `kyroRatingStar`) |
-| Files using `Color.kyro*` / `KyroLayout` / `KyroPageBackdrop` | 0 | **254** |
-| XcodeGen project / schemes | `Silo.xcodeproj` / Silo | **`Kyro.xcodeproj` / Kyro, KyroTV, KyroMac** |
-| `PRODUCT_MODULE_NAME` | Silo / SiloTV | **Kyro / KyroTV** |
+### Inventory (measured on working tree / post-commit HEAD)
 
-### Call-site migration (honest)
+Classification (conservative):
 
-- **Literal `SiloAPI.shared` file count:** 62 → **3** (~**95%** of files no longer mention it). Remaining: `SiloAPI.swift`, `SiloAI.swift`, `MediaServerClient.swift` (comment).
-- **How UI reaches Silo today:** ~**58** files call `MediaServerGate.silo` (transitional accessor → `SiloAPI.shared`). Gate routing is real; full clean-room DTO migration is **not** done.
-- Expanded `MediaServerClient` / `SiloMediaServerAdapter` cover the operations UI needs; Silo-only capabilities stay on `MediaServerCapabilities.silo`.
-- Jon’s `Kyro/` tree (Rooms, Sports, Radio, Podcasts, Widgets, …) preserved. Rooms keeps its own `KyroPrimaryButtonStyle` / `KyroSecondaryButtonStyle`; app chrome uses `ChromePrimaryButtonStyle`.
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` OpenAPI client |
+| `silo_derived` | Present at `23faab33` (Initial Silo migration) **or** under classic Silo Apple trees (`Networking/`, `Screens/`, `LiveTV/`, …) |
+| third_party | Not counted in `iosApp/iosApp` Swift totals (Packages/) |
 
-### Classification
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1137** (after Round 3 adds) |
+| Total lines | **~378.6k** |
+| **silo_derived** | **~931 files / ~301.5k lines (~79.8%)** |
+| **jon_original** | **~206 files / ~77.1k lines (~20.2%)** |
+| `Networking/` still Silo-derived | **124 files / 33,236 lines** (incl. APIv2 50 / 9,748) |
+| Jon `Kyro/` tree | **195 files / 74,883 lines** (untouched behavior) |
+| Files with `MediaServerGate.silo` | **58** (UI still on legacy facade) |
+| Files with literal `SiloAPI.shared` | **3** |
 
-| Class | Examples | Status |
-| --- | --- | --- |
-| license/attribution | LICENSE, TRADEMARK, OSS acknowledgements | Keep |
-| server-name-in-UI | Discovery fallback `"Silo"`, shelf badge via `MediaServerKind.silo` | Keep when truthful |
-| adapter-internal | `SiloAPI`, `APIv2*`, Bonjour `_silo._*` | Quarantine / rewrite |
-| referential wordmark | `SiloWordmarkView` | Keep |
-| leftover-to-fix | Module names, chrome tokens, `SiloApp` alias | **Fixed this round** |
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to all `silo_derived` code (~80% of app Swift lines). Round 3 does **not** make
+the app “license-free” or “not a fork.”
 
----
+Round 2 renames (module/theme tokens) did **not** reduce `silo_derived` line
+counts. They are recorded historically below and are not progress toward the goal.
 
-## What is now Kyro-owned
+### Clean-room slice landed
 
-### Identity
+`SiloMediaServerAdapter` catalog/session methods now use a Kyro-authored
+OpenAPI client instead of `SiloAPI` / `APIv2Client`:
 
-- `AppBrand`: `Kyro` / `Kyro X`; Kyro wordmarks
-- Client names `Kyro iPhone` / `Kyro iPad` / …
-- `KyroApp` `@main`; unused `SiloApp` typealias removed
-- `KyroURLScheme` (`kyro` / Rooms `kyrorooms`); legacy `silo` accepted on read
-- Dual-read `KyroKeychainAccessGroup` / `KyroBuildChannel` / `KyroSourceURL` / `KyroAppGroup`
-- Bundle IDs **unchanged** for install continuity
+| New / rewritten | Role |
+| --- | --- |
+| `SiloAdapter/SiloWireModels.swift` | Decoder shapes for published `/api/v2` JSON fields |
+| `SiloAdapter/SiloWireHTTP.swift` | Minimal URLSession helper (not `HTTPClient`) |
+| `SiloAdapter/SiloCatalogTransport.swift` | Routes: account/me, user/libraries, home/sections, catalog/items, catalog/query, favorites, watchlist, series seasons/episodes, recommendations/similar, watch, home dismissals |
+| `SiloAdapter/SiloDomainMapping.swift` | Wire → `KyroMedia*` only (legacy BrowseItem mappers removed) |
+| `SiloAdapter/SiloMediaServerAdapter.swift` | `MediaServerClient` → transport |
 
-### Module / target rename
+Contract source: Silo-Server `contracts/api/v2/openapi.json` (public). Credentials
+still read from `TokenStore` (shared persistence). Transitional UI continues via
+`MediaServerGate.silo` → `SiloAPI` for Live TV, player, settings, etc.
 
-- `name: Kyro`; targets `Kyro`, `KyroTV`, `KyroMac`, `KyroNotificationService`, `KyroDownloadsActivity`, `KyroTVTopShelf`, `KyroWidgets`, `KyroTests`, `KyroTVTests`
-- Schemes regenerated under `Kyro.xcodeproj`
-- `@testable import Kyro` (410 test files); tvOS test bundle `-module-alias Kyro=KyroTV`
-- Signing: `Kyro*.xcconfig` (entitlement filenames may still say `Silo*`)
+**Honest remainder:** `Networking/APIv2/**` + `SiloAPI*` remain on disk and are
+still executed by ~58 UI call sites. Derived % barely moves until those call
+sites migrate and dead Silo Apple networking is deleted.
 
-### Theme / tokens
-
-- Chrome colors/fonts/layout/backdrop renamed to Kyro*
-- `siloRatingStar` → `kyroRatingStar`
-- `KyroMaterialGlass.swift` (avoids collision with LiveTVNavigation `KyroGlass.swift`)
-- `ChromePrimaryButtonStyle` for app chrome vs Rooms `KyroPrimaryButtonStyle`
-
-### Clean-room core + multi-server
-
-- `iosApp/iosApp/MediaServer/*`
-- `iosApp/iosApp/SiloAdapter/*`
-- `ServerEntry.serverKind`, setup picker, unsupported fail-closed
-- Settings/ContentView wired through `MediaServerGate`
-
----
-
-## Remains Silo-derived — rewrite order
-
-1. `Networking/APIv2/**` + `SiloAPI*` → behavior-based clean-room inside adapter  
-2. Retire `MediaServerGate.silo`; map UI off Silo DTOs onto `KyroMediaItem`  
-3. Auth / `TokenStore` / `HTTPClient` Silo quirks  
-4. Playback + Live TV Silo contracts  
-5. `SiloControl*` / Bonjour  
-6. Optional: notification names / `siloState` cosmetic renames  
-
-Effort: APIv2+SiloAPI alone is the bulk of the derived surface (hundreds of files).
-
----
-
-## Build evidence (Round 2)
+### Build evidence (Round 3)
 
 | Check | Result |
 | --- | --- |
-| `cd iosApp && xcodegen generate` | **OK** — `Kyro.xcodeproj` |
-| Unsigned iOS after theme | **PASS** — scheme was still `Silo` pre-module-rename |
-| Unsigned iOS after module rename | **PASS** — `xcodebuild -project Kyro.xcodeproj -scheme Kyro -destination 'generic/platform=iOS' -jobs 2 CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build` → `** BUILD SUCCEEDED **` (logs `/tmp/kyro-ios-r2-module-build.log`, `/tmp/kyro-ios-r2-final-build.log`; product `Kyro.app`, module `Kyro`) |
-| Fallout fixed | `KyroMaterialGlass` filename collision; `KyroURLScheme` enum; `ChromePrimaryButtonStyle`; CreateProfileView |
-| Simulator / IPA / push | **Not run / not done** |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — `xcodebuild -project Kyro.xcodeproj -scheme Kyro -destination 'generic/platform=iOS' -jobs 2 CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES build` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r3-catalog-build2.log`) |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Migrate high-traffic UI off `MediaServerGate.silo` onto `MediaServerGate` /
+   `KyroMediaItem` (home, libraries, search, detail) so legacy catalog paths go cold.
+2. Delete or stub cold `SiloAPI` catalog methods once unused; shrink `APIv2*` surface.
+3. Clean-room auth / login / token refresh transport (still `TokenStore` + `HTTPClient`).
+4. Playback prepare / progress (`/api/v2/playback/*`, `/api/v2/watch/*` expansion).
+5. Live TV contracts behind capability flags.
+6. `SiloControl*` / Bonjour → adapter or optional plugin.
 
 ---
 
-## Round 2 commits (this worktree)
+## Historical — Round 2 (cosmetic; not progress toward ownership)
 
-```
-f78af124 chore: force-track Package.resolved under Kyro.xcodeproj
-a1af5379 feat: rename XcodeGen targets/modules Silo/SiloTV to Kyro/KyroTV
-8774f74d fix: use ChromePrimaryButtonStyle in CreateProfileView
-2a071b75 fix: resolve theme rename fallout (URL scheme enum, button style clash)
-a3b8a708 fix: rename DesignSystem glass file to KyroMaterialGlass to avoid collision
-daf17ac1 feat: rename Kyro chrome design tokens and types off Silo names
-4c194c72 fix: compute season display name in SiloDomainMapping without downloadDisplayName
-fdf63dfe feat: expand MediaServerGate and migrate UI off SiloAPI.shared
-```
+Round 2 reduced `SiloAPI.shared` literal call sites (62 → 3) by routing through
+`MediaServerGate.silo`, renamed modules/tokens to Kyro, and expanded the
+`MediaServerClient` seam. Those steps improve structure but **do not** replace
+Silo-derived expression. Measured Silo-derived line share remained ~80%.
