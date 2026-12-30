@@ -24,7 +24,7 @@ enum StartupContentPrefetcher {
     private static let browsePageSize = 60
 
     private static let profiles = SharedFetch<[UserProfile]>()
-    private static let homeSections = SharedFetch<APIv2HomeSectionsRead>()
+    private static let homeSections = SharedFetch<SectionsResponse>()
     private static let recommendations = SharedFetch<SectionsResponse>()
     /// Most screens read the library list as they appear; reuse a result this
     /// fresh instead of repeating the request at launch.
