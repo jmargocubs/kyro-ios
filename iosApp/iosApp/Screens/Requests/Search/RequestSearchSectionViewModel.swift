@@ -13,15 +13,13 @@ final class RequestSearchSectionViewModel {
 
     private var searchTask: Task<Void, Never>?
     private var searchGeneration = 0
-    private let api: SiloAPI
     private let usesTitleRelevance: Bool
 
     /// Cap the inline strip — it supplements library results, it doesn't
     /// replace the hub's full search.
     private let maxResults = 12
 
-    init(api: SiloAPI = .shared, usesTitleRelevance: Bool = false) {
-        self.api = api
+    init(usesTitleRelevance: Bool = false) {
         self.usesTitleRelevance = usesTitleRelevance
     }
 
@@ -75,7 +73,7 @@ final class RequestSearchSectionViewModel {
         // search re-raises `isLoading` after its own 300ms debounce, so a
         // cancelled task's `false` can never stomp a successor's `true`.
         do {
-            let page = try await api.requestsSearch(query: trimmed)
+            let page = try await MediaServerGate.requestsSearch(query: trimmed)
             guard !Task.isCancelled, generation == searchGeneration else {
                 if generation == searchGeneration { isLoading = false }
                 return

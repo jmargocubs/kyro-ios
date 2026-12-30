@@ -681,11 +681,11 @@ final class KyroNotifications {
         let now = Date()
         guard force || state.lastRequests.map({ now.timeIntervalSince($0) > 3600 }) ?? true else { return nil }
         do {
-            let status = try await MediaServerGate.silo.requestsStatus()
+            let status = try await MediaServerGate.requestsStatus()
             guard self.scope == scope else { return nil }
             guard status.requestsEnabled, status.allowed == true else { return "Requests: not available on this server" }
             let profile = ServerRegistry.shared.activeProfileId
-            let mine = try await MediaServerGate.silo.myRequests().filter { $0.requestedByProfileId == nil || $0.requestedByProfileId == profile }
+            let mine = try await MediaServerGate.myRequests().filter { $0.requestedByProfileId == nil || $0.requestedByProfileId == profile }
             guard self.scope == scope else { return nil }
             var current: [String: Bool] = [:]
             for request in mine.prefix(200) {

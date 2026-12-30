@@ -21,8 +21,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
         stub.route(StubURLProtocol.pathSuffix(Self.effectivePath)) { _ in
             .text("404 page not found", status: 404)
         }
-        let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        _ = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         await store.refresh()
 
@@ -53,8 +53,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
                 .json(#"{"enabled":true,"defaults":"{\"version\":2,\"preset\":\"pill\",\"order\":[],\"items\":{}}","quick_actions_enabled":false,"quick_actions_default":"both"}"#)
             }
             stub.route(StubURLProtocol.pathSuffix(Self.effectivePath)) { _ in answer }
-            let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-            let store = OverlayPrefsStore(api: api)
+            _ = try await makeAPI(stub: stub, profileId: "profile-a")
+            let store = OverlayPrefsStore()
 
             await store.refresh()
 
@@ -82,8 +82,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
              "source":"profile","scope":"profile"}],"revision":99}
             """#)
         }
-        let (api, tokens) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        let tokens = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         let staleRefresh = Task { await store.refresh() }
         try await stub.waitForRequest { $0.path.hasSuffix(Self.effectivePath) }
@@ -115,8 +115,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
              "source":"profile","scope":"profile"}],"revision":99}
             """#)
         }
-        let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        _ = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         await store.refresh()
 
@@ -152,8 +152,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
              "source":"profile","scope":"profile"}],"revision":99}
             """#)
         }
-        let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        _ = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         await store.refresh()
 
@@ -186,8 +186,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
             stub.route(StubURLProtocol.pathSuffix(Self.effectivePath)) { _ in
                 .json(Self.effectiveBody(overlaysEnabled: profileChoice))
             }
-            let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-            let store = OverlayPrefsStore(api: api)
+            _ = try await makeAPI(stub: stub, profileId: "profile-a")
+            let store = OverlayPrefsStore()
 
             await store.refresh()
 
@@ -213,8 +213,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
             let index = answered.next()
             return .json(Self.effectiveBody(overlaysEnabled: choices[min(index, choices.count - 1)]))
         }
-        let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        _ = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         await store.refresh()
         XCTAssertFalse(store.enabled)
@@ -250,8 +250,8 @@ final class OverlayPrefsStoreTests: XCTestCase {
         stub.route(StubURLProtocol.pathSuffix(Self.effectivePath)) { _ in
             .json(#"{"items":[{"key":"ui.card_overlays","value":null,"source":"default"}],"revision":99}"#)
         }
-        let (api, _) = try await makeAPI(stub: stub, profileId: "profile-a")
-        let store = OverlayPrefsStore(api: api)
+        _ = try await makeAPI(stub: stub, profileId: "profile-a")
+        let store = OverlayPrefsStore()
 
         await store.refresh()
         XCTAssertNil(store.lastError)
@@ -271,10 +271,15 @@ final class OverlayPrefsStoreTests: XCTestCase {
     private func makeAPI(
         stub: StubURLProtocol.Handler,
         profileId: String
-    ) async throws -> (SiloAPI, TokenStore) {
+    ) async throws -> TokenStore {
         let suiteName = "overlay-prefs-tests-\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let session = stub.makeSession()
+        SiloWireHTTP.sessionOverride = session
+        MediaServerSession.resetClientAfterTesting()
         addTeardownBlock {
+            SiloWireHTTP.sessionOverride = nil
+            Task { @MainActor in MediaServerSession.resetClientAfterTesting() }
             UserDefaults().removePersistentDomain(forName: suiteName)
         }
         let tokens = TokenStore(
@@ -283,10 +288,11 @@ final class OverlayPrefsStoreTests: XCTestCase {
         )
         await tokens.switchActiveServer(serverId: "server-a")
         await tokens.setServerUrl("https://overlay.example")
-        await tokens.saveTokens(accessToken: "access", refreshToken: "refresh")
+        _ = await tokens.saveTokens(accessToken: "access", refreshToken: "refresh")
         await tokens.setProfileId(profileId)
-        let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
-        return (SiloAPI(http: http, tokenStore: tokens), tokens)
+        let catalog = SiloCatalogTransport(tokens: tokens)
+        MediaServerSession.useClientForTesting(SiloMediaServerAdapter(catalog: catalog))
+        return tokens
     }
 }
 

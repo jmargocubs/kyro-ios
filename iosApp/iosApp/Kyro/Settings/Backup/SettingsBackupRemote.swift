@@ -103,9 +103,6 @@ enum SettingsBackupRemoteError: LocalizedError, Equatable {
 /// Production transport uses the same authenticated, owner-pinned API as the Settings screens.
 #if os(iOS)
 struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
-    let api: SiloAPI
-    init(api: SiloAPI = .shared) { self.api = api }
-
     func prepare() async throws {
         await PlayerSettings.shared.flushPendingDeviceSettings()
         let hasPending = await MainActor.run { PlayerSettings.shared.hasUnsettledSettingsWrites }
@@ -131,7 +128,7 @@ struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
         guard let entry, let verified = entry.verifiedServerId, !verified.isEmpty else {
             throw SettingsBackupRemoteError.noVerifiedServer
         }
-        guard let profile = await api.currentProfileId(), !profile.isEmpty else {
+        guard let profile = await MediaServerGate.currentProfileID(), !profile.isEmpty else {
             throw SettingsBackupRemoteError.noProfile
         }
         let request = HTTPRequestIdentity(serverId: entry.id, serverURL: entry.url,
@@ -144,7 +141,7 @@ struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
     }
 
     func read(_ keys: [SettingKey], owner: SettingsBackupRemoteOwner) async throws -> EffectiveSettingValuesResponse {
-        let capabilities = await api.getContractCapabilities(requestIdentity: owner.request)
+        let capabilities = await MediaServerGate.getContractCapabilities(requestIdentity: owner.request)
         guard case .available(let contract) = capabilities else {
             throw SettingsBackupRemoteError.unsupportedValue
         }
@@ -152,11 +149,11 @@ struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
         // of the request; the adapter reports each missing row as unsupported by this server.
         let served = keys.filter(contract.supports)
         guard !served.isEmpty else { throw SettingsBackupRemoteError.unsupportedValue }
-        return try await api.getEffectiveValues(keys: served, requestIdentity: owner.request)
+        return try await MediaServerGate.getEffectiveValues(keys: served, requestIdentity: owner.request)
     }
 
     func manifestRevision(owner: SettingsBackupRemoteOwner) async throws -> Int {
-        let capabilities = await api.getContractCapabilities(requestIdentity: owner.request)
+        let capabilities = await MediaServerGate.getContractCapabilities(requestIdentity: owner.request)
         guard case .available(let contract) = capabilities else { throw SettingsBackupRemoteError.unsupportedValue }
         return contract.manifestRevision
     }
@@ -188,21 +185,27 @@ struct SiloSettingsBackupTransport: SettingsBackupRemoteTransport {
     func mutateShortcut(_ value: SettingJSONValue, present: Bool, owner: SettingsBackupRemoteOwner) async throws {
         let data = try SettingsWireCoding.makeEncoder().encode(value)
         let item = try SettingsWireCoding.makeDecoder().decode(PrimaryMenuItem.self, from: data)
-        try await api.putNavigationShortcutItem(item, present: present,
-                                                profileId: owner.request.profileId, requestIdentity: owner.request)
+        try await MediaServerGate.putNavigationShortcutItem(
+            item, present: present,
+            profileId: owner.request.profileId, requestIdentity: owner.request
+        )
     }
 
     func put(_ key: SettingKey, scope: SettingScopeIdentity, value: SettingJSONValue,
              owner: SettingsBackupRemoteOwner) async throws {
-        _ = try await api.putValue(key: key, scope: scope, value: value,
-                                   profileId: owner.request.profileId, requestIdentity: owner.request)
+        _ = try await MediaServerGate.putValue(
+            key: key, scope: scope, value: value,
+            profileId: owner.request.profileId, requestIdentity: owner.request
+        )
     }
 
     func delete(_ key: SettingKey, scope: SettingScopeIdentity,
                 owner: SettingsBackupRemoteOwner) async throws {
         do {
-            try await api.deleteValue(key: key, scope: scope,
-                                      profileId: owner.request.profileId, requestIdentity: owner.request)
+            try await MediaServerGate.deleteValue(
+                key: key, scope: scope,
+                profileId: owner.request.profileId, requestIdentity: owner.request
+            )
         } catch SettingsAPIError.noValueAtScope {
             // Already inherited at this scope.
         }

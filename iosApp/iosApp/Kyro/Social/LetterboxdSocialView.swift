@@ -446,7 +446,7 @@ private struct LetterboxdEntryView: View {
         isLookingUp = true
         defer { isLookingUp = false }
         let scope = store.scope
-        let result = try? await MediaServerGate.silo.requestsDetail(mediaType: .movie, tmdbId: id)
+        let result = try? await MediaServerGate.requestsDetail(mediaType: .movie, tmdbId: id)
         guard !Task.isCancelled, scope == store.scope else { return }
         movie = result?.tmdbId == id && result?.mediaType == .movie ? result : nil
         if movie?.availability == .available, let contentID = movie?.libraryContentId {

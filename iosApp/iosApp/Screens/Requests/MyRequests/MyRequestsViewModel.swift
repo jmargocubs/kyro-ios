@@ -34,11 +34,7 @@ final class MyRequestsViewModel {
     /// event so a slow earlier response can't overwrite a newer one.
     private var reloadTask: Task<Void, Never>?
     private var noticeTask: Task<Void, Never>?
-    private let api: SiloAPI
-
-    init(api: SiloAPI = .shared) {
-        self.api = api
-    }
+    init() {}
 
     var isEmpty: Bool {
         hasLoaded && buckets.isEmpty
@@ -52,11 +48,11 @@ final class MyRequestsViewModel {
         error = nil
         defer { if generation == listGeneration { isLoading = false } }
         do {
-            let requests = try await api.myRequests()
+            let requests = try await MediaServerGate.myRequests()
             guard generation == listGeneration else { return }
             buckets = MyRequestsBucket.bucket(requests)
             RequestDetailCache.shared.storeOwnRecords(requests)
-            RequestDetailCache.shared.prefetch(buckets.flatMap(\.requests), api: api)
+            RequestDetailCache.shared.prefetch(buckets.flatMap(\.requests))
             hasLoaded = true
             releaseHeldActions(through: coveredHolds)
         } catch {
@@ -111,7 +107,7 @@ final class MyRequestsViewModel {
         guard let token = begin(request) else { return }
         defer { release(token) }
         do {
-            let updated = try await api.cancelRequest(id: request.id)
+            let updated = try await MediaServerGate.cancelRequest(id: request.id)
             RequestsEventBus.shared.publish(updated)
             if refresh == nil { await load() }
         } catch where RequestMutationFailure.isUncertain(error) {
@@ -133,7 +129,7 @@ final class MyRequestsViewModel {
         defer { release(token) }
         var message: String?
         do {
-            try await api.removeFailedRequest(id: request.id)
+            try await MediaServerGate.removeFailedRequest(id: request.id)
             removed(request)
         } catch where RequestMutationFailure.isAlreadyRemoved(error) {
             removed(request)

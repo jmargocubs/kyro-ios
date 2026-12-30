@@ -95,16 +95,10 @@ extension PlayerSettingsTransport {
     }
 }
 
-/// The production transport: the canonical endpoints on ``SiloAPI``.
+/// The production transport: clean-room settings via ``MediaServerGate``.
 final class SiloPlayerSettingsTransport: PlayerSettingsTransport {
-    private let api: SiloAPI
-
-    init(api: SiloAPI = .shared) {
-        self.api = api
-    }
-
     func effectiveValues(keys: [SettingKey]) async throws -> EffectiveSettingValuesResponse {
-        try await api.getEffectiveValues(keys: keys)
+        try await MediaServerGate.getEffectiveValues(keys: keys)
     }
 
     func putValue(
@@ -127,14 +121,18 @@ final class SiloPlayerSettingsTransport: PlayerSettingsTransport {
         profileId: String?,
         scopeIdentifier: String?
     ) async throws {
-        try await api.putValue(key: key, scope: scope.identity, value: value, profileId: profileId,
-                               requestIdentity: Self.pinnedIdentity(profileId: profileId, scopeIdentifier: scopeIdentifier))
+        try await MediaServerGate.putValue(
+            key: key, scope: scope.identity, value: value, profileId: profileId,
+            requestIdentity: Self.pinnedIdentity(profileId: profileId, scopeIdentifier: scopeIdentifier)
+        )
     }
 
     func deleteValue(key: SettingKey, scope: PlayerSettingWriteScope, profileId: String?,
                      scopeIdentifier: String?) async throws {
-        try await api.deleteValue(key: key, scope: scope.identity, profileId: profileId,
-                                  requestIdentity: Self.pinnedIdentity(profileId: profileId, scopeIdentifier: scopeIdentifier))
+        try await MediaServerGate.deleteValue(
+            key: key, scope: scope.identity, profileId: profileId,
+            requestIdentity: Self.pinnedIdentity(profileId: profileId, scopeIdentifier: scopeIdentifier)
+        )
     }
 
     /// The active account and profile, pinned to the request. Profile IDs

@@ -17,14 +17,12 @@ final class RequestDiscoverRowViewModel {
     private(set) var moreFailed = false
 
     private let key: String
-    private let api: SiloAPI
     private var nextPage: Int? = 1
     private var seen = Set<String>()
 
-    init(key: String, title: String, api: SiloAPI = .shared) {
+    init(key: String, title: String) {
         self.key = key
         self.title = title
-        self.api = api
     }
 
     var endReached: Bool { nextPage == nil }
@@ -43,7 +41,7 @@ final class RequestDiscoverRowViewModel {
             // A page of titles already shown gives the grid no new last card
             // to scroll to, so read on until one adds something.
             while true {
-                let section = try await api.requestsDiscoverRow(key: key, page: requested)
+                let section = try await MediaServerGate.requestsDiscoverRow(key: key, page: requested)
                 nextPage = RequestDiscoverPaging.nextPage(after: section, requested: requested)
                 if !section.title.isEmpty { title = section.title }
                 // Charts shift between pages, so a title can come twice.
