@@ -54,7 +54,7 @@ enum SearchContentState: Equatable {
 class SearchViewModel {
     var query = ""
     var selectedMediaType: SearchMediaType = .all
-    var results: [BrowseItem] = []
+    var results: [KyroMediaItem] = []
     /// People whose names match the query, exact names first, limited to
     /// credits in the selected media type. Replaced with each new search;
     /// title paging never changes it. Always empty unless `includesPeople`.
@@ -263,7 +263,7 @@ class SearchViewModel {
                 continuationType = mediaType
             }
             guard !Task.isCancelled, myGeneration == generation else { return }
-            let cards = page.items.map(SiloDomainMapping.legacyBrowseCard(from:))
+            let cards = page.items
             let replacing = reset
             // Clean-room search page has no server diagnostics yet; keep local ranking.
             usesServerTitleOrder = false
@@ -273,17 +273,19 @@ class SearchViewModel {
             if applyLocalTitleRanking {
                 if replacing { results = []; resultRanks = [:] }
                 let term = KyroSearchMatch.normalize(trimmed)
-                for item in cards where resultRanks[item.contentId] == nil {
+                for item in cards where resultRanks[item.id.rawValue] == nil {
+                    // KyroMediaItem has no alternate/original title fields; rank on
+                    // title plus available Kyro metadata (subtitle, overview, genres, year).
                     let match = KyroSearchMatch.relevance(
                         title: item.title,
-                        alternateTitles: (item.alternateTitles ?? []) + [item.originalTitle].compactMap { $0 },
+                        alternateTitles: [item.subtitle].compactMap { $0 },
                         metadata: Self.titleMatchMetadata(item),
                         normalized: term
                     )
-                    resultRanks[item.contentId] = match
+                    resultRanks[item.id.rawValue] = match
                     if match != .none { results.append(item) }
                 }
-                results = results.rankedByRelevance { resultRanks[$0.contentId] ?? .none }
+                results = results.rankedByRelevance { resultRanks[$0.id.rawValue] ?? .none }
             } else {
                 appendServerResults(cards, replacing: replacing)
             }
@@ -324,15 +326,15 @@ class SearchViewModel {
         isSearching = false
     }
 
-    private func appendServerResults(_ items: [BrowseItem], replacing: Bool) {
+    private func appendServerResults(_ items: [KyroMediaItem], replacing: Bool) {
         if replacing {
             results = items
             #if os(iOS)
             resultRanks = [:]
             #endif
         } else {
-            let existingIds = Set(results.map(\.contentId))
-            results.append(contentsOf: items.filter { !existingIds.contains($0.contentId) })
+            let existingIds = Set(results.map(\.id))
+            results.append(contentsOf: items.filter { !existingIds.contains($0.id) })
         }
     }
 
@@ -340,9 +342,10 @@ class SearchViewModel {
     /// Fields Build 8 local ranking may use when Meilisearch is not trusted.
     /// Year belongs here so a Postgres/fallback hit like `dune 2021` is not
     /// dropped solely because the year lived outside the title string.
-    private static func titleMatchMetadata(_ item: BrowseItem) -> [String] {
-        var fields = (item.genres ?? []) + (item.studios ?? []) + (item.networks ?? [])
-        if let seriesTitle = item.seriesTitle { fields.append(seriesTitle) }
+    /// Uses Kyro fields only (no Silo-shaped alternate/studio/network bags).
+    private static func titleMatchMetadata(_ item: KyroMediaItem) -> [String] {
+        var fields = item.genres
+        if let subtitle = item.subtitle { fields.append(subtitle) }
         if let overview = item.overview { fields.append(overview) }
         if let year = item.year { fields.append(String(year)) }
         return fields
