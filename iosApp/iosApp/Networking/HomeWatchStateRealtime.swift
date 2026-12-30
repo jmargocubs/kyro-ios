@@ -22,7 +22,7 @@ enum HomeWatchStateRealtime {
                   let profileID = owner.profileId, !profileID.isEmpty,
                   owner.credentialOwner != .temporary else { return }
             do {
-                let ticket = try await SiloAPI.shared.apiV2Client.homeWatchStateTicket(owner: owner, profileID: profileID)
+                let ticket = try await MediaServerGate.silo.apiV2Client.homeWatchStateTicket(owner: owner, profileID: profileID)
                 try Task.checkCancellation()
                 guard await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: owner) != nil else { continue }
                 let endpoint = try ticket.endpoint(serverURL: owner.account.serverURL)

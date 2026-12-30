@@ -652,10 +652,10 @@ final class KyroNotifications {
         var alerts = 0, failures = 0
         for item in follows.prefix(KyroNotificationPreferences.maxSeries) where !Task.isCancelled {
             do {
-                let seasons = try await SiloAPI.shared.seasons(seriesId: item.contentID).seasons
+                let seasons = try await MediaServerGate.silo.seasons(seriesId: item.contentID).seasons
                 guard self.scope == scope else { return nil }
                 guard let latest = seasons.filter({ $0.isSpecials != true }).max(by: { $0.seasonNumber < $1.seasonNumber }) else { continue }
-                let episodes = try await SiloAPI.shared.episodes(seriesId: item.contentID, seasonNumber: latest.seasonNumber).episodes
+                let episodes = try await MediaServerGate.silo.episodes(seriesId: item.contentID, seasonNumber: latest.seasonNumber).episodes
                 guard self.scope == scope else { return nil }
                 let known = state.seriesKnown[item.id].map(Set.init)
                 let diff = KyroAlertDiff.newItems(known: known, current: episodes.map(\.contentId))
@@ -681,11 +681,11 @@ final class KyroNotifications {
         let now = Date()
         guard force || state.lastRequests.map({ now.timeIntervalSince($0) > 3600 }) ?? true else { return nil }
         do {
-            let status = try await SiloAPI.shared.requestsStatus()
+            let status = try await MediaServerGate.silo.requestsStatus()
             guard self.scope == scope else { return nil }
             guard status.requestsEnabled, status.allowed == true else { return "Requests: not available on this server" }
             let profile = ServerRegistry.shared.activeProfileId
-            let mine = try await SiloAPI.shared.myRequests().filter { $0.requestedByProfileId == nil || $0.requestedByProfileId == profile }
+            let mine = try await MediaServerGate.silo.myRequests().filter { $0.requestedByProfileId == nil || $0.requestedByProfileId == profile }
             guard self.scope == scope else { return nil }
             var current: [String: Bool] = [:]
             for request in mine.prefix(200) {

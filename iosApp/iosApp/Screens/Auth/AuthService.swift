@@ -61,7 +61,7 @@ final class AuthService: @unchecked Sendable {
         launchPreferences: ProfileLaunchPreferences = .shared,
         restoredSessionValidator: RestoredSessionValidator = .live,
         contractProbe: APIv2Probe = APIv2Probe(),
-        apiV2Client: APIv2Client = SiloAPI.shared.apiV2Client,
+        apiV2Client: APIv2Client = MediaServerGate.silo.apiV2Client,
         httpClient: HTTPClient = .shared,
         tokenStore: TokenStore = .shared,
         defaults: SharedDefaults = .shared,
@@ -444,7 +444,7 @@ final class AuthService: @unchecked Sendable {
     /// offline and the profile menu knows whether another profile fits.
     func getProfiles() async throws -> [UserProfile] {
         let expectedAccount = await tokenStore.refreshAccountIdentity()
-        let list = try await SiloAPI.shared.householdProfileList()
+        let list = try await MediaServerGate.silo.householdProfileList()
         if let expectedAccount,
            await tokenStore.updateCachedProfiles(
                list.profiles.map(AccountProfile.init), maxProfiles: list.maxProfiles, expected: expectedAccount
@@ -503,7 +503,7 @@ final class AuthService: @unchecked Sendable {
             throw ProfileTransitionError.temporaryIdentityActive
         }
 
-        let profileToken = try await SiloAPI.shared.verifyProfileSelection(
+        let profileToken = try await MediaServerGate.silo.verifyProfileSelection(
             profileId: profileId,
             pin: pin
         )
@@ -558,7 +558,7 @@ final class AuthService: @unchecked Sendable {
         profileId: String,
         pin: String,
         verify: @Sendable (_ profileId: String, _ pin: String) async throws -> String? = {
-            try await SiloAPI.shared.verifyProfileSelection(profileId: $0, pin: $1)
+            try await MediaServerGate.silo.verifyProfileSelection(profileId: $0, pin: $1)
         }
     ) async throws {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
@@ -1014,7 +1014,7 @@ final class AuthService: @unchecked Sendable {
         allowedLibraryIds: [Int] = [],
         requestsAllowed: Bool? = nil
     ) async throws -> UserProfile {
-        try await SiloAPI.shared.createProfile(
+        try await MediaServerGate.silo.createProfile(
             name: name,
             avatarEmoji: avatarEmoji,
             pin: pin,

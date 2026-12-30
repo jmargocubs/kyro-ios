@@ -437,7 +437,7 @@ final class SiloControlClient {
     /// map the subtitle with another scope's track list.
     static func rokuPlayback(
         _ request: SiloControlPlaybackRequest,
-        fetchDetail: (String) async -> ItemDetail? = { try? await SiloAPI.shared.itemDetail(contentId: $0) },
+        fetchDetail: (String) async -> ItemDetail? = { try? await MediaServerGate.silo.itemDetail(contentId: $0) },
         ensureIdentity: () throws -> Void
     ) async throws -> SiloControlPlaybackRequest {
         var version: FileVersion?
@@ -491,7 +491,7 @@ final class SiloControlClient {
         }
         let identity = HTTPRequestIdentity(serverId: auth.account.serverId, serverURL: auth.account.serverURL,
             profileId: profileId, clientFamily: AppleDeviceIdentity.current.clientFamily)
-        let api = SiloAPI.shared.apiV2Client
+        let api = MediaServerGate.silo.apiV2Client
 
         let requestId = UUID().uuidString
         handshake.beginHandoff(requestId: requestId)
@@ -597,7 +597,7 @@ final class SiloControlClient {
         return await withCheckedContinuation { continuation in
             let first = FirstResult(continuation)
             let lookup = Task {
-                first.resume((try? await SiloAPI.shared.itemDetail(contentId: contentId)).flatMap(SiloControlOfferTitle.make(for:)))
+                first.resume((try? await MediaServerGate.silo.itemDetail(contentId: contentId)).flatMap(SiloControlOfferTitle.make(for:)))
             }
             Task {
                 try? await Task.sleep(for: wait)
@@ -1259,7 +1259,7 @@ final class SiloControlClient {
 
         nowPlayingArtworkTask = Task { [weak self] in
             do {
-                let detail = try await SiloAPI.shared.itemDetail(contentId: contentId)
+                let detail = try await MediaServerGate.silo.itemDetail(contentId: contentId)
                 try Task.checkCancellation()
                 self?.applyNowPlayingArtwork(from: detail)
             } catch is CancellationError {

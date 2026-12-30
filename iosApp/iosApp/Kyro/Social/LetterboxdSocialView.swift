@@ -446,7 +446,7 @@ private struct LetterboxdEntryView: View {
         isLookingUp = true
         defer { isLookingUp = false }
         let scope = store.scope
-        let result = try? await SiloAPI.shared.requestsDetail(mediaType: .movie, tmdbId: id)
+        let result = try? await MediaServerGate.silo.requestsDetail(mediaType: .movie, tmdbId: id)
         guard !Task.isCancelled, scope == store.scope else { return }
         movie = result?.tmdbId == id && result?.mediaType == .movie ? result : nil
         if movie?.availability == .available, let contentID = movie?.libraryContentId {
@@ -456,13 +456,13 @@ private struct LetterboxdEntryView: View {
         guard movie?.availability != .missing else { return }
         // The requests capability may be disabled. Search is only candidate
         // discovery; never open a title without verifying its exact TMDB ID.
-        let page = try? await SiloAPI.shared.catalogPage(.search(entry.title, type: "movie", limit: 8))
+        let page = try? await MediaServerGate.silo.catalogPage(.search(entry.title, type: "movie", limit: 8))
         let candidates = (page?.response.items ?? []).filter { candidate in
             candidate.type == "movie" && candidate.title.compare(entry.title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
         }
         for candidate in candidates.prefix(3) {
             guard !Task.isCancelled, scope == store.scope else { return }
-            let detail = try? await SiloAPI.shared.itemDetail(contentId: candidate.contentId)
+            let detail = try? await MediaServerGate.silo.itemDetail(contentId: candidate.contentId)
             guard !Task.isCancelled, scope == store.scope else { return }
             if detail?.tmdbId.flatMap(Int.init) == id {
                 libraryContentID = candidate.contentId

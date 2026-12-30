@@ -1244,7 +1244,7 @@ final class DownloadManager {
     func refreshCapability() async -> Bool {
         guard let owner = await captureScopeOwner() else { return false }
         do {
-            let capability = try await SiloAPI.shared.apiV2Client.downloadCapability(auth: owner.auth)
+            let capability = try await MediaServerGate.silo.apiV2Client.downloadCapability(auth: owner.auth)
             guard isCurrent(owner) else { return false }
             file.capability = capability
             file.capabilityFetchedAt = Date()
@@ -1442,7 +1442,7 @@ final class DownloadManager {
                     caps: DownloadCaps.current(),
                     expected: createGuard(forLeafId: registrationContentId)
                 )
-                let created = try await SiloAPI.shared.apiV2Client.createDownloads(request, auth: owner.auth)
+                let created = try await MediaServerGate.silo.apiV2Client.createDownloads(request, auth: owner.auth)
                 guard isCurrent(owner) else { throw DownloadError.scopeChangedDuringRegistration }
                 applyCreatedEntries(
                     created.items,
@@ -1480,7 +1480,7 @@ final class DownloadManager {
         var cursors: Set<String> = []
         var registered = 0
         for _ in 0..<APIv2Client.downloadRegistryMaxPages {
-            let page = try await SiloAPI.shared.apiV2Client.createDownloads(request, cursor: cursor, auth: owner.auth)
+            let page = try await MediaServerGate.silo.apiV2Client.createDownloads(request, cursor: cursor, auth: owner.auth)
             guard isCurrent(owner) else { throw DownloadError.scopeChangedDuringRegistration }
             applyCreatedEntries(page.items, displayTitle: nil, displaySubtitle: nil, type: nil,
                 seriesId: seriesId, posterThumbhash: nil)
@@ -1854,7 +1854,7 @@ final class DownloadManager {
         }
         let manifest: OfflineManifest
         do {
-            manifest = try await SiloAPI.shared.apiV2Client.downloadManifest(id: recordId, auth: owner.auth)
+            manifest = try await MediaServerGate.silo.apiV2Client.downloadManifest(id: recordId, auth: owner.auth)
         } catch {
             // A reconcile may have failed or revoked the record meanwhile.
             guard pipelineIsCurrent(recordId, token, owner),
@@ -2014,7 +2014,7 @@ final class DownloadManager {
             guard let path = entry.path else { continue }
             let data: Data
             do {
-                data = try await SiloAPI.shared.apiV2Client.downloadAsset(path: path, downloadId: recordId,
+                data = try await MediaServerGate.silo.apiV2Client.downloadAsset(path: path, downloadId: recordId,
                     auth: owner.auth)
             } catch {
                 Self.logger.warning("download artwork fetch failed: \(String(describing: error), privacy: .public)")
@@ -2060,7 +2060,7 @@ final class DownloadManager {
             let data: Data
             let entityTag: String?
             do {
-                let result = try await SiloAPI.shared.apiV2Client.revalidateDownloadSubtitle(
+                let result = try await MediaServerGate.silo.apiV2Client.revalidateDownloadSubtitle(
                     path: subtitle.fetchUrl, downloadId: recordId, entityTag: nil, auth: owner.auth)
                 guard case .changed(let body, let tag) = result else { continue }
                 data = body
@@ -2120,7 +2120,7 @@ final class DownloadManager {
                   !restartOwners.fetchesAssets(record.id) else { continue }
             let manifest: OfflineManifest
             do {
-                manifest = try await SiloAPI.shared.apiV2Client.downloadManifest(id: record.id, auth: owner.auth)
+                manifest = try await MediaServerGate.silo.apiV2Client.downloadManifest(id: record.id, auth: owner.auth)
             } catch {
                 Self.logger.warning("saved subtitle manifest read failed: \(String(describing: error), privacy: .public)")
                 // Only an unanswered read is retried at the next activation; a
@@ -2145,7 +2145,7 @@ final class DownloadManager {
             for subtitle in refreshes {
                 let result: DownloadSubtitleRevalidation
                 do {
-                    result = try await SiloAPI.shared.apiV2Client.revalidateDownloadSubtitle(
+                    result = try await MediaServerGate.silo.apiV2Client.revalidateDownloadSubtitle(
                         path: subtitle.fetchUrl, downloadId: record.id,
                         entityTag: file.records[record.id]?.subtitleEntityTags?[subtitle.fetchUrl], auth: owner.auth)
                 } catch {
@@ -2952,7 +2952,7 @@ final class DownloadManager {
         guard downloadsEnabled, let owner = await captureScopeOwner() else { return }
         let listed: [APIv2DownloadEntry]
         do {
-            listed = try await SiloAPI.shared.apiV2Client.listDownloads(auth: owner.auth)
+            listed = try await MediaServerGate.silo.apiV2Client.listDownloads(auth: owner.auth)
         } catch {
             Self.logger.warning("download registry read failed: \(String(describing: error), privacy: .public)")
             return
@@ -3130,7 +3130,7 @@ final class DownloadManager {
                 for id in batch {
                     group.addTask {
                         do {
-                            return (id, .success(try await SiloAPI.shared.apiV2Client.downloadManifest(id: id, auth: auth)))
+                            return (id, .success(try await MediaServerGate.silo.apiV2Client.downloadManifest(id: id, auth: auth)))
                         } catch {
                             return (id, .failure(error))
                         }
@@ -3286,7 +3286,7 @@ final class DownloadManager {
               let id = (file.pendingServerDeletes ?? []).subtracting(attempted).sorted().first {
             attempted.insert(id)
             do {
-                try await SiloAPI.shared.apiV2Client.deleteDownload(id: id, auth: owner.auth)
+                try await MediaServerGate.silo.apiV2Client.deleteDownload(id: id, auth: owner.auth)
             } catch where Self.isNotFound(error) {
                 // Already gone.
             } catch {
@@ -3362,7 +3362,7 @@ final class DownloadManager {
             guard isCurrent(owner), let event = file.records[id]?.pendingStatusEvent else { continue }
             var failure: Error?
             do {
-                _ = try await SiloAPI.shared.apiV2Client.reportDownloadStatus(id: id, event: event, auth: owner.auth)
+                _ = try await MediaServerGate.silo.apiV2Client.reportDownloadStatus(id: id, event: event, auth: owner.auth)
             } catch {
                 failure = error
                 Self.logger.warning("download status report failed: \(String(describing: error), privacy: .public)")
@@ -3589,7 +3589,7 @@ final class DownloadManager {
     /// it.
     private func sendCreate(_ request: CreateSubscriptionRequest, seriesTitle: String?, owner: ScopeOwner) async throws {
         do {
-            let created = try await SiloAPI.shared.apiV2Client.createDownloadSubscription(request, auth: owner.auth)
+            let created = try await MediaServerGate.silo.apiV2Client.createDownloadSubscription(request, auth: owner.auth)
             guard isCurrent(owner) else { throw DownloadError.monitoringScopeChanged }
             upsertSubscription(created, seriesTitle: seriesTitle, fromCreate: true)
             persist()
@@ -3639,7 +3639,7 @@ final class DownloadManager {
         )
         let updated: ServerSubscription
         do {
-            updated = try await SiloAPI.shared.apiV2Client.updateDownloadSubscription(
+            updated = try await MediaServerGate.silo.apiV2Client.updateDownloadSubscription(
                 id: id, etag: existing.etag, patch: patch, auth: owner.auth)
         } catch {
             guard isCurrent(owner) else { throw DownloadError.monitoringScopeChanged }
@@ -3720,7 +3720,7 @@ final class DownloadManager {
             var landed = true
             var keepPending = false
             do {
-                try await SiloAPI.shared.apiV2Client.deleteDownloadSubscription(
+                try await MediaServerGate.silo.apiV2Client.deleteDownloadSubscription(
                     id: id, etag: next.value.isEmpty ? nil : next.value, auth: owner.auth)
             } catch {
                 landed = false
@@ -3755,7 +3755,7 @@ final class DownloadManager {
         let started = subscriptionWrites.generation
         let listed: [ServerSubscription]
         do {
-            listed = try await SiloAPI.shared.apiV2Client.listDownloadSubscriptions(auth: owner.auth)
+            listed = try await MediaServerGate.silo.apiV2Client.listDownloadSubscriptions(auth: owner.auth)
         } catch {
             Self.logger.warning("monitor list read failed: \(String(describing: error), privacy: .public)")
             return false
@@ -3870,7 +3870,7 @@ final class DownloadManager {
         guard file.legacyRowsPending != true, !legacyRemovalIncomplete else { return (0, true, false) }
         let outcome: DownloadSubscriptionSyncOutcome
         do {
-            outcome = try await SiloAPI.shared.apiV2Client.syncDownloadSubscription(
+            outcome = try await MediaServerGate.silo.apiV2Client.syncDownloadSubscription(
                 id: id, etag: monitor.etag, auth: owner.auth)
         } catch {
             Self.logger.warning("monitor sync failed: \(String(describing: error), privacy: .public)")
@@ -4175,7 +4175,7 @@ final class DownloadManager {
             persist()
             await saveChain?.value
 
-            let outcome = await SiloAPI.shared.apiV2Client.syncProgress(batch.compactMap(\.syncItem), auth: owner.auth)
+            let outcome = await MediaServerGate.silo.apiV2Client.syncProgress(batch.compactMap(\.syncItem), auth: owner.auth)
             progressUploadsInFlight.subtract(ids)
             guard isCurrent(owner) else {
                 // A batch that was sent stays dispatched in the old scope's
@@ -4324,7 +4324,7 @@ final class DownloadManager {
                                                        in ledger: WritableKeyPath<TrackPrefsStore, TrackPrefLedger<Body>>,
                                                        owner: ScopeOwner) async {
         let revision = trackPrefs[keyPath: ledger].revision(key)
-        guard let read = try? await SiloAPI.shared.apiV2Client.readTrackPreference(Body.self, seriesId: key, auth: owner.auth),
+        guard let read = try? await MediaServerGate.silo.apiV2Client.readTrackPreference(Body.self, seriesId: key, auth: owner.auth),
               isCurrent(owner), trackPrefs[keyPath: ledger].observed[key] != ObservedTrackPref(read.row) else { return }
         updateTrackPrefs { $0.observe(read.row, key: key, in: ledger, since: revision) }
     }
@@ -4377,7 +4377,7 @@ final class DownloadManager {
                                                     in ledger: WritableKeyPath<TrackPrefsStore, TrackPrefLedger<Body>>,
                                                     owner: ScopeOwner) async -> Bool {
         guard isCurrent(owner), let pick = trackPrefs[keyPath: ledger].pending[key], pick.id == id else { return false }
-        let client = SiloAPI.shared.apiV2Client
+        let client = MediaServerGate.silo.apiV2Client
         // Only a refused write ends a pick; a failed read says nothing about it.
         var writing = false
         do {
@@ -4458,7 +4458,7 @@ final class DownloadManager {
         let startedAt = Date()
         let outcome: Result<[APIv2ProgressEntry], Error>
         do {
-            outcome = .success(try await SiloAPI.shared.apiV2Client.listAllProgress(auth: owner.auth))
+            outcome = .success(try await MediaServerGate.silo.apiV2Client.listAllProgress(auth: owner.auth))
         } catch {
             Self.logger.warning("watch state read failed: \(String(describing: error), privacy: .public)")
             outcome = .failure(error)

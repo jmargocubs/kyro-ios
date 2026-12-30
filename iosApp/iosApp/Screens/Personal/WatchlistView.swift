@@ -324,7 +324,7 @@ struct WatchlistView: View {
         }
         error = nil
         do {
-            let response = try await SiloAPI.shared.watchlist()
+            let response = try await MediaServerGate.silo.watchlist()
             guard generation == loadGeneration else { return }
             ResponseCache.shared.set(response, for: CacheKey.watchlist)
             items = response.items

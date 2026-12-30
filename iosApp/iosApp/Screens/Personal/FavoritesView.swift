@@ -689,7 +689,7 @@ struct FavoritesView: View {
         }
         error = nil
         do {
-            let response = try await SiloAPI.shared.favorites()
+            let response = try await MediaServerGate.silo.favorites()
             guard generation == loadGeneration else { return }
             ResponseCache.shared.set(response, for: CacheKey.favorites)
             items = response.items

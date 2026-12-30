@@ -37,7 +37,7 @@ final class CalendarViewModel {
         now: @escaping () -> Date = Date.init,
         deviceTimeZone: @escaping () -> TimeZone = { .current },
         fetchWeek: @escaping FetchCalendarWeek = { start, end, filter, timezone in
-            try await SiloAPI.shared.calendarEvents(
+            try await MediaServerGate.silo.calendarEvents(
                 start: start, end: end, filter: filter, timezone: timezone
             )
         },
