@@ -1067,12 +1067,12 @@ final class AudioPlayerViewModel {
             try Task.checkCancellation()
             localIsNewer = !applied
         }
-        var detail = try await api.itemDetail(contentId: contentId, libraryId: libraryId)
+        var detail = try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
         if localIsNewer, downloads.appliedProgressItemIds.contains(contentId) {
             // The send landed while the detail was on its way, which may have
             // read the server before it; read it again rather than let the
             // local position win over progress made elsewhere.
-            detail = try await api.itemDetail(contentId: contentId, libraryId: libraryId)
+            detail = try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
             localIsNewer = false
         }
         guard let context = AudiobookPlaybackContext(detail: detail) else {

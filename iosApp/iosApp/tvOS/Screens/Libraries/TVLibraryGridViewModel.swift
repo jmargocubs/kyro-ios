@@ -282,9 +282,9 @@ final class TVLibraryGridViewModel {
         do {
             let page: CatalogListPage
             if let nextPage {
-                page = try await api.nextCatalogPage(nextPage)
+                page = try await MediaServerGate.nextCatalogPage(nextPage)
             } else {
-                page = try await api.catalogPage(CatalogQueryBuilder.build(
+                page = try await MediaServerGate.catalogPage(CatalogQueryBuilder.build(
                     filter,
                     libraryId: libraryId,
                     mediaType: mediaType,
@@ -308,7 +308,7 @@ final class TVLibraryGridViewModel {
                     // type is, even if the other type has titles.
                     probe.type = mediaScope?.rawValue
                     let reason = await BrowseEmptyReason.classify(filter: filter) {
-                        try await !api.catalogPage(probe).response.items.isEmpty
+                        try await !MediaServerGate.catalogPage(probe).response.items.isEmpty
                     }
                     guard myGeneration == generation else { return }
                     emptyReason = reason

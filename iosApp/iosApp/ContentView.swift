@@ -1493,7 +1493,7 @@ struct ContentView: View {
         // Build 164: the detail read here also gives the loading screen its title, logo and art.
         var resolvedDetail: ItemDetail?
         do {
-            let detail = try await MediaServerGate.silo.itemDetail(contentId: contentId)
+            let detail = try await MediaServerGate.itemDetail(contentId: contentId)
             guard canCompletePlayDeepLink(revision: revision, identity: identity) else {
                 return
             }

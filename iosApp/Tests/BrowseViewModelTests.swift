@@ -41,7 +41,7 @@ final class BrowseViewModelTests: XCTestCase {
 
     func testJumpingPastTheLoadedTitlesKeepsTheLettersBeforeItWithinReach() async throws {
         let stub = APIv2TestStub()
-        let api = try await stubbedAPI(stub)
+        let (api, tokens) = try await stubbedAPI(stub)
         let letters = #"{"total":130,"letters":[{"letter":"A","count":70,"position":0},{"letter":"Y","count":60,"position":70}],"runs":[{"letter":"A","position":0},{"letter":"Y","position":70}]}"#
         let titles = { (range: Range<Int>) in range.map { "movie:t\($0)" } }
         stub.sequence([
@@ -58,11 +58,11 @@ final class BrowseViewModelTests: XCTestCase {
         }
         let viewModel = BrowseViewModel(
             readFirstPage: { libraryId, state, mediaScope in
-                try await api.catalogPage(CatalogQueryBuilder.build(
+                try await catalogPage(api, tokens: tokens, CatalogQueryBuilder.build(
                     state, libraryId: libraryId, mediaType: .movie, limit: 60, includeType: false, enforcedScope: mediaScope
                 ))
             },
-            readPage: { try await api.catalogPage($0) },
+            readPage: { try await catalogPage(api, tokens: tokens, $0) },
             readLetters: { try await api.catalogLetters($0) }
         )
         await viewModel.configure(libraryId: 811, libraryType: "movies")
@@ -102,7 +102,7 @@ final class BrowseViewModelTests: XCTestCase {
 
     func testTitleOrderReadsTheListByPositionOnceTheLetterIndexArrives() async throws {
         let stub = APIv2TestStub()
-        let api = try await stubbedAPI(stub)
+        let (api, tokens) = try await stubbedAPI(stub)
         let letters = #"{"total":430,"letters":[{"letter":"A","count":370,"position":0},{"letter":"Y","count":60,"position":370}],"runs":[{"letter":"A","position":0},{"letter":"Y","position":370}]}"#
         let hundred = Self.page((0..<100).map { "movie:t\($0)" })
         stub.sequence([
@@ -116,11 +116,11 @@ final class BrowseViewModelTests: XCTestCase {
         defer { ResponseCache.shared.remove(cacheKey) }
         let viewModel = BrowseViewModel(
             readFirstPage: { libraryId, state, mediaScope in
-                try await api.catalogPage(CatalogQueryBuilder.build(
+                try await catalogPage(api, tokens: tokens, CatalogQueryBuilder.build(
                     state, libraryId: libraryId, mediaType: .movie, limit: 60, includeType: false, enforcedScope: mediaScope
                 ))
             },
-            readPage: { try await api.catalogPage($0) },
+            readPage: { try await catalogPage(api, tokens: tokens, $0) },
             readLetters: { try await api.catalogLetters($0) }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
@@ -146,7 +146,7 @@ final class BrowseViewModelTests: XCTestCase {
 
     func testAJumpToALoadedLetterOverridesAnEarlierJumpStillLoading() async throws {
         let stub = APIv2TestStub()
-        let api = try await stubbedAPI(stub)
+        let (api, tokens) = try await stubbedAPI(stub)
         let letters = #"{"total":130,"letters":[{"letter":"A","count":70,"position":0},{"letter":"Y","count":60,"position":70}],"runs":[{"letter":"A","position":0},{"letter":"Y","position":70}]}"#
         stub.sequence([
             .json(200, Self.page(["movie:alien", "movie:avatar"], nextCursor: "cursor-2")),
@@ -160,11 +160,11 @@ final class BrowseViewModelTests: XCTestCase {
         }
         let viewModel = BrowseViewModel(
             readFirstPage: { libraryId, state, mediaScope in
-                try await api.catalogPage(CatalogQueryBuilder.build(
+                try await catalogPage(api, tokens: tokens, CatalogQueryBuilder.build(
                     state, libraryId: libraryId, mediaType: .movie, limit: 60, includeType: false, enforcedScope: mediaScope
                 ))
             },
-            readPage: { try await api.catalogPage($0) },
+            readPage: { try await catalogPage(api, tokens: tokens, $0) },
             readLetters: { try await api.catalogLetters($0) }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
@@ -186,7 +186,7 @@ final class BrowseViewModelTests: XCTestCase {
 
     func testAJumpThatOvertakesALoadingPageLeavesTheGridFreeToLoadMore() async throws {
         let stub = APIv2TestStub()
-        let api = try await stubbedAPI(stub)
+        let (api, tokens) = try await stubbedAPI(stub)
         let letters = #"{"total":300,"letters":[{"letter":"A","count":100,"position":0},{"letter":"M","count":100,"position":100},{"letter":"Y","count":100,"position":200}],"runs":[{"letter":"A","position":0},{"letter":"M","position":100},{"letter":"Y","position":200}]}"#
         stub.sequence([
             .json(200, Self.page(["movie:alien", "movie:avatar"], nextCursor: "cursor-2")),
@@ -206,14 +206,14 @@ final class BrowseViewModelTests: XCTestCase {
         var parked: CheckedContinuation<Void, Never>?
         let viewModel = BrowseViewModel(
             readFirstPage: { libraryId, state, mediaScope in
-                try await api.catalogPage(CatalogQueryBuilder.build(
+                try await catalogPage(api, tokens: tokens, CatalogQueryBuilder.build(
                     state, libraryId: libraryId, mediaType: .movie, limit: 60, includeType: false, enforcedScope: mediaScope
                 ))
             },
             readPage: { query in
                 if failing { throw URLError(.notConnectedToInternet) }
                 if parking { await withCheckedContinuation { parked = $0 } }
-                return try await api.catalogPage(query)
+                return try await catalogPage(api, tokens: tokens, query)
             },
             readLetters: { try await api.catalogLetters($0) }
         )
@@ -242,7 +242,7 @@ final class BrowseViewModelTests: XCTestCase {
 
     func testFiltersReportHowManyTitlesTheyLeave() async throws {
         let stub = APIv2TestStub()
-        let api = try await stubbedAPI(stub)
+        let (api, tokens) = try await stubbedAPI(stub)
         stub.sequence([
             .json(200, Self.page(["movie:alien"], nextCursor: "c", total: 1284)),
             .json(200, Self.page(["movie:alien"], nextCursor: "c", total: 42)),
@@ -261,11 +261,11 @@ final class BrowseViewModelTests: XCTestCase {
         }
         let viewModel = BrowseViewModel(
             readFirstPage: { libraryId, state, mediaScope in
-                try await api.catalogPage(CatalogQueryBuilder.build(
+                try await catalogPage(api, tokens: tokens, CatalogQueryBuilder.build(
                     state, libraryId: libraryId, mediaType: .movie, limit: 60, includeType: false, enforcedScope: mediaScope
                 ))
             },
-            readPage: { try await api.catalogPage($0) },
+            readPage: { try await catalogPage(api, tokens: tokens, $0) },
             readLetters: { _ in nil }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
@@ -313,7 +313,7 @@ final class BrowseViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.filteredTotal, .uncounted, "the first page failed")
     }
 
-    private func stubbedAPI(_ stub: APIv2TestStub) async throws -> SiloAPI {
+    private func stubbedAPI(_ stub: APIv2TestStub) async throws -> (SiloAPI, TokenStore) {
         let name = "BrowseViewModelTests.\(UUID().uuidString)"
         let suite = try XCTUnwrap(UserDefaults(suiteName: name))
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
@@ -322,7 +322,17 @@ final class BrowseViewModelTests: XCTestCase {
         await tokens.switchActiveServer(serverId: "browse-test")
         await tokens.setServerUrl("https://browse.example")
         await tokens.setProfileId("profile-one")
-        return SiloAPI(http: HTTPClient(session: stub.makeSession(), tokenStore: tokens), tokenStore: tokens)
+        let api = SiloAPI(http: HTTPClient(session: stub.makeSession(), tokenStore: tokens), tokenStore: tokens)
+        return (api, tokens)
+    }
+
+    private func catalogPage(_ api: SiloAPI, tokens: TokenStore, _ query: APIv2CatalogQuery) async throws -> CatalogListPage {
+        var query = query
+        if query.artwork.isEmpty { query.artwork = await api.artworkQuery(.cards) }
+        guard let auth = await tokens.captureOrdinaryRequestAuth() else { throw HTTPError.requestIdentityChanged }
+        return CatalogListPage(try await api.apiV2Client.catalogPage(
+            query: query, operation: query.preferredOperation, auth: auth
+        ))
     }
 
     private static func page(_ ids: [String], nextCursor: String? = nil, total: Int? = nil, exact: Bool = true) -> String {

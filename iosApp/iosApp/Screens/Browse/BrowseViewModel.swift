@@ -96,7 +96,7 @@ class BrowseViewModel {
         readFirstPage: @escaping FirstPageRead = {
             try await StartupContentPrefetcher.fetchBrowseFirstPage(libraryId: $0, state: $1, mediaScope: $2)
         },
-        readPage: @escaping PageRead = { try await MediaServerGate.silo.catalogPage($0) },
+        readPage: @escaping PageRead = { try await MediaServerGate.catalogPage($0) },
         readLetters: @escaping LettersRead = { try await MediaServerGate.silo.catalogLetters($0) }
     ) {
         self.readFirstPage = readFirstPage
@@ -170,7 +170,7 @@ class BrowseViewModel {
             let page: CatalogListPage
             var startsOver = continuation == nil
             if let continuation {
-                page = try await MediaServerGate.silo.nextCatalogPage(continuation)
+                page = try await MediaServerGate.nextCatalogPage(continuation)
             } else {
                 page = try await readFirstPage(libraryId, filterState, mediaScope)
             }
@@ -193,7 +193,7 @@ class BrowseViewModel {
                     // type is, even if the other type has titles.
                     probe.type = mediaScope?.rawValue
                     let reason = await BrowseEmptyReason.classify(filter: filterState) {
-                        try await !MediaServerGate.silo.catalogPage(probe).response.items.isEmpty
+                        try await !MediaServerGate.catalogPage(probe).response.items.isEmpty
                     }
                     guard myGeneration == generation else { return }
                     emptyReason = reason

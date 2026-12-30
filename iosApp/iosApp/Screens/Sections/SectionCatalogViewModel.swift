@@ -70,9 +70,9 @@ final class SectionCatalogViewModel {
             // trigger onto a new card, or the row ends.
             repeat {
                 if let nextPage {
-                    page = try await api.nextCatalogPage(nextPage)
+                    page = try await MediaServerGate.nextCatalogPage(nextPage)
                 } else {
-                    page = try await api.catalogPage(.sectionItems(requested, limit: 60))
+                    page = try await MediaServerGate.catalogPage(.sectionItems(requested, limit: 60))
                 }
                 // Every page, so a profile switch stops the read before it
                 // follows the continuation.

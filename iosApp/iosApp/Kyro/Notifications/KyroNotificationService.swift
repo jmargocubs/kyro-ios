@@ -652,10 +652,10 @@ final class KyroNotifications {
         var alerts = 0, failures = 0
         for item in follows.prefix(KyroNotificationPreferences.maxSeries) where !Task.isCancelled {
             do {
-                let seasons = try await MediaServerGate.silo.seasons(seriesId: item.contentID).seasons
+                let seasons = try await MediaServerGate.seasons(seriesId: item.contentID).seasons
                 guard self.scope == scope else { return nil }
                 guard let latest = seasons.filter({ $0.isSpecials != true }).max(by: { $0.seasonNumber < $1.seasonNumber }) else { continue }
-                let episodes = try await MediaServerGate.silo.episodes(seriesId: item.contentID, seasonNumber: latest.seasonNumber).episodes
+                let episodes = try await MediaServerGate.episodes(seriesId: item.contentID, seasonNumber: latest.seasonNumber).episodes
                 guard self.scope == scope else { return nil }
                 let known = state.seriesKnown[item.id].map(Set.init)
                 let diff = KyroAlertDiff.newItems(known: known, current: episodes.map(\.contentId))

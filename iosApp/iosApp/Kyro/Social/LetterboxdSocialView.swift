@@ -462,7 +462,7 @@ private struct LetterboxdEntryView: View {
         }
         for candidate in candidates.prefix(3) {
             guard !Task.isCancelled, scope == store.scope else { return }
-            let detail = try? await MediaServerGate.silo.itemDetail(contentId: candidate.id.rawValue)
+            let detail = try? await MediaServerGate.itemDetail(contentId: candidate.id.rawValue)
             guard !Task.isCancelled, scope == store.scope else { return }
             if detail?.tmdbId.flatMap(Int.init) == id {
                 libraryContentID = candidate.id.rawValue

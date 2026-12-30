@@ -99,12 +99,12 @@ struct DetailPrewarmEnvironment {
                 #endif
             },
             fresh: Fresh(
-                fetchDetail: { try await MediaServerGate.silo.itemDetail(contentId: $0, libraryId: $1) },
-                fetchSeasons: { try await MediaServerGate.silo.seasons(seriesId: $0, libraryId: $1) },
+                fetchDetail: { try await MediaServerGate.itemDetail(contentId: $0, libraryId: $1) },
+                fetchSeasons: { try await MediaServerGate.seasons(seriesId: $0, libraryId: $1) },
                 fetchEpisodes: {
-                    try await MediaServerGate.silo.episodes(seriesId: $0, seasonNumber: $1, libraryId: $2)
+                    try await MediaServerGate.episodes(seriesId: $0, seasonNumber: $1, libraryId: $2)
                 },
-                fetchWatchDetail: { try await MediaServerGate.silo.watchDetail(contentId: $0, libraryId: $1) }
+                fetchWatchDetail: { try await MediaServerGate.watchDetail(contentId: $0, libraryId: $1) }
             )
         )
     }
