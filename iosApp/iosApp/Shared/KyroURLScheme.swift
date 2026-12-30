@@ -10,7 +10,7 @@ import Foundation
 /// Builds before the rename emitted `continuum://`, and the system may still
 /// hold such links (Top Shelf items, delivered notifications, Live
 /// Activities), so that scheme stays registered and is accepted as an alias.
-enum SiloURLScheme {
+enum KyroURLScheme {
     #if KYRO_ROOMS_EXPERIMENTAL
     static let current = "kyrorooms"
     static let legacy = "kyrorooms"
