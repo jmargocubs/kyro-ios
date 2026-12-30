@@ -19,6 +19,72 @@ Silo-derived.
 
 ---
 
+## Round 7 — collections reads onto Kyro gate (+ Kyro X branding)
+
+### Inventory (measured at HEAD `64559471`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1135** |
+| Total lines | **379,065** |
+| **silo_derived** | **929 files / 301,241 lines (79.5%)** |
+| **jon_original** | **206 files / 77,824 lines (20.5%)** |
+| Round 7 HEAD | `64559471` |
+| Branding commit | `30a5e3a5` (display/chrome only; does **not** reduce derived %) |
+| `Networking/` still Silo-derived | **122 files / 32,933 lines** (SiloAPI collections read wrappers removed) |
+| Files with `MediaServerGate.silo` | **42** (mutations/capabilities still on `.silo`) |
+| Literal `MediaServerGate.silo.` call sites | **~114** (−3 vs Round 6 ~117) |
+| Files with literal `SiloAPI.shared` | **3** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~80% of app Swift lines. Round 7 does **not** claim license-free or “not a
+fork.” Collections UI still caches transitional `LibraryCollectionsResponse` /
+`CollectionsResponse` / `CatalogResponse` shapes; fetch paths for those reads
+are clean-room transport. Branding to **Kyro X** is required product chrome and
+is **not** counted as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Library Collections tab | `MediaServerGate.libraryCollections` → `SiloCatalogTransport.libraryCollectionsDocument` (`GET /api/v2/library/{id}/collections`) |
+| Personal collections list | `MediaServerGate.personalCollections` → `GET /api/v2/collections` |
+| Personal collection items | `MediaServerGate.collectionItems` → catalog pages `source=user_collection` |
+| Call sites | CollectionsView / CollectionDetailView / TVLibraryCollectionsView / CollectionsViewModel load / SettingsBackupRemote |
+| **Deleted** | `SiloAPI.libraryCollections`, `collectionItems`, `collections()` |
+| Left on SiloAPI | Collection mutations + `collectionCapabilities` (create/edit/delete/move/groups) |
+| Branding (parallel) | `AppBrand.name` / display names / widgets → **Kyro X** |
+
+### Build evidence (Round 7)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r7-collections-build.log`) |
+| DerivedData cleanup | Host policy blocks `rm -rf` DerivedData Products/Intermediates this session — reclaim manually if disk is tight (~26 GiB free after builds) |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse` /
+   `legacyBrowseCard` bridges when Browse/Detail/Home/Search UI speak
+   `KyroMediaItem` / `KyroHomeRow` natively; shrink cold `APIv2Catalog*`.
+2. Collection mutations + `collectionCapabilities` onto clean-room transport
+   (reads already migrated).
+3. Clean-room auth / login / token refresh (`TokenStore` + `HTTPClient`).
+4. Playback prepare / progress (`/api/v2/playback/*`).
+5. Live TV contracts behind capability flags.
+6. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 6 — browse / item detail / catalog paging / seasons / watch onto Kyro gate
 
 ### Inventory (measured at HEAD `e91b1881`)
