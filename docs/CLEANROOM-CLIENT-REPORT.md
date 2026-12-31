@@ -36,7 +36,7 @@ Classification unchanged (path / lineage based):
 | Total lines | **382,519** |
 | **silo_derived** | **927 files / 300,928 lines (78.7%)** |
 | **jon_original** | **206 files / 81,591 lines (21.3%)** |
-| Round 24 HEAD | `be72f737` (code `3ed0c83a` + docs) |
+| Round 24 HEAD | `eefa2080` (code `3ed0c83a` + docs + AppBrand KyroTV fix) |
 | `Networking/` still Silo-derived | **120 files / 32,126 lines** (wire `CatalogListPage` / cold `APIv2Client*` kept) |
 | Files with `MediaServerGate.silo` | **28** |
 | Literal `MediaServerGate.silo.` call sites | **67** |
@@ -77,7 +77,7 @@ unused `APIv2Catalog*` when transport-only; **start clean-room auth**
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac fallback only if Actions queued >60 min + disk ≥12 GiB |
-| Push / cloud build | **Pushed** `be72f737` → `origin/grok/standalone-client-experiment`. Actions run [52894547478](https://github.com/jmargocubs/kyro-ios/actions/runs/52894547478) started (Kyro + KyroTV unsigned). Prior run on older tip failed KyroTV mid-compile (`AppBrand` batch); fix real errors next round if this run fails |
+| Push / cloud build | **Pushed** Round 24 tip (see tip commit). Prior KyroTV failure: `AppBrand` → `KyroBrand` while `Kyro/**` excluded from KyroTV; fixed in `eefa2080`. Actions rebuilds on push (Kyro + KyroTV unsigned) |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
