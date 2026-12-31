@@ -524,10 +524,10 @@ extension ItemDetail {
             pendingTranslationLanguage: detail.pendingTranslationLanguage,
             videos: detail.videos,
             extras: detail.extras,
+            userState: detail.hasUserState ? detail.userState : nil,
             machineTranslatedFields: detail.machineTranslatedFields,
             themes: detail.themes,
-            userRating: detail.userRating,
-            userState: detail.hasUserState ? detail.userState : nil
+            userRating: detail.userRating
         )
     }
 }

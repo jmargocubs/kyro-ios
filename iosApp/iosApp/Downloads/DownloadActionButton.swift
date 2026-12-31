@@ -112,6 +112,28 @@ struct DownloadActionButton: View {
         _showOptions = .constant(false)
     }
 
+    /// Detail VM/UI stores `KyroItemDetail`; downloads still key off the
+    /// transitional catalog document.
+    init(
+        detail: KyroItemDetail,
+        versions: [FileVersion],
+        selectedVersionFileId: Int?,
+        selectedEditionId: String?,
+        showOptions: Binding<Bool>
+    ) {
+        self.init(
+            detail: ItemDetail(kyro: detail),
+            versions: versions,
+            selectedVersionFileId: selectedVersionFileId,
+            selectedEditionId: selectedEditionId,
+            showOptions: showOptions
+        )
+    }
+
+    init(audiobook detail: KyroItemDetail, part: FileVersion, title: String, author: String?) {
+        self.init(audiobook: ItemDetail(kyro: detail), part: part, title: title, author: author)
+    }
+
     /// A book has nothing to choose: one file, saved as it is.
     private var offersOptions: Bool {
         if case .audiobook = kind { return false }
