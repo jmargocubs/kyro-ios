@@ -121,6 +121,14 @@ enum HomeSectionsMutation {
     /// filters for marks, so a marked title leaves every one of them.
     static func removingNotInterestedFromRecommendations(
         contentId: String,
+        from sections: [KyroHomeRow]
+    ) -> [KyroHomeRow] {
+        removingItems(from: sections, sectionTypes: nil) { $0.contentId == contentId }
+    }
+
+    /// Cache / prefetcher path still on `ResolvedSection`.
+    static func removingNotInterestedFromRecommendations(
+        contentId: String,
         from sections: [ResolvedSection]
     ) -> [ResolvedSection] {
         removingItems(from: sections, sectionTypes: nil) { $0.contentId == contentId }
