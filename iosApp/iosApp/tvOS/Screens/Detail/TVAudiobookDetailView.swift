@@ -18,7 +18,7 @@ import SwiftUI
 /// focus and centers the focused section otherwise (`detailFocusScroll`), so
 /// a section's heading is always on screen with its content.
 struct TVAudiobookDetailView: View {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     let libraryId: Int?
     let isFavorite: Bool
     let isFinished: Bool
@@ -52,7 +52,7 @@ struct TVAudiobookDetailView: View {
     private let model: TVAudiobookViewModel
 
     init(
-        detail: ItemDetail,
+        detail: KyroItemDetail,
         libraryId: Int? = nil,
         isFavorite: Bool,
         isFinished: Bool,

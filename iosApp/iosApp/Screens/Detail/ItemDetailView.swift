@@ -74,7 +74,7 @@ enum DetailRemoteControlAction: Equatable {
     /// audiobook containers have no single item to cast. A card seed has no
     /// files or tracks, so until the fetched detail replaces it the page
     /// acts as if it had none.
-    static func forTap(detail: ItemDetail?, isProvisional: Bool, remotePlaybackEngaged: Bool) -> Self {
+    static func forTap(detail: KyroItemDetail?, isProvisional: Bool, remotePlaybackEngaged: Bool) -> Self {
         if remotePlaybackEngaged { return .showRemote }
         if let detail, !isProvisional,
            !detail.isAudiobook, detail.type != "season", detail.type != "series" {
@@ -988,7 +988,7 @@ private struct ItemDetailPhoneContent: View {
     }
 
     @ViewBuilder
-    private func content(for detail: ItemDetail) -> some View {
+    private func content(for detail: KyroItemDetail) -> some View {
         if detail.isAudiobook {
             AudiobookDetailContent(
                 detail: detail,
@@ -1231,7 +1231,7 @@ private struct ItemDetailPhoneContent: View {
     /// Version pick pins it (`pinsVersion`); otherwise the server may fall
     /// back to another file of the same edition.
     private func playbackStart(
-        for detail: ItemDetail,
+        for detail: KyroItemDetail,
         startFromBeginning: Bool,
         resumePosition: Double?,
         watchState: LeafItemUserData?
@@ -1279,7 +1279,7 @@ private struct ItemDetailPhoneContent: View {
         )
     }
 
-    private func selectVersion(_ fileId: Int?, in detail: ItemDetail) {
+    private func selectVersion(_ fileId: Int?, in detail: KyroItemDetail) {
         let previous = effectiveVersion(for: detail, versionFileId: preferredVersionFileId)
         // A pin records its cut, so Auto stays there once the pin is cleared.
         if let fileId {
@@ -1297,7 +1297,7 @@ private struct ItemDetailPhoneContent: View {
     /// An Edition pick: Version returns to Auto in that edition. When that
     /// changes the file, the audio pick named a stream of the old file, so it
     /// goes, and the subtitle moves to the new file's matching track.
-    private func selectEdition(_ id: String, in detail: ItemDetail) {
+    private func selectEdition(_ id: String, in detail: KyroItemDetail) {
         let previous = effectiveVersion(for: detail, versionFileId: preferredVersionFileId)
         preferredEditionId = id
         preferredVersionFileId = nil
@@ -1310,7 +1310,7 @@ private struct ItemDetailPhoneContent: View {
     /// subtitle index names a stream of that file, so it becomes the shown
     /// file's matching track. The moved track no longer belongs to the file
     /// it was picked on, so a reload reseeds it from the saved preference.
-    private func carrySubtitle(in detail: ItemDetail, from previous: FileVersion?) {
+    private func carrySubtitle(in detail: KyroItemDetail, from previous: FileVersion?) {
         preferredSubtitleTrackFileId = DetailPlaybackFormatting.subtitlePickFileAfterVersionPick(
             preferredSubtitleTrackFileId,
             index: preferredSubtitleTrackIndex,
@@ -1426,7 +1426,7 @@ private struct ItemDetailPhoneContent: View {
 
     /// The movie's file, in the edition picked on this visit.
     private func effectiveVersion(
-        for detail: ItemDetail,
+        for detail: KyroItemDetail,
         versionFileId: Int?,
         networkTier: PlaybackNetworkTier? = nil
     ) -> FileVersion? {
@@ -1462,7 +1462,7 @@ private struct ItemDetailPhoneContent: View {
     }
 
     private func sanitizedAudioTrackIndex(
-        for detail: ItemDetail,
+        for detail: KyroItemDetail,
         versionFileId: Int?,
         candidate: Int?
     ) -> Int? {
@@ -1488,7 +1488,7 @@ private struct ItemDetailPhoneContent: View {
     }
 
     private func sanitizedSubtitleTrackIndex(
-        for detail: ItemDetail,
+        for detail: KyroItemDetail,
         versionFileId: Int?,
         candidate: Int?
     ) -> Int? {
@@ -1575,7 +1575,7 @@ private struct ItemDetailPhoneContent: View {
         seedSubtitleOverrideIfNeeded()
     }
 
-    private func prefKey(for detail: ItemDetail) -> String? {
+    private func prefKey(for detail: KyroItemDetail) -> String? {
         TrackSelectionPersistence.prefKey(seriesId: detail.seriesId, contentId: detail.contentId)
     }
 
@@ -1618,7 +1618,7 @@ private struct ItemDetailPhoneContent: View {
         TrackSelectionPersistence.saveSubtitle(prefKey: prefKey, request: request)
     }
 
-    private func nextUpEpisode(for detail: ItemDetail) -> EpisodeListItem? {
+    private func nextUpEpisode(for detail: KyroItemDetail) -> EpisodeListItem? {
         guard detail.type == "series" else { return nil }
         return viewModel.episodes.preferredResumeEpisode()
     }
@@ -1640,7 +1640,7 @@ private struct ItemDetailPhoneContent: View {
 
     /// The Series page's active episode: the user's card selection, else the
     /// in-progress episode, else the first unwatched one.
-    private func playbackEpisode(for detail: ItemDetail) -> EpisodeListItem? {
+    private func playbackEpisode(for detail: KyroItemDetail) -> EpisodeListItem? {
         if detail.type == "series",
            let selectedSeriesEpisodeId,
            let selected = viewModel.episodes.first(where: {
@@ -1651,7 +1651,7 @@ private struct ItemDetailPhoneContent: View {
         return nextUpEpisode(for: detail)
     }
 
-    private func loadNextUpWatchDetail(for detail: ItemDetail) async {
+    private func loadNextUpWatchDetail(for detail: KyroItemDetail) async {
         didClearNextUpSubtitleOverride = false
         preferredNextUpSubtitleTrackWasManuallySelected = false
         guard let nextUp = playbackEpisode(for: detail) else {
@@ -1730,7 +1730,7 @@ private struct ItemDetailPhoneContent: View {
         }
     }
 
-    private func translationView(for detail: ItemDetail) -> DescriptionTranslationView {
+    private func translationView(for detail: KyroItemDetail) -> DescriptionTranslationView {
         DescriptionTranslationView(viewModel: viewModel)
     }
 

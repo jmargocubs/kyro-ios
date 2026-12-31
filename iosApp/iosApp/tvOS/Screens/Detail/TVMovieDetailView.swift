@@ -5,7 +5,7 @@ import SwiftUI
 /// subtitle selectors and More, then cast, trailers and extras, the box set,
 /// recommendations and details rails.
 struct TVMovieDetailView: View {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     let isFavorite: Bool
     let inWatchlist: Bool
     let isWatched: Bool

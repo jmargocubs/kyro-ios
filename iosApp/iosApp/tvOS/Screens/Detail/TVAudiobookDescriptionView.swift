@@ -9,7 +9,7 @@ import SwiftUI
 /// passages of a few sentences, each a passive focus stop. Up and Down move
 /// passage by passage and the scroll view follows natively.
 struct TVAudiobookDescriptionView: View {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     let overview: String
 
     @Environment(\.locale) private var locale
@@ -18,7 +18,7 @@ struct TVAudiobookDescriptionView: View {
     private let passages: [DescriptionPassage]
     private let model: TVAudiobookViewModel
 
-    init(detail: ItemDetail, overview: String) {
+    init(detail: KyroItemDetail, overview: String) {
         self.detail = detail
         self.overview = overview
         self.passages = DescriptionPassage.split(overview)

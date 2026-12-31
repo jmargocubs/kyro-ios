@@ -25,6 +25,13 @@ extension PlayerCinematicHint {
                     seriesId: detail.contentId, logoKnownAbsent: true)
     }
 
+    /// Detail VM/UI stores `KyroItemDetail`; player hints still read the
+    /// transitional catalog document fields via bridge.
+    static func forDetail(_ detail: KyroItemDetail?, playing contentId: String,
+                          episodes: [EpisodeListItem]) -> PlayerCinematicHint? {
+        forDetail(detail.map { ItemDetail(kyro: $0) }, playing: contentId, episodes: episodes)
+    }
+
     /// A Home card played directly (Continue Watching). Cards may omit logos, so a missing one is
     /// looked up: the series' for an episode.
     static func forSectionItem(_ item: SectionItem) -> PlayerCinematicHint? {

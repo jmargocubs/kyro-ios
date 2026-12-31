@@ -26,7 +26,7 @@ final class DetailSeedTests: XCTestCase {
                 + #""overview":"A heist.","genres":["Crime"],"backdropUrl":"https://example.test/b.jpg","#
                 + #""backdropThumbhash":"bh","userState":{"played":true,"isFavorite":true,"inWatchlist":false}}"#
         )
-        let seed = try XCTUnwrap(ItemDetail.seed(from: card, opening: movieId))
+        let seed = try XCTUnwrap(KyroItemDetail.seed(from: card, opening: movieId))
         XCTAssertEqual(seed.type, "movie")
         XCTAssertEqual(seed.title, "Heat")
         XCTAssertEqual(seed.year, 1995)
@@ -44,7 +44,7 @@ final class DetailSeedTests: XCTestCase {
 
     func testSeriesCardSeedsASeriesPage() throws {
         let card = try section(#"{"contentId":"detail-seed-series","type":"series","title":"Severance","showStatus":"Continuing"}"#)
-        let seed = try XCTUnwrap(ItemDetail.seed(from: card, opening: seriesId))
+        let seed = try XCTUnwrap(KyroItemDetail.seed(from: card, opening: seriesId))
         XCTAssertEqual(seed.type, "series")
         XCTAssertEqual(seed.showStatus, "Continuing")
     }
@@ -56,7 +56,7 @@ final class DetailSeedTests: XCTestCase {
                 + #""posterUrl":"https://example.test/cover.jpg","posterThumbhash":"ph","#
                 + #""userState":{"played":false,"isFavorite":true,"inWatchlist":true}}"#
         )
-        let seed = try XCTUnwrap(ItemDetail.seed(from: card, opening: audiobookId))
+        let seed = try XCTUnwrap(KyroItemDetail.seed(from: card, opening: audiobookId))
         // The page draws it as the audiobook page, as it will the fetched detail.
         XCTAssertEqual(seed.type, "audiobook")
         XCTAssertTrue(seed.isAudiobook)
@@ -80,7 +80,7 @@ final class DetailSeedTests: XCTestCase {
         )
         let rail = SimilarPosterItem(audiobook: related)
         let card = try XCTUnwrap(rail.card)
-        let seed = try XCTUnwrap(ItemDetail.seed(from: DetailSeedSource.browse(card).sectionItem, opening: audiobookId))
+        let seed = try XCTUnwrap(KyroItemDetail.seed(from: DetailSeedSource.browse(card).sectionItem, opening: audiobookId))
         XCTAssertTrue(seed.isAudiobook)
         XCTAssertEqual(seed.title, "The Martian")
         XCTAssertEqual(seed.posterUrl, "https://example.test/martian.jpg")
@@ -94,7 +94,7 @@ final class DetailSeedTests: XCTestCase {
                 + #""seriesBackdropUrl":"https://example.test/series-b.jpg","seriesBackdropThumbhash":"sbh","#
                 + #""userState":{"played":false,"isFavorite":true,"inWatchlist":true}}"#
         )
-        let seed = try XCTUnwrap(ItemDetail.seed(from: card, opening: seriesId))
+        let seed = try XCTUnwrap(KyroItemDetail.seed(from: card, opening: seriesId))
         XCTAssertEqual(seed.contentId, seriesId)
         XCTAssertEqual(seed.type, "series")
         XCTAssertEqual(seed.title, "Severance")
@@ -113,14 +113,14 @@ final class DetailSeedTests: XCTestCase {
         // An episode opening its own page, a series link without a title, an
         // unsupported type, an empty title, and a card for another item.
         let episode = try section(#"{"contentId":"detail-seed-episode","type":"episode","title":"Pilot","seriesId":"detail-seed-series"}"#)
-        XCTAssertNil(ItemDetail.seed(from: episode, opening: episodeId))
-        XCTAssertNil(ItemDetail.seed(from: episode, opening: seriesId))
+        XCTAssertNil(KyroItemDetail.seed(from: episode, opening: episodeId))
+        XCTAssertNil(KyroItemDetail.seed(from: episode, opening: seriesId))
         let ebook = try section(#"{"contentId":"detail-seed-movie","type":"ebook","title":"Dune"}"#)
-        XCTAssertNil(ItemDetail.seed(from: ebook, opening: movieId))
+        XCTAssertNil(KyroItemDetail.seed(from: ebook, opening: movieId))
         let untitled = try section(#"{"contentId":"detail-seed-movie","type":"movie","title":"  "}"#)
-        XCTAssertNil(ItemDetail.seed(from: untitled, opening: movieId))
+        XCTAssertNil(KyroItemDetail.seed(from: untitled, opening: movieId))
         let other = try section(#"{"contentId":"detail-seed-movie","type":"movie","title":"Heat"}"#)
-        XCTAssertNil(ItemDetail.seed(from: other, opening: seriesId))
+        XCTAssertNil(KyroItemDetail.seed(from: other, opening: seriesId))
     }
 
     func testStoreOnlyServesTheOfferedItemAndALaterTapReplacesIt() throws {
@@ -206,7 +206,7 @@ final class DetailSeedTests: XCTestCase {
         let model = ItemDetailViewModel()
         model.hydrateFromCache(contentId: seriesId)
         let fetched = try detail(#"{"contentId":"detail-seed-series","type":"series","title":"Severance"}"#)
-        let detailGate = SeedResponseGate<ItemDetail>()
+        let detailGate = SeedResponseGate<KyroItemDetail>()
         let seasonsRequested = expectation(description: "seasons requested")
 
         let load = Task {
@@ -237,7 +237,7 @@ final class DetailSeedTests: XCTestCase {
         let model = ItemDetailViewModel()
         model.hydrateFromCache(contentId: seriesId)
         let fetched = try detail(#"{"contentId":"detail-seed-series","type":"episode","title":"Pilot"}"#)
-        let detailGate = SeedResponseGate<ItemDetail>()
+        let detailGate = SeedResponseGate<KyroItemDetail>()
         let episodeId = episodeId
 
         let load = Task {
@@ -359,8 +359,8 @@ final class DetailSeedTests: XCTestCase {
         try JSONDecoder().decode(SectionItem.self, from: Data(json.utf8))
     }
 
-    private func detail(_ json: String) throws -> ItemDetail {
-        try JSONDecoder().decode(ItemDetail.self, from: Data(json.utf8))
+    private func detail(_ json: String) throws -> KyroItemDetail {
+        SiloDomainMapping.itemDetail(from: try JSONDecoder().decode(ItemDetail.self, from: Data(json.utf8)))
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {

@@ -22,7 +22,7 @@ struct TVAudiobookDetailSections: View {
         case related = "audiobook-related"
     }
 
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     let focusedSection: FocusState<Section?>.Binding
     let onNavigateToItem: (String) -> Void
 
@@ -32,7 +32,7 @@ struct TVAudiobookDetailSections: View {
     /// Whether the detail has anything to show below the hero. The parent
     /// skips the section block entirely when empty so a bare audiobook page
     /// stays a single screen instead of scrolling into blank space.
-    static func hasContent(_ detail: ItemDetail) -> Bool {
+    static func hasContent(_ detail: KyroItemDetail) -> Bool {
         if overview(of: detail) != nil { return true }
         if !DetailFacts(detail: detail).assembleFacts().isEmpty { return true }
         guard let audiobook = detail.audiobook else { return false }
@@ -42,7 +42,7 @@ struct TVAudiobookDetailSections: View {
             || !(audiobook.related?.similar.isEmpty ?? true)
     }
 
-    private static func overview(of detail: ItemDetail) -> String? {
+    private static func overview(of detail: KyroItemDetail) -> String? {
         guard let overview = detail.overview?.trimmingCharacters(in: .whitespacesAndNewlines),
               !overview.isEmpty else { return nil }
         return overview

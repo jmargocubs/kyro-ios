@@ -177,7 +177,7 @@ struct TVSeriesDetailView: View {
         }
     }
 
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     let isFavorite: Bool
     let inWatchlist: Bool
     /// Whole-series state for More's series entry.
@@ -204,10 +204,10 @@ struct TVSeriesDetailView: View {
     let selectedNextUpEditionId: String?
     let selectedNextUpAudioTrackIndex: Int?
     let selectedNextUpSubtitleTrackIndex: Int?
-    let nextUpPlaybackDetail: ItemDetail?
+    let nextUpPlaybackDetail: KyroItemDetail?
     /// The next-up episode's catalog item, kept when its playback details
     /// fail to load so the hero can still show the episode's ratings.
-    let nextUpCatalogDetail: ItemDetail?
+    let nextUpCatalogDetail: KyroItemDetail?
     var nextUpSubtitleOverrideCleared = false
     let trailerEntries: [TrailerRailEntry]
     let onSelectTrailer: (TrailerRailEntry) -> Void
@@ -1199,7 +1199,7 @@ struct TVSeriesDetailView: View {
         displayedEpisode
     }
 
-    private var matchingPlaybackDetail: ItemDetail? {
+    private var matchingPlaybackDetail: KyroItemDetail? {
         guard let playbackEpisode,
               nextUpPlaybackDetail?.contentId == playbackEpisode.contentId else {
             return nil
@@ -1207,7 +1207,7 @@ struct TVSeriesDetailView: View {
         return nextUpPlaybackDetail
     }
 
-    private var matchingCatalogDetail: ItemDetail? {
+    private var matchingCatalogDetail: KyroItemDetail? {
         guard let playbackEpisode,
               nextUpCatalogDetail?.contentId == playbackEpisode.contentId else {
             return nil

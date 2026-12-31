@@ -7,7 +7,7 @@ import SwiftUI
 /// Data is pulled from `detail.crew`, `detail.studios`, etc. The section
 /// hides cleanly when no facts are available.
 struct TVDetailFactsSection: View {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     /// Series shows the episode synopsis in the hero, so the series overview
     /// lives permanently at the top of the Details block instead.
     var showsOverview = false

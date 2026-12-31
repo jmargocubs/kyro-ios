@@ -218,7 +218,7 @@ final class PersonalRatingTests: XCTestCase {
         let reload = Task {
             await model.loadDetail(
                 contentId: seriesId,
-                fetchDetail: { _ in await gate.wait() },
+                fetchDetail: { _ in SiloDomainMapping.itemDetail(from: await gate.wait()) },
                 fetchSeasons: { _ in SeasonsResponse(seasons: []) },
                 fetchEpisodes: { _, _ in EpisodesResponse(episodes: []) }
             )
@@ -237,7 +237,7 @@ final class PersonalRatingTests: XCTestCase {
             #"{"contentId":"personal-rating-episode","type":"episode","title":"Pilot"}"#.utf8))
         await model.loadDetail(
             contentId: "personal-rating-episode",
-            fetchDetail: { _ in episode },
+            fetchDetail: { _ in SiloDomainMapping.itemDetail(from: episode) },
             fetchSeasons: { _ in SeasonsResponse(seasons: []) },
             fetchEpisodes: { _, _ in EpisodesResponse(episodes: []) }
         )
@@ -336,7 +336,7 @@ final class PersonalRatingTests: XCTestCase {
         let detail = try seriesDetail(rating: rating)
         await model.loadDetail(
             contentId: seriesId,
-            fetchDetail: { _ in detail },
+            fetchDetail: { _ in SiloDomainMapping.itemDetail(from: detail) },
             fetchSeasons: { _ in SeasonsResponse(seasons: []) },
             fetchEpisodes: { _, _ in EpisodesResponse(episodes: []) }
         )

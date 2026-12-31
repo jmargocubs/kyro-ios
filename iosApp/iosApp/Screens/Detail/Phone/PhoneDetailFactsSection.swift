@@ -7,7 +7,7 @@ import SwiftUI
 /// dates) — but laid out as a phone-friendly inset list with thin
 /// dividers and tight rows.
 struct PhoneDetailFactsSection: View {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
 
     @Environment(\.locale) private var locale
 
@@ -93,7 +93,7 @@ struct PhoneDetailFactList: View {
 #endif
 
 struct DetailFacts {
-    let detail: ItemDetail
+    let detail: KyroItemDetail
     private let maxCreditNames = 3
 
     struct Fact {
