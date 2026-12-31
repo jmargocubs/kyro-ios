@@ -724,7 +724,7 @@ struct LibrariesTabView: View {
     /// landing rows, and only when there are none yet; the page itself refreshes what it shows.
     private func needsLandingPrefetch(_ libraryId: Int) -> Bool {
         #if os(iOS)
-        isPageActive && (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as SectionsResponse?) == nil
+        isPageActive && (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as KyroHomeDocument?) == nil
         #else
         true
         #endif

@@ -585,7 +585,7 @@ struct LibraryPageTabSelector: View {
 @MainActor
 private class LibraryRecommendedViewModel {
     /// Non-featured rows with items, in server order.
-    var sections: [ResolvedSection] = []
+    var sections: [KyroHomeRow] = []
     var isLoading = false
     var error: ErrorState?
     var scopeIncomplete = false
@@ -599,7 +599,7 @@ private class LibraryRecommendedViewModel {
         #if os(iOS)
         guard let loadedAt, -loadedAt.timeIntervalSinceNow < 60, !sections.isEmpty, !scopeIncomplete,
               identity == Self.key(libraryId, mediaScope) else { return false }
-        return (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as SectionsResponse?) != nil
+        return (ResponseCache.shared.get(CacheKey.librarySections(libraryId)) as KyroHomeDocument?) != nil
         #else
         return false
         #endif
@@ -622,12 +622,12 @@ private class LibraryRecommendedViewModel {
         }
         if sections.isEmpty {
             if mediaScope != nil,
-               let cached: (sections: [ResolvedSection], incomplete: Bool) = ResponseCache.shared.get(key) {
+               let cached: (sections: [KyroHomeRow], incomplete: Bool) = ResponseCache.shared.get(key) {
                 sections = cached.sections
                 scopeIncomplete = cached.incomplete
             } else if mediaScope == nil,
-                      let cached: SectionsResponse = ResponseCache.shared.get(key) {
-                sections = Self.displayed(cached.sections)
+                      let cached: KyroHomeDocument = ResponseCache.shared.get(key) {
+                sections = Self.displayed(cached.rows)
             }
         }
         isLoading = sections.isEmpty
@@ -637,7 +637,7 @@ private class LibraryRecommendedViewModel {
         do {
             let read = try await StartupContentPrefetcher.fetchLibrarySectionsRead(libraryId: libraryId)
             let rows = read.response.sections.filter { !$0.isFeatured }
-            let loaded: [ResolvedSection]
+            let loaded: [KyroHomeRow]
             let incomplete: Bool
             if let mediaScope {
                 let scoped = try await mediaScope.refillSections(rows) { (row: ResolvedSection, cursor: APIv2CatalogContinuation?) in
@@ -658,10 +658,10 @@ private class LibraryRecommendedViewModel {
                     return LibraryScopedPage(items: page.response.items.map { SectionItem(browseItem: $0) },
                                              next: page.continuation, startsOver: page.startsOver)
                 }
-                loaded = scoped.map(\.section)
+                loaded = scoped.map { SiloDomainMapping.homeRow(from: $0.section) }
                 incomplete = scoped.contains { $0.incomplete }
             } else {
-                loaded = rows
+                loaded = rows.map(SiloDomainMapping.homeRow(from:))
                 incomplete = false
             }
             guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
@@ -683,7 +683,7 @@ private class LibraryRecommendedViewModel {
         isLoading = false
     }
 
-    private static func displayed(_ sections: [ResolvedSection]) -> [ResolvedSection] {
+    private static func displayed(_ sections: [KyroHomeRow]) -> [KyroHomeRow] {
         sections.filter { !$0.isFeatured && $0.hasCards }
     }
 }
@@ -751,7 +751,7 @@ struct LibraryRecommendedView: View {
                 if viewModel.scopeIncomplete { scopeNotice }
                 ForEach(viewModel.sections) { section in
                     SectionRow(
-                        section: SiloDomainMapping.homeRow(from: section),
+                        section: section,
                         onItemTap: { destinationContentId, item in
                             router.navigate(
                                 to: .itemDetail(
