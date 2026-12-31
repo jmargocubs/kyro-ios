@@ -8,7 +8,7 @@ import os
 /// detail-return restoration, with one `TVCollectionPosterCard` per
 /// collection. It has no Explore all card; each collection is its own page.
 struct TVCollectionsRow: View {
-    let section: ResolvedSection
+    let section: KyroHomeRow
     /// See `MediaRow.prefersDefaultFocusOnFirstItem`.
     var prefersDefaultFocusOnFirstItem: Bool = false
     /// See `MediaRow.defaultFocusPriority`.

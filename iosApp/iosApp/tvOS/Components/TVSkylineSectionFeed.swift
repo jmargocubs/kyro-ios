@@ -13,7 +13,7 @@ struct TVSkylineSectionFeed: View {
     /// Section rows to page through, in order (already filtered to rows
     /// with cards, `hasCards`, and non-featured by the caller). A row may
     /// hold collections instead of titles.
-    let sections: [ResolvedSection]
+    let sections: [KyroHomeRow]
     /// The app language, so a switch gives the marquee the row's current title.
     @Environment(\.locale) private var locale
     /// Marquee scale. Every Skyline landing currently uses `.home` so the
@@ -29,11 +29,11 @@ struct TVSkylineSectionFeed: View {
     var isTopMenuFocused: Bool = false
     /// Up at the first page hands focus to the top bar.
     let onTopMenuFocusRequest: (() -> Void)?
-    /// Open a content item (detail).
+    /// Open a content item (detail). Router still seeds with `SectionItem`.
     let onItemTap: (_ destinationContentId: String, _ item: SectionItem) -> Void
     /// Opens a row's full page from its trailing Explore all card. Home and
     /// library feeds supply it; feeds of rows without a page leave it nil.
-    var onExploreAll: ((ResolvedSection) -> Void)? = nil
+    var onExploreAll: ((KyroHomeRow) -> Void)? = nil
     /// Optional Home-only action. Library feeds leave this nil.
     var onRemoveFromContinueWatching: ((SectionItem) -> Void)? = nil
     /// Optional Home-only watched-state mutation. Library feeds leave this nil.
@@ -57,7 +57,7 @@ struct TVSkylineSectionFeed: View {
     @State private var marqueeSource: TVSkylineMarqueeSource?
 
     init(
-        sections: [ResolvedSection],
+        sections: [KyroHomeRow],
         libraryId: Int? = nil,
         marqueeScale: TVFocusMarquee.Scale = .home,
         focusRequest: Int = 0,
@@ -65,7 +65,7 @@ struct TVSkylineSectionFeed: View {
         isTopMenuFocused: Bool = false,
         onTopMenuFocusRequest: (() -> Void)?,
         onItemTap: @escaping (String, SectionItem) -> Void,
-        onExploreAll: ((ResolvedSection) -> Void)? = nil,
+        onExploreAll: ((KyroHomeRow) -> Void)? = nil,
         onRemoveFromContinueWatching: ((SectionItem) -> Void)? = nil,
         onSetWatched: ((SectionItem, Bool) async -> Bool)? = nil
     ) {
@@ -191,10 +191,10 @@ struct TVSkylineSectionFeed: View {
     }
 
     @ViewBuilder
-    private func featuredRow(_ section: ResolvedSection, index: Int) -> some View {
+    private func featuredRow(_ section: KyroHomeRow, index: Int) -> some View {
         let isFirstRow = index == 0
         SectionRow(
-            section: SiloDomainMapping.homeRow(from: section),
+            section: section,
             onItemTap: { destinationContentId, item in
                 onItemTap(destinationContentId, SectionItem(kyro: item))
             },
@@ -226,7 +226,7 @@ struct TVSkylineSectionFeed: View {
             onMoveUp: isFirstRow ? onTopMenuFocusRequest : nil,
             onItemFocus: { item in
                 focusRestorationOwnerSectionId = section.id
-                previewFocusedItem(SectionItem(kyro: item), in: section)
+                previewFocusedItem(item, in: section)
             },
             // The marquee keeps the last card it previewed.
             onExploreAllFocus: { focusRestorationOwnerSectionId = section.id },
@@ -258,7 +258,7 @@ struct TVSkylineSectionFeed: View {
         let titles = ArtworkLookahead.warmRows(next, items: \.items) { section, item in
             let layout = SectionRow.layout(for: section)
             return MediaRow.cardArtwork(
-                for: SiloDomainMapping.item(from: item),
+                for: item,
                 layout: layout,
                 cardWidth: KyroLayout.Skyline.denseCardWidth(for: layout)
             )
@@ -310,7 +310,7 @@ struct TVSkylineSectionFeed: View {
         focusRestorationOwnerSectionId = newIds[min(ownerIndex, newIds.count - 1)]
     }
 
-    private func previewFocusedItem(_ item: SectionItem, in section: ResolvedSection) {
+    private func previewFocusedItem(_ item: KyroMediaItem, in section: KyroHomeRow) {
         marqueeSource = .title(item, section: section)
         marqueeModel.preview(
             marqueeContent(for: item, in: section),
@@ -318,7 +318,7 @@ struct TVSkylineSectionFeed: View {
         )
     }
 
-    private func previewFocusedCollection(_ card: SectionCollectionCard, in section: ResolvedSection) {
+    private func previewFocusedCollection(_ card: SectionCollectionCard, in section: KyroHomeRow) {
         marqueeSource = .collection(card, section: section)
         marqueeModel.preview(
             marqueeContent(for: card, in: section),
@@ -333,9 +333,10 @@ struct TVSkylineSectionFeed: View {
         }
     }
 
-    private func marqueeContent(for item: SectionItem, in section: ResolvedSection) -> TVMarqueeContent {
+    private func marqueeContent(for item: KyroMediaItem, in section: KyroHomeRow) -> TVMarqueeContent {
+        // Marquee still builds from SectionItem; map only at this edge.
         TVMarqueeContent(
-            item: item,
+            item: SectionItem(kyro: item),
             rowId: section.id,
             rowTitle: section.displayTitle(in: locale),
             isContinueWatching: section.isContinueWatchingSection,
@@ -349,7 +350,7 @@ struct TVSkylineSectionFeed: View {
     /// collection's backdrop fills the hero as a title's does; without one
     /// the poster is framed as a cover there, and a collection with neither
     /// shows only the text.
-    private func marqueeContent(for card: SectionCollectionCard, in section: ResolvedSection) -> TVMarqueeContent {
+    private func marqueeContent(for card: SectionCollectionCard, in section: KyroHomeRow) -> TVMarqueeContent {
         var meta: [String] = []
         if card.itemCount > 0 {
             meta.append(AppLanguage.string(
@@ -393,7 +394,7 @@ struct TVSkylineSectionFeed: View {
     /// Backdrops of the collections on either side of `card` in its row.
     private func neighborBackdropURLs(
         around card: SectionCollectionCard,
-        in section: ResolvedSection
+        in section: KyroHomeRow
     ) -> [String] {
         guard let index = section.collections.firstIndex(where: { $0.rowKey == card.rowKey }) else { return [] }
         let radius = KyroLayout.Skyline.marqueeNeighborBackdropPrefetchRadius
@@ -408,15 +409,15 @@ struct TVSkylineSectionFeed: View {
     /// request the marquee already rate-limits and must not be duplicated
     /// here for cards the user may never rest on.
     private func neighborBackdropURLs(
-        around item: SectionItem,
-        in section: ResolvedSection
+        around item: KyroMediaItem,
+        in section: KyroHomeRow
     ) -> [String] {
         guard let index = section.items.firstIndex(where: { $0.id == item.id }) else { return [] }
         let radius = KyroLayout.Skyline.marqueeNeighborBackdropPrefetchRadius
         let window = section.items.indices.clamped(to: (index - radius)..<(index + radius + 1))
         return window.compactMap { neighborIndex -> String? in
             guard neighborIndex != index else { return nil }
-            let neighbor = section.items[neighborIndex]
+            let neighbor = SectionItem(kyro: section.items[neighborIndex])
             if let seriesBackdrop = neighbor.episodeSeriesBackdrop { return seriesBackdrop.url }
             guard neighbor.type.lowercased() != "episode",
                   let url = neighbor.backdropUrl, !url.isEmpty else { return nil }
@@ -452,11 +453,11 @@ struct TVSkylineSectionFeed: View {
 /// The card the marquee preview was built from: a title or a collection,
 /// with its row.
 private enum TVSkylineMarqueeSource {
-    case title(SectionItem, section: ResolvedSection)
-    case collection(SectionCollectionCard, section: ResolvedSection)
+    case title(KyroMediaItem, section: KyroHomeRow)
+    case collection(SectionCollectionCard, section: KyroHomeRow)
 
     /// The first card of `section`, in the kind the row holds.
-    static func firstCard(in section: ResolvedSection) -> TVSkylineMarqueeSource? {
+    static func firstCard(in section: KyroHomeRow) -> TVSkylineMarqueeSource? {
         if section.holdsCollections {
             return section.collections.first.map { .collection($0, section: section) }
         }
@@ -464,7 +465,7 @@ private enum TVSkylineMarqueeSource {
     }
 
     /// The same card in `sections`, or nil when its row no longer shows it.
-    func refreshed(in sections: [ResolvedSection]) -> TVSkylineMarqueeSource? {
+    func refreshed(in sections: [KyroHomeRow]) -> TVSkylineMarqueeSource? {
         switch self {
         case .title(let item, let section):
             guard let row = sections.first(where: { $0.id == section.id }),
