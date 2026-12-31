@@ -36,7 +36,7 @@ Classification unchanged (path / lineage based):
 | Total lines | **382,885** |
 | **silo_derived** | **927 files / 300,942 lines (78.6%)** |
 | **jon_original** | **207 files / 81,943 lines (21.4%)** |
-| Round 25 HEAD | `d3d71021` (auth code; docs tip follows) |
+| Round 25 HEAD | `c5b2e290` (code `d3d71021` + docs) |
 | `Networking/` still Silo-derived | **120 files / 32,126 lines** (wire auth DTOs / `TokenStore` / `HTTPClient` kept) |
 | Files with `MediaServerGate.silo` | **28** |
 | Literal `MediaServerGate.silo.` call sites | **67** |
@@ -76,7 +76,7 @@ playback #3, Live TV #4, `SiloControl*` #5.
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac free disk ~10 GiB (<12 GiB fallback floor) |
-| Push / cloud build | **Push this tip** after docs commit. Prior Round 24 Actions run still queued/building (`52894700492`); earlier KyroTV `AppBrand` failure fixed in `eefa2080` — check Round 25 run for new compile errors next round |
+| Push / cloud build | **Pushed** tip `c5b2e290` to `grok/standalone-client-experiment`. Prior Round 24 Actions run `52894700492` was queued/building at write time; earlier KyroTV `AppBrand` failure fixed in `eefa2080` — check the Round 25 Actions run for compile errors next round |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
