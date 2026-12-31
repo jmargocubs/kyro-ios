@@ -70,7 +70,7 @@ class BrowseViewModel {
     /// Where the next page starts; `nil` before page 1 arrives and after the
     /// last page. Only the live page-1 fetch sets it: a cached page 1 has
     /// no continuation, so a load-more over it restarts from page 1.
-    private var continuation: APIv2CatalogContinuation?
+    private var continuation: KyroCatalogContinuation?
     private var libraryId: Int?
     private var mediaScope: LibraryVideoScope?
     private var hasConfigured = false
@@ -81,8 +81,8 @@ class BrowseViewModel {
 
     typealias FirstPageRead = @MainActor (
         _ libraryId: Int?, _ state: CatalogFilterState, _ mediaScope: LibraryVideoScope?
-    ) async throws -> CatalogListPage
-    typealias PageRead = @MainActor (_ query: APIv2CatalogQuery) async throws -> CatalogListPage
+    ) async throws -> KyroCatalogPage
+    typealias PageRead = @MainActor (_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage
     typealias LettersRead = @MainActor (_ query: APIv2CatalogQuery) async throws -> APIv2CatalogLetters?
 
     /// Reads page 1 of the grid. The app shares the startup prefetch's
@@ -96,7 +96,7 @@ class BrowseViewModel {
         readFirstPage: @escaping FirstPageRead = {
             try await StartupContentPrefetcher.fetchBrowseFirstPage(libraryId: $0, state: $1, mediaScope: $2)
         },
-        readPage: @escaping PageRead = { try await MediaServerGate.catalogPage($0) },
+        readPage: @escaping PageRead = { try await MediaServerGate.catalogList($0) },
         readLetters: @escaping LettersRead = { try await MediaServerGate.catalogLetters($0) }
     ) {
         self.readFirstPage = readFirstPage
@@ -167,10 +167,10 @@ class BrowseViewModel {
         error = nil
 
         do {
-            let page: CatalogListPage
+            let page: KyroCatalogPage
             var startsOver = continuation == nil
             if let continuation {
-                page = try await MediaServerGate.nextCatalogPage(continuation)
+                page = try await MediaServerGate.nextCatalogList(continuation)
             } else {
                 page = try await readFirstPage(libraryId, filterState, mediaScope)
             }
@@ -179,22 +179,24 @@ class BrowseViewModel {
             guard !Task.isCancelled else { return cancelLoading(for: myGeneration) }
 
             startsOver = startsOver || page.startsOver
-            let pageItems = page.response.items.map(SiloDomainMapping.item(from:))
+            let pageItems = page.items
             if startsOver {
                 items = pageItems
-                listTotal = Self.exactTotal(of: page.response)
+                listTotal = page.exactTotal
                 // These titles are fresher than any the pager read before:
                 // they replace its pages from the top.
                 if windowStart == 0 { pager?.replaceFromTop(items) }
-                ResponseCache.shared.set(page.response, for: currentCacheKey, fetchedAt: writeToken)
-                refineMediaType(from: page.response)
+                ResponseCache.shared.set(
+                    KyroCatalogCacheDocument(page), for: currentCacheKey, fetchedAt: writeToken
+                )
+                refineMediaType(from: pageItems)
                 if items.isEmpty {
                     var probe = CatalogQueryBuilder.libraryProbe(libraryId: libraryId)
                     // A Movies/Series view of a mixed library is empty when that
                     // type is, even if the other type has titles.
                     probe.type = mediaScope?.rawValue
                     let reason = await BrowseEmptyReason.classify(filter: filterState) {
-                        try await !MediaServerGate.catalogPage(probe).response.items.isEmpty
+                        try await !MediaServerGate.catalogList(probe).items.isEmpty
                     }
                     guard myGeneration == generation else { return }
                     emptyReason = reason
@@ -355,7 +357,7 @@ class BrowseViewModel {
             var query = template
             query.limit = limit
             query.seek = start
-            return try await readPage(query).response.items.map(SiloDomainMapping.item(from:))
+            return try await readPage(query).items
         }
         if windowStart == 0 { pager.seed(items) }
         self.pager = pager
@@ -406,13 +408,13 @@ class BrowseViewModel {
         let read = try? await readPage(query)
         guard myGeneration == generation, myJump == jumpGeneration, !Task.isCancelled,
               let read else { return nil }
-        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
+        let pageItems = read.items
         items = Self.unique(pageItems)
         windowStart = start
-        windowEnd = start + read.response.items.count
+        windowEnd = start + read.items.count
         pagesByPosition = true
         continuation = nil
-        hasMore = windowEnd < letterIndex.total && !read.response.items.isEmpty
+        hasMore = windowEnd < letterIndex.total && !read.items.isEmpty
         let offset = position - start
         return items.indices.contains(offset) ? items[offset].id.rawValue : items.last?.id.rawValue
     }
@@ -432,7 +434,7 @@ class BrowseViewModel {
         guard myGeneration == generation else { return }
         isLoadingEarlier = false
         guard let read else { return }
-        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
+        let pageItems = read.items
         let shown = Set(items.map(\.id))
         items.insert(contentsOf: pageItems.filter { !shown.contains($0.id) }, at: 0)
         windowStart = start
@@ -449,11 +451,11 @@ class BrowseViewModel {
         guard myGeneration == generation else { return }
         isLoading = false
         guard let read else { return }
-        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
+        let pageItems = read.items
         let shown = Set(items.map(\.id))
         items.append(contentsOf: pageItems.filter { !shown.contains($0.id) })
-        windowEnd += read.response.items.count
-        hasMore = !read.response.items.isEmpty && windowEnd < total
+        windowEnd += read.items.count
+        hasMore = !read.items.isEmpty && windowEnd < total
     }
 
     private static func unique(_ items: [KyroMediaItem]) -> [KyroMediaItem] {
@@ -507,20 +509,16 @@ class BrowseViewModel {
 
     private func hydratePage1FromCache() {
         guard items.isEmpty,
-              let cached: CatalogResponse = ResponseCache.shared.get(currentCacheKey) else {
+              let cached: KyroCatalogCacheDocument = ResponseCache.shared.get(currentCacheKey) else {
             return
         }
-        items = cached.items.map(SiloDomainMapping.item(from:))
+        items = cached.items
         hasMore = cached.hasMore ?? false
-        listTotal = Self.exactTotal(of: cached)
-        refineMediaType(from: cached)
+        listTotal = cached.exactTotal
+        refineMediaType(from: cached.items)
     }
 
     private var isNarrowed: Bool { filterState.hasActiveFilters || filterState.namePrefix != nil }
-
-    private static func exactTotal(of response: CatalogResponse) -> Int? {
-        response.totalExact == false ? nil : response.total
-    }
 
     private func invalidatePages() {
         generation += 1
@@ -572,10 +570,10 @@ class BrowseViewModel {
     /// Refine the media family from the first loaded item so the sort/facet
     /// vocabulary matches the library (audiobook vs video) without ever
     /// sending a `type` scope that could filter the page empty.
-    private func refineMediaType(from response: CatalogResponse) {
+    private func refineMediaType(from items: [KyroMediaItem]) {
         // A mixed library was resolved from the library list in `configure`;
         // refining from a (movie or series) item would hide the Type facet.
-        guard mediaScope == nil, mediaType != .mixed, let first = response.items.first else { return }
+        guard mediaScope == nil, mediaType != .mixed, let first = items.first else { return }
         mediaType = BrowseMediaType.from(libraryType: first.type)
     }
 }

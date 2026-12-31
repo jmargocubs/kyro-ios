@@ -46,7 +46,7 @@ final class TVLibraryGridViewModel {
 
     /// Where the next page starts; `nil` before the live page 1 arrives and
     /// after the last page. A cached page 1 has no continuation.
-    private var continuation: APIv2CatalogContinuation?
+    private var continuation: KyroCatalogContinuation?
     /// A non-empty `items` is a cached page 1 that no live page has replaced
     /// yet. Not kept up to date while `items` is empty.
     private var showsCachedFirstPage = false
@@ -107,10 +107,10 @@ final class TVLibraryGridViewModel {
 
     private func hydratePage1FromCache() {
         guard items.isEmpty,
-              let cached: CatalogResponse = ResponseCache.shared.get(currentCacheKey) else {
+              let cached: KyroCatalogCacheDocument = ResponseCache.shared.get(currentCacheKey) else {
             return
         }
-        items = cached.items.map(SiloDomainMapping.item(from:))
+        items = cached.items
         hasMore = cached.hasMore ?? false
         showsCachedFirstPage = true
     }
@@ -277,11 +277,11 @@ final class TVLibraryGridViewModel {
         }
 
         do {
-            let page: CatalogListPage
+            let page: KyroCatalogPage
             if let nextPage {
-                page = try await MediaServerGate.nextCatalogPage(nextPage)
+                page = try await MediaServerGate.nextCatalogList(nextPage)
             } else {
-                page = try await MediaServerGate.catalogPage(CatalogQueryBuilder.build(
+                page = try await MediaServerGate.catalogList(CatalogQueryBuilder.build(
                     filter,
                     libraryId: libraryId,
                     mediaType: mediaType,
@@ -292,12 +292,14 @@ final class TVLibraryGridViewModel {
             }
 
             // Discard if another reload superseded us while we awaited.
-            guard await TokenStore.shared.currentOrdinaryRequestAuth(matchingIdentityOf: page.auth) != nil else {
-                throw HTTPError.requestIdentityChanged
+            if let owner = page.owner {
+                guard await MediaServerGate.isCurrentOwner(owner) else {
+                    throw HTTPError.requestIdentityChanged
+                }
             }
             guard myGeneration == generation, !Task.isCancelled else { return }
 
-            let pageItems = page.response.items.map(SiloDomainMapping.item(from:))
+            let pageItems = page.items
             if startsOver || page.startsOver {
                 // Settled before an empty page replaces what is showing:
                 // the view shows the empty state once `items` is empty and
@@ -308,14 +310,16 @@ final class TVLibraryGridViewModel {
                     // type is, even if the other type has titles.
                     probe.type = mediaScope?.rawValue
                     let reason = await BrowseEmptyReason.classify(filter: filter) {
-                        try await !MediaServerGate.catalogPage(probe).response.items.isEmpty
+                        try await !MediaServerGate.catalogList(probe).items.isEmpty
                     }
                     guard myGeneration == generation else { return }
                     emptyReason = reason
                 }
                 items = pageItems
                 showsCachedFirstPage = false
-                ResponseCache.shared.set(page.response, for: currentCacheKey, fetchedAt: writeToken)
+                ResponseCache.shared.set(
+                    KyroCatalogCacheDocument(page), for: currentCacheKey, fetchedAt: writeToken
+                )
             } else {
                 items.append(contentsOf: pageItems)
             }

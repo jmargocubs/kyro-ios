@@ -16,8 +16,8 @@ final class SectionCatalogViewModel {
 
     private let tokens: TokenStore
     private var target: SectionCatalogTarget?
-    private var owner: CapturedOrdinaryRequestAuth?
-    private var continuation: APIv2CatalogContinuation?
+    private var owner: KyroRequestOwner?
+    private var continuation: KyroCatalogContinuation?
     private var generation = 0
 
     init(tokens: TokenStore = .shared) {
@@ -52,40 +52,40 @@ final class SectionCatalogViewModel {
         }
 
         do {
-            guard let requestOwner = await tokens.captureOrdinaryRequestAuth() else {
+            guard let requestAuth = await tokens.captureOrdinaryRequestAuth() else {
                 throw HTTPError.requestIdentityChanged
             }
+            let requestOwner = KyroRequestOwner(requestAuth)
             guard requestGeneration == generation, !Task.isCancelled else { return }
-            if let owner, !owner.sameCredentialIdentity(as: requestOwner) { clearPage() }
+            if let owner, !Self.sameOwner(owner, requestOwner) { clearPage() }
             owner = requestOwner
 
             var nextPage = resetsPage ? nil : continuation
             var loaded: [KyroMediaItem] = []
             var startsOver = false
-            var page: CatalogListPage
+            var page: KyroCatalogPage
             // A media scope can thin a page to a few cards or none. Read on
             // until the load has enough cards to move the grid's load-more
             // trigger onto a new card, or the row ends.
             repeat {
                 if let nextPage {
-                    page = try await MediaServerGate.nextCatalogPage(nextPage)
+                    page = try await MediaServerGate.nextCatalogList(nextPage)
                 } else {
-                    page = try await MediaServerGate.catalogPage(.sectionItems(requested, limit: 60))
+                    page = try await MediaServerGate.catalogList(.sectionItems(requested, limit: 60))
                 }
                 // Every page, so a profile switch stops the read before it
                 // follows the continuation.
-                let stillOwnsRequest = await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: requestOwner) != nil
+                guard await MediaServerGate.isCurrentOwner(requestOwner) else {
+                    throw HTTPError.requestIdentityChanged
+                }
                 guard requestGeneration == generation, !Task.isCancelled else { return }
-                guard stillOwnsRequest else { throw HTTPError.requestIdentityChanged }
                 if page.startsOver {
                     loaded = []
                     startsOver = true
                 }
                 // Section reads take no type overlay, so a Movies or Series
                 // view filters the row's cards here.
-                loaded += page.response.items
-                    .filter { requested.mediaScope?.contains($0.type) ?? true }
-                    .map(SiloDomainMapping.item(from:))
+                loaded += page.items.filter { requested.mediaScope?.contains($0.type) ?? true }
                 nextPage = page.continuation
             } while loaded.count < CatalogGrid.loadMoreLead && nextPage != nil
 
@@ -95,7 +95,7 @@ final class SectionCatalogViewModel {
                 items.append(contentsOf: loaded)
             }
             // A filtered page's total counts every type.
-            totalItems = requested.mediaScope == nil && page.response.totalExact != false ? page.response.total : nil
+            totalItems = requested.mediaScope == nil ? page.exactTotal : nil
             continuation = page.continuation
             hasMore = page.continuation != nil
             isUnavailable = false
@@ -104,7 +104,7 @@ final class SectionCatalogViewModel {
             var error = error
             // A failure read for a profile that is no longer active says
             // nothing about this row for the current one.
-            if let owner, await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: owner) == nil {
+            if let owner, await MediaServerGate.isCurrentOwner(owner) == false {
                 guard requestGeneration == generation, !Task.isCancelled else { return }
                 error = HTTPError.requestIdentityChanged
             }
@@ -118,6 +118,14 @@ final class SectionCatalogViewModel {
             }
             if items.isEmpty { self.error = ErrorState(error) }
         }
+    }
+
+    private static func sameOwner(_ lhs: KyroRequestOwner, _ rhs: KyroRequestOwner) -> Bool {
+        guard let a = lhs.storage as? CapturedOrdinaryRequestAuth,
+              let b = rhs.storage as? CapturedOrdinaryRequestAuth else {
+            return false
+        }
+        return a.sameCredentialIdentity(as: b)
     }
 
     private static func isNotFound(_ error: Error) -> Bool {

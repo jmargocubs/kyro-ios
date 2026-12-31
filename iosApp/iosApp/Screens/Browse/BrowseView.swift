@@ -635,18 +635,16 @@ private class LibraryRecommendedViewModel {
         let writeToken = ResponseCache.shared.writeToken
 
         do {
-            let read = try await StartupContentPrefetcher.fetchLibrarySectionsRead(libraryId: libraryId)
-            let rows = read.response.sections
-                .filter { !$0.isFeatured }
-                .map(SiloDomainMapping.homeRow(from:))
+            let read = try await StartupContentPrefetcher.fetchLibrarySections(libraryId: libraryId)
+            let rows = read.rows.filter { !$0.isFeatured }
             let loaded: [KyroHomeRow]
             let incomplete: Bool
             if let mediaScope {
-                let scoped = try await mediaScope.refillSections(rows) { (row: KyroHomeRow, cursor: APIv2CatalogContinuation?) in
-                    guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
-                    let page: CatalogListPage
+                let scoped = try await mediaScope.refillSections(rows) { (row: KyroHomeRow, cursor: KyroCatalogContinuation?) in
+                    guard await MediaServerGate.isCurrentOwner(read.owner) else { throw HTTPError.requestIdentityChanged }
+                    let page: KyroCatalogPage
                     if let cursor {
-                        page = try await MediaServerGate.nextCatalogPage(cursor)
+                        page = try await MediaServerGate.nextCatalogList(cursor)
                     } else {
                         var query = APIv2CatalogQuery()
                         query.source = "section"
@@ -654,11 +652,11 @@ private class LibraryRecommendedViewModel {
                         query.libraryId = String(libraryId)
                         query.sectionId = row.id
                         query.limit = 100
-                        page = try await MediaServerGate.catalogPage(query)
+                        page = try await MediaServerGate.catalogList(query)
                     }
-                    guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
+                    guard await MediaServerGate.isCurrentOwner(read.owner) else { throw HTTPError.requestIdentityChanged }
                     return LibraryScopedPage(
-                        items: page.response.items.map(SiloDomainMapping.item(from:)),
+                        items: page.items,
                         next: page.continuation,
                         startsOver: page.startsOver
                     )
@@ -669,7 +667,7 @@ private class LibraryRecommendedViewModel {
                 loaded = rows
                 incomplete = false
             }
-            guard await MediaServerGate.isCurrentOwner(read.auth) else { throw HTTPError.requestIdentityChanged }
+            guard await MediaServerGate.isCurrentOwner(read.owner) else { throw HTTPError.requestIdentityChanged }
             guard run == generation, !Task.isCancelled else { return }
             sections = loaded.filter(\.hasCards)
             scopeIncomplete = incomplete

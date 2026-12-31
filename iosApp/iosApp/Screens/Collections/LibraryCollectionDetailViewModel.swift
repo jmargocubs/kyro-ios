@@ -4,7 +4,7 @@ import Foundation
 @Observable
 @MainActor
 final class LibraryCollectionDetailViewModel {
-    private(set) var items: [BrowseItem] = []
+    private(set) var items: [KyroMediaItem] = []
     private(set) var isLoading = false
     private(set) var error: ErrorState?
     private(set) var hasMore = true
@@ -24,13 +24,13 @@ final class LibraryCollectionDetailViewModel {
 
     private struct CachedPage {
         let owner: CapturedOrdinaryRequestAuth
-        let response: CatalogResponse
+        let document: KyroCatalogCacheDocument
     }
 
     private let tokens: TokenStore
     private var selection: Selection?
     private var owner: CapturedOrdinaryRequestAuth?
-    private var continuation: APIv2CatalogContinuation?
+    private var continuation: KyroCatalogContinuation?
     private var generation = 0
 
     init(tokens: TokenStore = .shared) {
@@ -70,36 +70,38 @@ final class LibraryCollectionDetailViewModel {
             if resetsPage, items.isEmpty,
                let cached: CachedPage = ResponseCache.shared.get(requested.cacheKey),
                cached.owner.sameCredentialIdentity(as: requestOwner) {
-                items = cached.response.items
-                totalItems = cached.response.totalExact == false ? nil : cached.response.total
-                hasMore = cached.response.hasMore ?? false
+                items = cached.document.items
+                totalItems = cached.document.exactTotal
+                hasMore = cached.document.hasMore ?? false
             }
 
             // Cached rows have no live cursor. Their next load starts at page one.
             let nextPage = resetsPage ? nil : continuation
-            let page: CatalogListPage
+            let page: KyroCatalogPage
             if let nextPage {
-                page = try await MediaServerGate.nextCatalogPage(nextPage)
+                page = try await MediaServerGate.nextCatalogList(nextPage)
             } else {
                 var query = APIv2CatalogQuery.collectionItems(
                     kind: kind, collectionId: collectionId, limit: 60
                 )
                 query.type = mediaScope?.rawValue
                 if mediaScope != nil { query.libraryId = String(libraryId) }
-                page = try await MediaServerGate.catalogPage(query)
+                page = try await MediaServerGate.catalogList(query)
             }
             let stillOwnsRequest = await tokens.currentOrdinaryRequestAuth(matchingIdentityOf: requestOwner) != nil
             guard requestGeneration == generation, !Task.isCancelled else { return }
             guard stillOwnsRequest else { throw HTTPError.requestIdentityChanged }
 
             if nextPage != nil, !page.startsOver {
-                items.append(contentsOf: page.response.items)
+                items.append(contentsOf: page.items)
             } else {
-                items = page.response.items
-                ResponseCache.shared.set(CachedPage(owner: requestOwner, response: page.response),
-                                         for: requested.cacheKey)
+                items = page.items
+                ResponseCache.shared.set(
+                    CachedPage(owner: requestOwner, document: KyroCatalogCacheDocument(page)),
+                    for: requested.cacheKey
+                )
             }
-            totalItems = page.response.totalExact == false ? nil : page.response.total
+            totalItems = page.exactTotal
             continuation = page.continuation
             hasMore = page.continuation != nil
         } catch {
