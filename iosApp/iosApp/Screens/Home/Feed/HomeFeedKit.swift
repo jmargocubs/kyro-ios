@@ -133,6 +133,24 @@ enum HomeFeedMeta {
         item.type.lowercased() == "episode" ? (item.seriesTitle ?? item.title) : item.title
     }
 
+    // Transitional SectionItem overloads for tests / Watch Party until those
+    // call sites own KyroMediaItem end-to-end.
+    static func progress(for item: SectionItem) -> Double? {
+        progress(for: SiloDomainMapping.item(from: item))
+    }
+
+    static func cardSecondLine(for item: SectionItem, locale: Locale) -> String? {
+        cardSecondLine(for: SiloDomainMapping.item(from: item), locale: locale)
+    }
+
+    static func resumeCaption(for item: SectionItem, locale: Locale) -> String? {
+        resumeCaption(for: SiloDomainMapping.item(from: item), locale: locale)
+    }
+
+    static func cardTitle(for item: SectionItem) -> String {
+        cardTitle(for: SiloDomainMapping.item(from: item))
+    }
+
 }
 
 // MARK: - Navigation
