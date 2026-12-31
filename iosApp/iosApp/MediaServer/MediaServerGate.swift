@@ -326,6 +326,12 @@ enum MediaServerGate {
         try await client.recommendationsDiscover()
     }
 
+    /// Clean-room For You rows (`KyroHomeRow`) via discover mapping.
+    @MainActor
+    static func recommendationsDiscoverRows() async throws -> [KyroHomeRow] {
+        try await client.recommendationsDiscoverRows()
+    }
+
     @MainActor
     static func calendarEvents(
         start: String,

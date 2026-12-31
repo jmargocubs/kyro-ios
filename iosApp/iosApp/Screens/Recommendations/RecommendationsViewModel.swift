@@ -3,7 +3,7 @@ import Foundation
 @Observable
 @MainActor
 class RecommendationsViewModel {
-    var sections: [ResolvedSection] = []
+    var sections: [KyroHomeRow] = []
     var isLoading = false
     var isRefreshing = false
     var error: ErrorState?
@@ -13,6 +13,8 @@ class RecommendationsViewModel {
     /// server's order.
     private static let forYouTitle = "for you"
 
+    /// Transport/cache still speak `SectionsResponse`; rows are mapped to Kyro
+    /// at hydrate and after each fetch (same pattern as Home).
     typealias FetchRecommendations = () async throws -> SectionsResponse
     private let fetchRecommendations: FetchRecommendations
     /// Loads now running, and the titles marked Not interested while any of
@@ -36,7 +38,9 @@ class RecommendationsViewModel {
     init(fetchRecommendations: @escaping FetchRecommendations = StartupContentPrefetcher.fetchRecommendations) {
         self.fetchRecommendations = fetchRecommendations
         if let cached: SectionsResponse = ResponseCache.shared.get(CacheKey.recommendations) {
-            sections = sortedNonEmptySections(from: cached.sections)
+            sections = sortedNonEmptySections(
+                from: cached.sections.map(SiloDomainMapping.homeRow(from:))
+            )
         }
     }
 
@@ -103,14 +107,15 @@ class RecommendationsViewModel {
             if loadsInFlight == 0 { markedDuringLoad.removeAll() }
         }
         let response = try await fetchRecommendations()
-        let unmarked = markedDuringLoad.reduce(response.sections) { sections, contentId in
+        let rows = response.sections.map(SiloDomainMapping.homeRow(from:))
+        let unmarked = markedDuringLoad.reduce(rows) { sections, contentId in
             HomeSectionsMutation.removingNotInterestedFromRecommendations(contentId: contentId, from: sections)
         }
         sections = sortedNonEmptySections(from: unmarked)
         loadedAt = Date()
     }
 
-    private func sortedNonEmptySections(from raw: [ResolvedSection]) -> [ResolvedSection] {
+    private func sortedNonEmptySections(from raw: [KyroHomeRow]) -> [KyroHomeRow] {
         let nonEmpty = raw.filter { !$0.items.isEmpty }
         let forYou = nonEmpty.filter { $0.title.lowercased() == Self.forYouTitle }
         let others = nonEmpty.filter { $0.title.lowercased() != Self.forYouTitle }
