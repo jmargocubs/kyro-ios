@@ -303,15 +303,17 @@ final class SectionCollectionRowsTests: XCTestCase {
         ]
         let pages = PageLog()
 
-        let results = try await LibraryVideoScope.series.refillSections(rows) { (row: ResolvedSection, _: Int?) -> LibraryScopedPage<Int> in
+        let kyroRows = rows.map(SiloDomainMapping.homeRow(from:))
+        let kyroShow = SiloDomainMapping.item(from: show)
+        let results = try await LibraryVideoScope.series.refillSections(kyroRows) { (row: KyroHomeRow, _: Int?) -> LibraryScopedPage<Int> in
             await pages.record(row.id)
-            return LibraryScopedPage(items: [show], next: nil)
+            return LibraryScopedPage(items: [kyroShow], next: nil)
         }
 
         XCTAssertEqual(results.map { $0.section.id }, ["franchises", "recent"])
         XCTAssertEqual(results[0].section.collections, cards)
         XCTAssertFalse(results[0].incomplete)
-        XCTAssertEqual(results[1].section.items.map(\.id), ["show"])
+        XCTAssertEqual(results[1].section.items.map(\.contentId), ["show"])
         XCTAssertFalse(results[1].incomplete)
         let paged = await pages.rowIds
         XCTAssertEqual(paged, ["recent"])

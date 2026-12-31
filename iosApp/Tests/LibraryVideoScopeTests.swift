@@ -18,7 +18,7 @@ final class LibraryVideoScopeTests: XCTestCase {
         }
         XCTAssertEqual(cursors, [nil, 1, 2])
         XCTAssertTrue(result.incomplete)
-        XCTAssertEqual(result.section.items.map(\.id), ["retained"])
+        XCTAssertEqual(result.section.items.map(\.contentId), ["retained"])
         XCTAssertEqual(result.section.items.first?.positionSeconds, 90)
     }
 
@@ -27,13 +27,13 @@ final class LibraryVideoScopeTests: XCTestCase {
         let show = try item("show", "series")
         let rows = [row(items: [film, show], total: 3, id: "failed"),
                     row(items: [film], total: 2, id: "healthy")]
-        let results = try await LibraryVideoScope.series.refillSections(rows) { (row: ResolvedSection, _: Int?) -> LibraryScopedPage<Int> in
+        let results = try await LibraryVideoScope.series.refillSections(rows) { (row: KyroHomeRow, _: Int?) -> LibraryScopedPage<Int> in
             if row.id == "failed" { throw URLError(.timedOut) }
             return LibraryScopedPage(items: [show], next: nil)
         }
         XCTAssertEqual(results.map { $0.section.id }, ["failed", "healthy"])
         XCTAssertEqual(results.map(\.incomplete), [true, false])
-        XCTAssertEqual(results.map { $0.section.items.map(\.id) }, [["show"], ["show"]])
+        XCTAssertEqual(results.map { $0.section.items.map(\.contentId) }, [["show"], ["show"]])
     }
 
     func testOwnerChangesAreNeverConvertedToPartialShelves() async throws {
@@ -69,9 +69,7 @@ final class LibraryVideoScopeTests: XCTestCase {
         started.expectedFulfillmentCount = 3
         let probe = ShelfRefillProbe(started: started, film: film, show: show)
         let rows = (0..<6).map { index in
-            ResolvedSection(id: String(index), sectionType: "recently_added", title: "Shelf \(index)",
-                            featured: false, itemLimit: 1, totalCount: 2, isCustom: false,
-                            customized: false, items: [film])
+            row(items: [film], total: 2, limit: 1, id: String(index))
         }
         let task = Task {
             try await LibraryVideoScope.series.refillSections(rows) { row, cursor in
@@ -87,7 +85,7 @@ final class LibraryVideoScopeTests: XCTestCase {
         let cursors = await probe.cursors
         XCTAssertEqual(peak, 3)
         XCTAssertEqual(results.map { $0.section.id }, rows.map(\.id))
-        XCTAssertEqual(results.flatMap { $0.section.items }.map(\.id), Array(repeating: "show", count: 6))
+        XCTAssertEqual(results.flatMap { $0.section.items }.map(\.contentId), Array(repeating: "show", count: 6))
         XCTAssertEqual(cursors.count, 6)
         for values in cursors.values { XCTAssertEqual(values, [nil, 1]) }
     }
@@ -150,7 +148,7 @@ final class LibraryVideoScopeTests: XCTestCase {
                 : LibraryScopedPage(items: [show], next: nil)
         }
         XCTAssertEqual(cursors, [nil, 1])
-        XCTAssertEqual(result.section.items.map(\.id), ["show"])
+        XCTAssertEqual(result.section.items.map(\.contentId), ["show"])
         XCTAssertFalse(result.incomplete)
         XCTAssertNil(result.section.totalCount, "The unfiltered total must not be shown as a typed count")
     }
@@ -169,7 +167,7 @@ final class LibraryVideoScopeTests: XCTestCase {
             return LibraryScopedPage(items: [film, pagedEpisode, olderShow], next: nil)
         }
         XCTAssertEqual(cursors, [nil])
-        XCTAssertEqual(result.section.items.map(\.id), ["episode", "older"])
+        XCTAssertEqual(result.section.items.map(\.contentId), ["episode", "older"])
         XCTAssertEqual(result.section.items.first?.positionSeconds, 73, "The inline row's progress wins over the paged copy")
         XCTAssertFalse(result.incomplete)
     }
@@ -180,7 +178,7 @@ final class LibraryVideoScopeTests: XCTestCase {
             XCTFail("A scoped slice that already fills the shelf needs no refill")
             return LibraryScopedPage(items: [], next: nil)
         }
-        XCTAssertEqual(result.section.items.map(\.id), ["show0", "show1"])
+        XCTAssertEqual(result.section.items.map(\.contentId), ["show0", "show1"])
         XCTAssertFalse(result.incomplete)
     }
 
@@ -193,14 +191,16 @@ final class LibraryVideoScopeTests: XCTestCase {
         // its own items, and is only complete when the inline window is.
         for (customized, isCustom, total, incomplete) in [(true, false, 21, true), (false, true, 21, true),
                                                           (true, false, 2, false), (false, true, 2, false)] {
-            let original = ResolvedSection(id: "random", sectionType: "random", title: "Random", featured: false,
-                                           itemLimit: 20, totalCount: total, isCustom: isCustom,
-                                           customized: customized, items: [film, show])
+            var original = row(items: [film, show], total: total, limit: 20, id: "random")
+            original.isCustom = isCustom
+            original.customized = customized
+            original.sectionType = "random"
+            original.title = "Random"
             let result = try await LibraryVideoScope.series.refill(original) { (_: Int?) -> LibraryScopedPage<Int> in
                 XCTFail("A profile-customized row must not be refilled from the admin definition")
                 return LibraryScopedPage(items: [], next: nil)
             }
-            XCTAssertEqual(result.section.items.map(\.id), ["show"])
+            XCTAssertEqual(result.section.items.map(\.contentId), ["show"])
             XCTAssertEqual(result.incomplete, incomplete)
         }
     }
@@ -209,9 +209,11 @@ final class LibraryVideoScopeTests: XCTestCase {
     /// selected type is absent, so the empty Series row must report incomplete.
     func testFullCustomizedWindowIsNeverReportedComplete() async throws {
         let movies = try (0..<20).map { try item("m\($0)", "movie") }
-        let original = ResolvedSection(id: "random", sectionType: "random", title: "Random", featured: false,
-                                       itemLimit: 20, totalCount: 20, isCustom: false,
-                                       customized: true, items: movies)
+        var original = row(items: movies, total: 20, limit: 20, id: "random")
+        original.isCustom = false
+        original.customized = true
+        original.sectionType = "random"
+        original.title = "Random"
         let result = try await LibraryVideoScope.series.refill(original) { (_: Int?) -> LibraryScopedPage<Int> in
             XCTFail("A profile-customized row must not be refilled from the admin definition")
             return LibraryScopedPage(items: [], next: nil)
@@ -232,7 +234,7 @@ final class LibraryVideoScopeTests: XCTestCase {
             }
         }
         XCTAssertEqual(cursors, [nil, 1])
-        XCTAssertEqual(result.section.items.map(\.id), ["show"])
+        XCTAssertEqual(result.section.items.map(\.contentId), ["show"])
         XCTAssertFalse(result.incomplete)
     }
 
@@ -278,30 +280,40 @@ final class LibraryVideoScopeTests: XCTestCase {
     }
     #endif
 
-    private func item(_ id: String, _ type: String, progress: Int = 0) throws -> SectionItem {
+    private func item(_ id: String, _ type: String, progress: Int = 0) throws -> KyroMediaItem {
         let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(SectionItem.self, from: Data("""
+        let sectionItem = try decoder.decode(SectionItem.self, from: Data("""
         {"content_id":"\(id)","type":"\(type)","title":"\(id)","position_seconds":\(progress)}
         """.utf8))
+        return SiloDomainMapping.item(from: sectionItem)
     }
 
-    private func row(items: [SectionItem], total: Int, limit: Int = 20, id: String = "recent") -> ResolvedSection {
-        ResolvedSection(id: id, sectionType: "recently_added", title: "Recent", featured: false,
-                        itemLimit: limit, totalCount: total, isCustom: false, customized: false, items: items)
+    private func row(items: [KyroMediaItem], total: Int, limit: Int = 20, id: String = "recent") -> KyroHomeRow {
+        KyroHomeRow(
+            id: id,
+            title: "Recent",
+            sectionType: "recently_added",
+            featured: false,
+            itemLimit: limit,
+            totalCount: total,
+            isCustom: false,
+            customized: false,
+            items: items
+        )
     }
 }
 
 private actor ShelfRefillProbe {
     let started: XCTestExpectation
-    let film: SectionItem
-    let show: SectionItem
+    let film: KyroMediaItem
+    let show: KyroMediaItem
     var active = 0
     var peak = 0
     var cursors: [String: [Int?]] = [:]
     private var released = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    init(started: XCTestExpectation, film: SectionItem, show: SectionItem) {
+    init(started: XCTestExpectation, film: KyroMediaItem, show: KyroMediaItem) {
         self.started = started; self.film = film; self.show = show
     }
 
