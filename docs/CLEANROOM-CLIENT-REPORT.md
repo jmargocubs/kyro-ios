@@ -19,6 +19,81 @@ Silo-derived.
 
 ---
 
+## Round 24 — iOS detail routes / EpisodeThumbCard → Kyro (delete SectionItem wraps)
+
+### Inventory (measured at HEAD `3ed0c83a`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 23) |
+| Total lines | **382,519** |
+| **silo_derived** | **927 files / 300,928 lines (78.7%)** |
+| **jon_original** | **206 files / 81,591 lines (21.3%)** |
+| Round 24 code HEAD | `3ed0c83a` |
+| `Networking/` still Silo-derived | **120 files / 32,126 lines** (wire `CatalogListPage` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **67** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+| `APIv2CatalogQuery` app references | **5 files** — `SiloAdapter/*` + `Networking/APIv2/*` only |
+| `CatalogListPage` app references | **3 files** — `SiloAdapter/*` + `Networking/APIv2/APIv2CatalogModels.swift` only |
+| `SectionItem(kyro:)` app call sites | **2 files** — tvOS Skyline + For You marquee prewarm only |
+| `SeriesDetailContext(detail: ItemDetail)` / `AudiobookPlaybackContext(detail: ItemDetail)` | **deleted** |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 24 does **not** claim license-free or “not a
+fork.” Path-based derived % is flat: Home / Browse / EpisodeThumbCard screens
+remain classified `silo_derived` even though iOS detail navigation and
+thumbnail cards now speak `KyroMediaItem` without `SectionItem` lifts. Wire
+catalog DTOs stay inside the adapter. Branding (**Kyro X**) is **not** counted
+as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| DetailSeed | `KyroItemDetail.seed(from: KyroMediaItem)`; `.kyro` no longer lifts through `SectionItem` |
+| Route | `itemDetail(destinationContentId:kyroItem:)` + `TVItemDetailRouteSeed` Kyro inits; `itemDetail(kyroItem:)` uses `SeriesDetailContext(kyro:)` |
+| iOS Home / Browse / For You / Recommendations | Navigate with Kyro route helper (deleted `SectionItem(kyro:)` wraps) |
+| EpisodeThumbCard | Stores `KyroMediaItem`; iOS opens via `presentContinueWatchingDetail` |
+| MediaRow | Passes Kyro thumb cards / artwork URL without `SectionItem` lift |
+| Bridges deleted | `SeriesDetailContext(detail: ItemDetail)`, `AudiobookPlaybackContext(detail: ItemDetail)` |
+| Left transitional | tvOS Skyline `SectionItem(kyro:)` taps (coordinate with tvOS lane); wire `CatalogListPage` / cold `APIv2Client*`; auth (`TokenStore` + `HTTPClient`) still Silo-derived |
+
+**Note on rewrite order:** Round 24 finished rewrite-order **#1** iOS
+`SectionItem` / router / EpisodeThumbCard leftovers. Next: optional shared
+Skyline Kyro tap (tvOS lane); delete cold wire `CatalogListPage` /
+unused `APIv2Catalog*` when transport-only; **start clean-room auth**
+(`TokenStore` + `HTTPClient`) as **#2**; `SiloControl*` → adapter as #5.
+
+### Build evidence (Round 24)
+
+| Check | Result |
+| --- | --- |
+| Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac fallback only if Actions queued >60 min + disk ≥12 GiB |
+| Push / cloud build | **Pending this round** — `git-push-guard` already allows `git push origin grok/*` for `jmargocubs/kyro-ios` when HEAD matches (plain push; `--dry-run` fails the guard regex). Round 23 “blocked” notes were incorrect for plain pushes |
+| Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
+| Simulator / IPA / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Optional shared Skyline Kyro tap (coordinate with tvOS lane); delete cold
+   wire `CatalogListPage` / unused `APIv2Catalog*` when transport can keep
+   them private.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 23 — KyroCatalogLetters / KyroCatalogFilters + delete ItemDetail bridges
 
 ### Inventory (measured at HEAD `a4ab6cb3`)
