@@ -479,16 +479,16 @@ final class TVSignInTests: XCTestCase {
             XCTAssertEqual(api.choiceQueries, ["https://home.example"])
         }
 
-        let sso = APIv2AuthProvider(id: "plugin:3:oidc", displayName: "SSO", mode: "oauth", default: false,
-            iconUrl: nil, installationId: "3", nativeStartPath: "/api/v2/auth/oauth/3/native/start")
-        XCTAssertEqual(TVApprovalAccountSwitch(SignInOptions(browserProviders: [sso], acceptsPasswords: true,
+        let sso = KyroAuthProvider(id: "plugin:3:oidc", displayName: "SSO", mode: "oauth", isDefault: false,
+            iconURLString: nil, installationId: "3", nativeStartPath: "/api/v2/auth/oauth/3/native/start")
+        XCTAssertEqual(TVApprovalAccountSwitch(KyroSignInOptions(browserProviders: [sso], acceptsPasswords: true,
             supportsSelectAccount: true)), .chooseAccount)
-        XCTAssertEqual(TVApprovalAccountSwitch(SignInOptions(browserProviders: [sso], acceptsPasswords: true,
+        XCTAssertEqual(TVApprovalAccountSwitch(KyroSignInOptions(browserProviders: [sso], acceptsPasswords: true,
             supportsSelectAccount: false)), .signOut)
         XCTAssertEqual(TVApprovalAccountSwitch(.passwordOnly), .switchAccount, "password-only or directory-only")
-        let network = APIv2AuthProvider(id: "plugin:5:tailscale", displayName: "Tailscale", mode: "network",
-            default: false, installationId: "5", networkSignInPath: "/api/v2/auth/network/5/sign-in")
-        XCTAssertEqual(TVApprovalAccountSwitch(SignInOptions(browserProviders: [], acceptsPasswords: false,
+        let network = KyroAuthProvider(id: "plugin:5:tailscale", displayName: "Tailscale", mode: "network",
+            isDefault: false, installationId: "5", networkSignInPath: "/api/v2/auth/network/5/sign-in")
+        XCTAssertEqual(TVApprovalAccountSwitch(KyroSignInOptions(browserProviders: [], acceptsPasswords: false,
             supportsSelectAccount: false, networkProviders: [network])), .signOut,
             "network sign-in only signs the same device owner back in")
         XCTAssertEqual(TVApprovalAccountSwitch(nil), .signOut, "unread discovery promises nothing")
@@ -498,14 +498,13 @@ final class TVSignInTests: XCTestCase {
     /// that those accounts sign in with the phone, and a wrong password says
     /// it again. Android TV shows the same copy.
     func testTVPasswordFormPointsSingleSignOnAccountsToThePhone() {
-        let keycloak = APIv2AuthProvider(id: "plugin:3:oidc", displayName: "Sign in with Keycloak", mode: "oauth",
-            default: false, iconUrl: nil, installationId: "3")
-        let ldap = APIv2AuthProvider(id: "plugin:6:ldap", displayName: "Directory", mode: "credentials", default: false,
-            iconUrl: nil, installationId: "6")
-        let local = APIv2AuthProvider(id: "local", displayName: "Local", mode: "credentials", default: true)
-        func options(_ items: [APIv2AuthProvider]) -> SignInOptions {
-            SignInOptions(providers: APIv2AuthProviders(items: items, passwordLogin: true),
-                oauth: APIv2OAuthCapabilities(state: "available", native: true))
+        let keycloak = KyroAuthProvider(id: "plugin:3:oidc", displayName: "Sign in with Keycloak", mode: "oauth",
+            isDefault: false, iconURLString: nil, installationId: "3")
+        let ldap = KyroAuthProvider(id: "plugin:6:ldap", displayName: "Directory", mode: "credentials", isDefault: false,
+            iconURLString: nil, installationId: "6")
+        let local = KyroAuthProvider(id: "local", displayName: "Local", mode: "credentials", isDefault: true)
+        func options(_ items: [KyroAuthProvider]) -> KyroSignInOptions {
+            KyroSignInOptions(providers: items, passwordLogin: true, oauth: KyroOAuthCapabilities(state: "available", native: true))
         }
         // Listed without a start URL the TV could open: still named.
         let hint = TVSignInPresentation.phoneHint(options([local, keycloak]))
@@ -527,15 +526,18 @@ final class TVSignInTests: XCTestCase {
     /// screen offers no phone route, so neither mentions the phone.
     @MainActor
     func testWrongPasswordPointsToThePhoneOnlyOnceAndOnlyWhereTheScreenOffersIt() {
-        let keycloak = APIv2AuthProvider(id: "plugin:3:oidc", displayName: "Keycloak", mode: "oauth",
-            default: false, iconUrl: nil, installationId: "3")
-        let local = APIv2AuthProvider(id: "local", displayName: "Local", mode: "credentials", default: true)
+        let keycloak = KyroAuthProvider(id: "plugin:3:oidc", displayName: "Keycloak", mode: "oauth",
+            isDefault: false, iconURLString: nil, installationId: "3")
+        let local = KyroAuthProvider(id: "local", displayName: "Local", mode: "credentials", isDefault: true)
         let wrong = APIv2Error.problem(APIv2Problem(type: "https://siloserver.org/docs/api/v2/problems/invalid_token",
             title: "t", status: 401, detail: "d", instance: nil, errors: nil))
         let hint = "If you sign in with Keycloak, use your phone instead."
         let login = LoginViewModel()
-        login.discovery = .loaded(SignInOptions(providers: APIv2AuthProviders(items: [local, keycloak], passwordLogin: true),
-            oauth: APIv2OAuthCapabilities(state: "available", native: true)))
+        login.discovery = .loaded(KyroSignInOptions(
+            providers: [local, keycloak],
+            passwordLogin: true,
+            oauth: KyroOAuthCapabilities(state: "available", native: true)
+        ))
 
         XCTAssertEqual(login.phoneHintLine, hint)
         login.error = FormError(LoginViewModel.message(for: wrong, phoneHint: login.phoneHint))

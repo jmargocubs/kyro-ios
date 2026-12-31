@@ -54,6 +54,20 @@ protocol MediaServerClient: Actor {
     func deviceLoginCapability(
         expectedAccount: RefreshAccountIdentity
     ) async throws -> KyroDeviceLoginCapability
+    /// Provider discovery + OAuth handshake for the login screen (`serverURL` explicit).
+    func signInOptions(serverURL: String) async -> KyroSignInOptions?
+    /// Whether `serverURL` emails self-service password reset links.
+    func passwordResetAvailable(serverURL: String) async -> Bool?
+    /// Asks the active server to email a reset link (`POST /api/v2/password-resets`).
+    func requestPasswordReset(login: String) async throws
+    /// Completes native OAuth login → clean-room token pair.
+    func completeOAuthLogin(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens
+    /// `GET /api/v2/account/me` as Kyro.
+    func accountMe() async throws -> KyroAccount
 
     // MARK: Library / browse / search
 
@@ -142,7 +156,6 @@ protocol MediaServerClient: Actor {
     func shownRatingSources() async throws -> Set<String>
     func homeSectionItemLimitMax() async throws -> (serverID: String, max: Int?)
     func imageSizeCapability() async throws -> ImageSizeCapabilityResponse
-    func currentUser() async throws -> UserInfo
 
     // MARK: Shuffle
 
@@ -309,6 +322,26 @@ actor UnsupportedMediaServerClient: MediaServerClient {
     func deviceLoginCapability(
         expectedAccount: RefreshAccountIdentity
     ) async throws -> KyroDeviceLoginCapability {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func signInOptions(serverURL: String) async -> KyroSignInOptions? { nil }
+
+    func passwordResetAvailable(serverURL: String) async -> Bool? { nil }
+
+    func requestPasswordReset(login: String) async throws {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func completeOAuthLogin(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func accountMe() async throws -> KyroAccount {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
@@ -527,10 +560,6 @@ actor UnsupportedMediaServerClient: MediaServerClient {
     }
 
     func imageSizeCapability() async throws -> ImageSizeCapabilityResponse {
-        throw MediaServerClientError.unsupportedServer(serverKind)
-    }
-
-    func currentUser() async throws -> UserInfo {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 

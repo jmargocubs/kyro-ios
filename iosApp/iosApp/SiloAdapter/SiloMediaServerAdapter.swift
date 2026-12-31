@@ -111,6 +111,61 @@ actor SiloMediaServerAdapter: MediaServerClient {
         )
     }
 
+    func signInOptions(serverURL: String) async -> KyroSignInOptions? {
+        async let providers = Self.discoveryRead {
+            try await siloAPI.apiV2Client.authProviders(serverURL: serverURL)
+        }
+        async let oauth = Self.discoveryRead {
+            try await siloAPI.apiV2Client.oauthCapabilities(serverURL: serverURL)
+        }
+        guard case .success(let providersValue) = await providers,
+              case .success(let oauthValue) = await oauth else { return nil }
+        return SiloDomainMapping.signInOptions(providers: providersValue, oauth: oauthValue)
+    }
+
+    func passwordResetAvailable(serverURL: String) async -> Bool? {
+        await siloAPI.apiV2Client.passwordResetAvailable(serverURL: serverURL)
+    }
+
+    func requestPasswordReset(login: String) async throws {
+        try await siloAPI.apiV2Client.requestPasswordReset(login: login)
+    }
+
+    func completeOAuthLogin(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        SiloDomainMapping.loginTokens(
+            from: try await siloAPI.apiV2Client.completeOAuthLogin(
+                code: code,
+                codeVerifier: codeVerifier,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func accountMe() async throws -> KyroAccount {
+        SiloDomainMapping.account(from: try await siloAPI.apiV2Client.currentUser())
+    }
+
+    /// Discovery document: nil on 404 / server-update-required, else success or failure.
+    private static func discoveryRead<T: Sendable>(
+        _ read: () async throws -> T
+    ) async -> Result<T?, Error> {
+        do {
+            return .success(try await read())
+        } catch APIv2Error.serverUpdateRequired {
+            return .success(nil)
+        } catch APIv2Error.httpStatus(404) {
+            return .success(nil)
+        } catch APIv2Error.problem(let problem) where problem.status == 404 {
+            return .success(nil)
+        } catch {
+            return .failure(error)
+        }
+    }
+
     func homeRows() async throws -> [KyroHomeRow] {
         // Prefer the full OpenAPI home document (artwork sizing + row cap) over
         // the lightweight wire section list.
@@ -377,10 +432,6 @@ actor SiloMediaServerAdapter: MediaServerClient {
 
     func imageSizeCapability() async throws -> ImageSizeCapabilityResponse {
         try await catalog.imageSizeCapability()
-    }
-
-    func currentUser() async throws -> UserInfo {
-        try await catalog.currentUser()
     }
 
     func shuffleCapability() async throws -> APIv2ShuffleCapability {

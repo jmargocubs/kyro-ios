@@ -9,7 +9,7 @@ final class LoginViewModel {
     /// Settable so tests can stage the error the form shows.
     var error: FormError?
     /// What this server offers, once discovery answered.
-    var discovery: SignInDiscovery = .loading
+    var discovery: KyroSignInDiscovery = .loading
     /// Numbers `loadSignInOptions` reads; only the newest one publishes.
     @ObservationIgnored private var discoveryReads = 0
     /// Whether the server emails password reset links on request, so the
@@ -27,7 +27,7 @@ final class LoginViewModel {
         self.auth = auth
     }
 
-    var signInOptions: SignInOptions? { discovery.options }
+    var signInOptions: KyroSignInOptions? { discovery.options }
 
     /// Whether the username and password form is offered: not while
     /// discovery is loading (an OIDC-only server must not flash it), and
@@ -40,11 +40,11 @@ final class LoginViewModel {
         }
     }
 
-    var browserProviders: [APIv2AuthProvider] { signInOptions?.browserProviders ?? [] }
+    var browserProviders: [KyroAuthProvider] { signInOptions?.browserProviders ?? [] }
 
     /// Network providers ("Continue as …"); discovery lists one only when this
     /// device reached the server through that provider's network.
-    var networkProviders: [APIv2AuthProvider] { signInOptions?.networkProviders ?? [] }
+    var networkProviders: [KyroAuthProvider] { signInOptions?.networkProviders ?? [] }
 
     /// Whether the screen offers a phone route (device sign-in) beside the
     /// password form. The TV turns it off on a server without device
@@ -148,7 +148,7 @@ final class LoginViewModel {
     /// the sign-in screen meanwhile ("Change server"). Returns whether it
     /// succeeded. A refusal shows under the button (`networkSignInError`).
     @discardableResult
-    func signInWithNetworkIdentity(_ provider: APIv2AuthProvider, router: AppRouter) async -> Bool {
+    func signInWithNetworkIdentity(_ provider: KyroAuthProvider, router: AppRouter) async -> Bool {
         guard !isBusy else { return false }
         let route = router.authState
         providerInFlight = provider.id
@@ -173,7 +173,7 @@ final class LoginViewModel {
     /// a password sign-in. Closing the sheet is not an error. `choosingAccount`
     /// is "Use a different account"; the first browser sign-in after an
     /// explicit sign-out asks for an account choice too.
-    func signIn(with provider: APIv2AuthProvider, router: AppRouter, choosingAccount: Bool = false) async {
+    func signIn(with provider: KyroAuthProvider, router: AppRouter, choosingAccount: Bool = false) async {
         guard !isBusy else { return }
         let serverId = ServerRegistry.shared.activeServerId ?? ""
         let prompt = SelectAccountPrompt.shared
@@ -215,7 +215,7 @@ final class LoginViewModel {
     /// Whether a browser sign-in sends `prompt=select_account`: asked for
     /// ("Use a different account") or owed after an explicit sign-out, and
     /// only to a server that advertises it.
-    nonisolated static func asksToSelectAccount(options: SignInOptions?, choosingAccount: Bool,
+    nonisolated static func asksToSelectAccount(options: KyroSignInOptions?, choosingAccount: Bool,
                                                 afterSignOut: Bool) -> Bool {
         options?.supportsSelectAccount == true && (choosingAccount || afterSignOut)
     }
@@ -244,7 +244,7 @@ final class LoginViewModel {
     /// `offersPhoneRoute` is false where the screen offers no phone route
     /// (see `LoginViewModel.offersPhoneRoute`); no message points there.
     /// Anything else falls back to the error's description.
-    nonisolated static func message(for error: Error, browserProviders: [APIv2AuthProvider] = [],
+    nonisolated static func message(for error: Error, browserProviders: [KyroAuthProvider] = [],
                                     phoneHint: String? = nil, offersPhoneRoute: Bool = true) -> String {
         if let requirement = UpdateRequirement(error) { return requirement.message }
         let status: Int
@@ -271,7 +271,7 @@ final class LoginViewModel {
         }
     }
 
-    nonisolated private static func externalSignInText(_ identifier: String, browserProviders: [APIv2AuthProvider],
+    nonisolated private static func externalSignInText(_ identifier: String, browserProviders: [KyroAuthProvider],
                                                        offersPhoneRoute: Bool) -> String? {
         switch identifier {
         case "local_login_disabled":
@@ -288,7 +288,7 @@ final class LoginViewModel {
     /// a provider sign-in, so it points at the phone when the screen offers
     /// that route; elsewhere the screen's own provider is named when it
     /// offers exactly one.
-    nonisolated static func localLoginDisabledText(browserProviders: [APIv2AuthProvider],
+    nonisolated static func localLoginDisabledText(browserProviders: [KyroAuthProvider],
                                                    offersPhoneRoute: Bool = true) -> String {
         #if os(tvOS)
         return AppLanguage.string(offersPhoneRoute ? LocalizedStringResource.tvSignInErrorLocalLoginDisabled : .signInErrorPasswordOff)
@@ -296,7 +296,7 @@ final class LoginViewModel {
         switch browserProviders.count {
         case 0: return AppLanguage.string(.signInErrorPasswordOff)
         case 1:
-            return AppLanguage.string(.signInErrorPasswordOffUseProvider(SignInOptions.providerName(for: browserProviders[0])))
+            return AppLanguage.string(.signInErrorPasswordOffUseProvider(KyroSignInOptions.providerName(for: browserProviders[0])))
         default: return AppLanguage.string(.signInErrorPasswordOffUseProviderAbove)
         }
         #endif

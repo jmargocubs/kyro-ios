@@ -295,11 +295,11 @@ final class AuthService: @unchecked Sendable {
 
     /// What the login screen offers on the active server: browser providers
     /// and whether the password form shows. Never throws; nil when discovery
-    /// could not be read (see `APIv2Client.signInOptions(serverURL:)`).
-    func signInOptions() async -> SignInOptions? {
+    /// could not be read.
+    func signInOptions() async -> KyroSignInOptions? {
         let url = serverUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty else { return .passwordOnly }
-        return await apiV2Client.signInOptions(serverURL: url)
+        return await MediaServerGate.signInOptions(serverURL: url)
     }
 
     /// Whether the login screen offers "Forgot password?" on the active
@@ -308,14 +308,14 @@ final class AuthService: @unchecked Sendable {
     func passwordResetAvailable() async -> Bool? {
         let url = serverUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !url.isEmpty else { return false }
-        return await apiV2Client.passwordResetAvailable(serverURL: url)
+        return await MediaServerGate.passwordResetAvailable(serverURL: url)
     }
 
     /// Asks the active server to email a reset link to the account `login`
     /// names (`POST /api/v2/password-resets`). Succeeds whether or not an
     /// account matched.
     func requestPasswordReset(login: String) async throws {
-        try await apiV2Client.requestPasswordReset(login: login)
+        try await MediaServerGate.requestPasswordReset(login: login)
     }
 
     /// Validate a Keychain-restored account without changing the remembered
@@ -349,7 +349,7 @@ final class AuthService: @unchecked Sendable {
     /// `{}` posted to its sign-in path on the saved base URL, with no password
     /// and no bearer. The provider's network says who owns this device. The
     /// token pair is installed exactly as a password sign-in's.
-    func signInWithNetworkIdentity(_ provider: APIv2AuthProvider) async throws {
+    func signInWithNetworkIdentity(_ provider: KyroAuthProvider) async throws {
         guard let apiPath = NetworkSignIn.apiPath(of: provider) else {
             throw HTTPError.invalidURL(provider.networkSignInPath ?? "")
         }
@@ -466,8 +466,8 @@ final class AuthService: @unchecked Sendable {
 
     /// `GET /api/v2/account/me`, which a session holding a temporary
     /// password may read.
-    func currentAccount() async throws -> APIv2Account {
-        try await apiV2Client.currentUser()
+    func currentAccount() async throws -> KyroAccount {
+        try await MediaServerGate.accountMe()
     }
 
     /// The active account's limits for a new password, from the server's

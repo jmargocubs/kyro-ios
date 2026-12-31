@@ -95,7 +95,7 @@ struct RestoredSessionValidator: Sendable {
                 try await client.setupStatus(serverURL: serverURL)
             },
             accountProbe: {
-                _ = try await client.currentUser()
+                _ = try await MediaServerGate.accountMe()
             },
             identityReader: {
                 await tokenStore.refreshAccountIdentity()

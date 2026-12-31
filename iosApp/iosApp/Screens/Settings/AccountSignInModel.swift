@@ -19,10 +19,10 @@ final class AccountSignInModel {
             case network
         }
 
-        let provider: APIv2AuthProvider
+        let provider: KyroAuthProvider
         let method: Method
         var id: String { provider.id }
-        var name: String { SignInOptions.providerName(for: provider) }
+        var name: String { KyroSignInOptions.providerName(for: provider) }
     }
 
     /// What the directory connect form sends besides the local password.
@@ -50,12 +50,12 @@ final class AccountSignInModel {
 
     private let api: APIv2Client
     private let tokenStore: TokenStore
-    private let link: @Sendable (APIv2AuthProvider, String) async throws -> Void
+    private let link: @Sendable (KyroAuthProvider, String) async throws -> Void
 
     init(
         api: APIv2Client,
         tokenStore: TokenStore,
-        link: @escaping @Sendable (APIv2AuthProvider, String) async throws -> Void
+        link: @escaping @Sendable (KyroAuthProvider, String) async throws -> Void
     ) {
         self.api = api
         self.tokenStore = tokenStore
@@ -102,9 +102,15 @@ final class AccountSignInModel {
         } catch {
             errorMessage = Self.message(for: error, action: .load)
         }
-        connectable = Self.connectable(providers: providers?.items ?? [], oauth: oauth,
+        let kyroProviders = (providers?.items ?? []).map(SiloDomainMapping.authProvider(from:))
+        let kyroOAuth = SiloDomainMapping.oauthCapabilities(from: oauth)
+        connectable = Self.connectable(
+            providers: kyroProviders,
+            oauth: kyroOAuth,
             credentialsLinking: capabilities.supportsCredentialsLinking,
-            networkLinking: capabilities.supportsNetworkSignIn, linked: identities)
+            networkLinking: capabilities.supportsNetworkSignIn,
+            linked: identities
+        )
         networkLinkKeepsPassword = capabilities.keepsPasswordOnNetworkLink
         // Last, so the entry never shows before the state it leads to.
         isSupported = true
@@ -117,15 +123,19 @@ final class AccountSignInModel {
     /// `network_sign_in`. Servers without them list nothing to connect.
     /// Discovery lists a network provider only over its own network, so it
     /// is offered only while this device reaches the server that way.
-    nonisolated static func connectable(providers: [APIv2AuthProvider], oauth: APIv2OAuthCapabilities?,
-                                        credentialsLinking: Bool, networkLinking: Bool = false,
-                                        linked: [APIv2AccountIdentity]) -> [Connectable] {
+    nonisolated static func connectable(
+        providers: [KyroAuthProvider],
+        oauth: KyroOAuthCapabilities?,
+        credentialsLinking: Bool,
+        networkLinking: Bool = false,
+        linked: [APIv2AccountIdentity]
+    ) -> [Connectable] {
         let linkedInstallations = Set(linked.map(\.installationId))
         return providers.compactMap { provider in
             guard let installation = provider.installationId, !linkedInstallations.contains(installation) else {
                 return nil
             }
-            if provider.isOAuth, oauth?.supportsLinking == true, SignInOptions.nativeStart(of: provider) != nil {
+            if provider.isOAuth, oauth?.supportsLinking == true, KyroSignInOptions.nativeStart(of: provider) != nil {
                 return Connectable(provider: provider, method: .browser)
             }
             if provider.isCredentials, credentialsLinking {
@@ -170,7 +180,7 @@ final class AccountSignInModel {
     /// the password alone for a network provider. Closing the browser sheet
     /// is not an error.
     @discardableResult
-    func connect(_ provider: APIv2AuthProvider, password: String,
+    func connect(_ provider: KyroAuthProvider, password: String,
                  directory: DirectoryCredentials? = nil) async -> Bool {
         guard !isBusy else { return false }
         guard !password.isEmpty else {
@@ -180,7 +190,7 @@ final class AccountSignInModel {
         if provider.isCredentials {
             guard let directory, !directory.username.trimmingCharacters(in: .whitespaces).isEmpty,
                   !directory.password.isEmpty else {
-                errorMessage = AppLanguage.string(.settingsSignInEnterDirectoryCredentials(AppLanguage.isolated(SignInOptions.providerName(for: provider))))
+                errorMessage = AppLanguage.string(.settingsSignInEnterDirectoryCredentials(AppLanguage.isolated(KyroSignInOptions.providerName(for: provider))))
                 return false
             }
         }
@@ -196,7 +206,7 @@ final class AccountSignInModel {
             } else {
                 try await link(provider, password)
             }
-            resultMessage = .settingsSignInConnectedTo(SignInOptions.providerName(for: provider))
+            resultMessage = .settingsSignInConnectedTo(KyroSignInOptions.providerName(for: provider))
             await load()
             return true
         } catch ExternalSignInError.canceled {
@@ -211,7 +221,7 @@ final class AccountSignInModel {
         }
     }
 
-    private func linkDirectory(_ provider: APIv2AuthProvider, password: String,
+    private func linkDirectory(_ provider: KyroAuthProvider, password: String,
                                directory: DirectoryCredentials) async throws {
         guard let installationId = provider.installationId,
               let account = await tokenStore.refreshAccountIdentity() else {
@@ -225,7 +235,7 @@ final class AccountSignInModel {
 
     /// Links the network identity of this device. The server asks the
     /// provider who owns the device that sent the request.
-    private func linkNetwork(_ provider: APIv2AuthProvider, password: String) async throws {
+    private func linkNetwork(_ provider: KyroAuthProvider, password: String) async throws {
         guard let installationId = provider.installationId,
               let account = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured

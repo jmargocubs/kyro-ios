@@ -101,6 +101,39 @@ enum MediaServerGate {
         try await client.deviceLoginCapability(expectedAccount: expectedAccount)
     }
 
+    @MainActor
+    static func signInOptions(serverURL: String) async -> KyroSignInOptions? {
+        await client.signInOptions(serverURL: serverURL)
+    }
+
+    @MainActor
+    static func passwordResetAvailable(serverURL: String) async -> Bool? {
+        await client.passwordResetAvailable(serverURL: serverURL)
+    }
+
+    @MainActor
+    static func requestPasswordReset(login: String) async throws {
+        try await client.requestPasswordReset(login: login)
+    }
+
+    @MainActor
+    static func completeOAuthLogin(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        try await client.completeOAuthLogin(
+            code: code,
+            codeVerifier: codeVerifier,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func accountMe() async throws -> KyroAccount {
+        try await client.accountMe()
+    }
+
     // MARK: Library / browse / search
 
     @MainActor
@@ -433,8 +466,9 @@ enum MediaServerGate {
     }
 
     @MainActor
-    static func currentUser() async throws -> UserInfo {
-        try await client.currentUser()
+    /// Transitional: account/me as Kyro (replaces `UserInfo` gate).
+    static func currentUser() async throws -> KyroAccount {
+        try await client.accountMe()
     }
 
     /// Artwork size query entries for image-bearing reads.

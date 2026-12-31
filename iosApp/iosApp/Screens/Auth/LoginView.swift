@@ -80,7 +80,7 @@ struct LoginView: View {
         .confirmationDialog(.signInDifferentAccount, isPresented: $choosesProviderForAccountSwitch,
                             titleVisibility: .visible) {
             ForEach(viewModel.browserProviders, id: \.id) { provider in
-                Button(SignInOptions.buttonTitle(for: provider)) { signIn(with: provider, choosingAccount: true) }
+                Button(KyroSignInOptions.buttonTitle(for: provider)) { signIn(with: provider, choosingAccount: true) }
             }
             Button(.commonCancel, role: .cancel) {}
         }
@@ -257,9 +257,9 @@ struct LoginView: View {
                         Text(.signInProviderWaiting)
                     } else {
                         MarqueeProviderLabel(
-                            title: SignInOptions.buttonTitle(for: provider),
-                            name: SignInOptions.providerName(for: provider),
-                            iconURL: SignInOptions.iconURL(for: provider, serverURL: server.serverURL)
+                            title: KyroSignInOptions.buttonTitle(for: provider),
+                            name: KyroSignInOptions.providerName(for: provider),
+                            iconURL: KyroSignInOptions.iconURL(for: provider, serverURL: server.serverURL)
                         )
                     }
                 }
@@ -392,13 +392,13 @@ struct LoginView: View {
         }
     }
 
-    private func signInWithNetworkIdentity(_ provider: APIv2AuthProvider) {
+    private func signInWithNetworkIdentity(_ provider: KyroAuthProvider) {
         guard !viewModel.isBusy else { return }
         focusedField = nil
         Task { await viewModel.signInWithNetworkIdentity(provider, router: router) }
     }
 
-    private func signIn(with provider: APIv2AuthProvider, choosingAccount: Bool = false) {
+    private func signIn(with provider: KyroAuthProvider, choosingAccount: Bool = false) {
         guard !viewModel.isBusy else { return }
         focusedField = nil
         Task { await viewModel.signIn(with: provider, router: router, choosingAccount: choosingAccount) }

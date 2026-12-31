@@ -39,11 +39,13 @@ final class NetworkSignInTests: XCTestCase {
 
     private static func network(
         name: String = "Tailscale", path: String? = apiPath,
-        identity: APIv2AuthProviderNetworkIdentity? = APIv2AuthProviderNetworkIdentity(
+        identity: KyroAuthProviderNetworkIdentity? = KyroAuthProviderNetworkIdentity(
             displayName: "Alice Example", username: "alice@example.test")
-    ) -> APIv2AuthProvider {
-        APIv2AuthProvider(id: "plugin:5:tailscale", displayName: name, mode: "network", default: false,
-            installationId: "5", networkSignInPath: path, networkIdentity: identity)
+    ) -> KyroAuthProvider {
+        KyroAuthProvider(
+            id: "plugin:5:tailscale", displayName: name, mode: "network", isDefault: false,
+            installationId: "5", networkSignInPath: path, networkIdentity: identity
+        )
     }
 
     private static func problem(_ id: String, _ status: Int, at location: String? = nil) -> Error {
@@ -70,43 +72,44 @@ final class NetworkSignInTests: XCTestCase {
         XCTAssertEqual(network.networkIdentity?.displayName, "Alice Example")
         XCTAssertEqual(network.networkIdentity?.username, "alice@example.test")
 
-        let options = SignInOptions(providers: providers,
+        let options = SiloDomainMapping.signInOptions(
+            providers: providers,
             oauth: try decode(APIv2OAuthCapabilities.self, "get_oauth_handshake_capabilities_ok"))
         XCTAssertEqual(options.networkProviders.map(\.id), ["plugin:5:tailscale"])
         XCTAssertEqual(options.browserProviders.map(\.id), ["plugin-3"], "the network provider is no browser provider")
         XCTAssertTrue(options.showsPasswordForm, "the password form stays")
         XCTAssertTrue(TVSignInPresentation.offersPassword(options), "the TV keeps its password option")
-        XCTAssertNil(TVSignInPresentation.phoneHint(SignInOptions(browserProviders: [], acceptsPasswords: true,
+        XCTAssertNil(TVSignInPresentation.phoneHint(KyroSignInOptions(browserProviders: [], acceptsPasswords: true,
             supportsSelectAccount: false, oauthProviders: [], networkProviders: [network])),
             "a network provider is not a single sign-on account without a password")
 
         // The network provider never decides whether passwords are taken,
         // and it is a way in when they are not.
-        let networkOnly = SignInOptions(providers: APIv2AuthProviders(items: [network], passwordLogin: false), oauth: nil)
+        let networkOnly = KyroSignInOptions(providers: [network], passwordLogin: false, oauth: nil)
         XCTAssertFalse(networkOnly.showsPasswordForm)
         XCTAssertFalse(networkOnly.offersNoSignIn)
         XCTAssertEqual(networkOnly.networkProviders, [network])
 
         // The fixture as the server sends it off the provider's network: no
         // network provider, nothing to continue with.
-        let offOverlay = SignInOptions(providers: try decode(APIv2AuthProviders.self, "list_auth_providers_ok"), oauth: nil)
+        let offOverlay = SiloDomainMapping.signInOptions(providers: try decode(APIv2AuthProviders.self, "list_auth_providers_ok"), oauth: nil)
         XCTAssertTrue(offOverlay.networkProviders.isEmpty)
-        XCTAssertTrue(SignInOptions.passwordOnly.networkProviders.isEmpty)
+        XCTAssertTrue(KyroSignInOptions.passwordOnly.networkProviders.isEmpty)
     }
 
     /// A TV with no device sign-in on a server that takes no password shows
     /// "Continue as …" alone, never a password form the server refuses.
     func testTVShowsOnlyTheNetworkSignInWhenItIsTheOnlyWayIn() {
         let network = Self.network()
-        let networkOnly = SignInOptions(providers: APIv2AuthProviders(items: [network], passwordLogin: false), oauth: nil)
+        let networkOnly = KyroSignInOptions(providers: [network], passwordLogin: false, oauth: nil)
         XCTAssertTrue(TVSignInPresentation.offersOnlyNetworkSignIn(networkOnly, deviceSignIn: false))
         XCTAssertFalse(TVSignInPresentation.offersOnlyNetworkSignIn(networkOnly, deviceSignIn: true),
             "the code screen leads instead")
 
-        let withPasswords = SignInOptions(providers: APIv2AuthProviders(items: [network], passwordLogin: true), oauth: nil)
+        let withPasswords = KyroSignInOptions(providers: [network], passwordLogin: true, oauth: nil)
         XCTAssertFalse(TVSignInPresentation.offersOnlyNetworkSignIn(withPasswords, deviceSignIn: false),
             "the password form stays under the button")
-        let noNetwork = SignInOptions(providers: APIv2AuthProviders(items: [], passwordLogin: false), oauth: nil)
+        let noNetwork = KyroSignInOptions(providers: [], passwordLogin: false, oauth: nil)
         XCTAssertFalse(TVSignInPresentation.offersOnlyNetworkSignIn(noNetwork, deviceSignIn: false))
         XCTAssertFalse(TVSignInPresentation.offersOnlyNetworkSignIn(nil, deviceSignIn: false),
             "unknown discovery keeps the form")
@@ -128,7 +131,7 @@ final class NetworkSignInTests: XCTestCase {
                          "/api/v2/auth/oauth/5/native/start", "/api/v2/auth/login"] {
             XCTAssertNil(NetworkSignIn.apiPath(of: Self.network(path: unusable)), unusable ?? "nil")
         }
-        let oauth = APIv2AuthProvider(id: "plugin:5:tailscale", displayName: "Tailscale", mode: "oauth", default: false,
+        let oauth = KyroAuthProvider(id: "plugin:5:tailscale", displayName: "Tailscale", mode: "oauth", isDefault: false,
             installationId: "5", networkSignInPath: Self.apiPath)
         XCTAssertNil(NetworkSignIn.apiPath(of: oauth), "only a network provider signs in this way")
 
@@ -146,11 +149,11 @@ final class NetworkSignInTests: XCTestCase {
         XCTAssertEqual(NetworkSignIn.viaLine(for: alice), "via Tailscale")
         XCTAssertEqual(NetworkSignIn.accessibilityLabel(for: alice), "Continue as Alice Example, via Tailscale")
 
-        let usernameOnly = Self.network(identity: APIv2AuthProviderNetworkIdentity(displayName: "  ", username: "alice@example.test"))
+        let usernameOnly = Self.network(identity: KyroAuthProviderNetworkIdentity(displayName: "  ", username: "alice@example.test"))
         XCTAssertEqual(NetworkSignIn.buttonTitle(for: usernameOnly), "Continue as alice@example.test")
 
         let nameless = Self.network(name: "Sign in with Tailscale",
-            identity: APIv2AuthProviderNetworkIdentity(displayName: "", username: ""))
+            identity: KyroAuthProviderNetworkIdentity(displayName: "", username: ""))
         XCTAssertEqual(NetworkSignIn.buttonTitle(for: nameless), "Continue with Tailscale")
         XCTAssertNil(NetworkSignIn.viaLine(for: nameless), "the button already names the provider")
         XCTAssertEqual(NetworkSignIn.accessibilityLabel(for: nameless), "Continue with Tailscale")
@@ -311,7 +314,7 @@ final class NetworkSignInTests: XCTestCase {
         XCTAssertFalse(older.supportsNetworkSignIn, "absent from servers that predate it")
 
         let network = Self.network()
-        let local = APIv2AuthProvider(id: "local", displayName: "Local", mode: "credentials", default: true)
+        let local = KyroAuthProvider(id: "local", displayName: "Local", mode: "credentials", isDefault: true)
         let offered = AccountSignInModel.connectable(providers: [local, network], oauth: nil, credentialsLinking: false,
             networkLinking: true, linked: [])
         XCTAssertEqual(offered.map(\.id), [network.id])
@@ -327,8 +330,7 @@ final class NetworkSignInTests: XCTestCase {
         // A provider the login screen would drop for its path is never
         // offered: the connection would give no way to sign in on this app.
         for unusable in [nil, "/api/v2/auth/network/abc/sign-in", "https://evil.example/api/v2/auth/network/5/sign-in"] {
-            XCTAssertTrue(SignInOptions(providers: APIv2AuthProviders(items: [Self.network(path: unusable)],
-                passwordLogin: true), oauth: nil).networkProviders.isEmpty, unusable ?? "nil")
+            XCTAssertTrue(KyroSignInOptions(providers: [Self.network(path: unusable)], passwordLogin: true, oauth: nil).networkProviders.isEmpty, unusable ?? "nil")
             XCTAssertTrue(AccountSignInModel.connectable(providers: [Self.network(path: unusable)], oauth: nil,
                 credentialsLinking: false, networkLinking: true, linked: []).isEmpty, unusable ?? "nil")
         }

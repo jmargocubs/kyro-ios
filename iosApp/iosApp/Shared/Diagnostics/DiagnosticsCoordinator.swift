@@ -452,7 +452,7 @@ actor DiagnosticsCoordinator {
         }
 
         async let statusRequest = siloAPI.apiV2Client.diagnosticsCapabilities()
-        async let userRequest = SiloCatalogTransport.shared.currentUser()
+        async let userRequest = MediaServerGate.accountMe()
         let (status, user) = try await (statusRequest, userRequest)
         // Re-check the *stable* identity after the awaits: the active server
         // registry id plus the freshly fetched account user id. Comparing
@@ -467,7 +467,8 @@ actor DiagnosticsCoordinator {
               let accessTokenFingerprint = await Self.currentAccessTokenFingerprint() else {
             throw DiagnosticsCoordinatorError.identityChanged
         }
-        guard let accountUserID = user.id, !accountUserID.isEmpty else {
+        let accountUserID = user.id
+        guard !accountUserID.isEmpty else {
             throw DiagnosticsCoordinatorError.missingAccountUserID
         }
         guard let binding = DiagnosticsBinding.selfHosted(
@@ -523,7 +524,7 @@ actor DiagnosticsCoordinator {
         }
 
         async let capabilitiesRequest = hostedAPI.capabilities()
-        async let currentUserRequest = SiloCatalogTransport.shared.currentUser()
+        async let currentUserRequest = MediaServerGate.accountMe()
         let (capabilities, user) = try await (capabilitiesRequest, currentUserRequest)
         guard statusRefreshEpoch.isCurrent(requestGeneration, destination: .hosted),
               requestServerRegistryID == ServerRegistry.activeServerIDSnapshot,
@@ -535,7 +536,8 @@ actor DiagnosticsCoordinator {
               let accessTokenFingerprint = await Self.currentAccessTokenFingerprint() else {
             throw DiagnosticsCoordinatorError.identityChanged
         }
-        guard let accountUserID = user.id, !accountUserID.isEmpty else {
+        let accountUserID = user.id
+        guard !accountUserID.isEmpty else {
             throw DiagnosticsCoordinatorError.missingAccountUserID
         }
 
@@ -1669,15 +1671,15 @@ actor DiagnosticsCoordinator {
         }
         let serverRegistryID = requestCredentialIdentity.serverId
 
-        if let user = try? await SiloCatalogTransport.shared.currentUser(),
+        if let user = try? await MediaServerGate.accountMe(),
            Self.hostedCredentialIdentityMatches(
                expected: requestCredentialIdentity,
                current: await TokenStore.shared.refreshAccountIdentity(),
                serverRegistryID: ServerRegistry.activeServerIDSnapshot
            ),
-           let accessTokenFingerprint = await Self.currentAccessTokenFingerprint(),
-           let accountUserID = user.id,
-           !accountUserID.isEmpty {
+           let accessTokenFingerprint = await Self.currentAccessTokenFingerprint() {
+            let accountUserID = user.id
+            guard !accountUserID.isEmpty else { return nil }
             let snapshot = Self.hostedPersistentCaptureFallbackSnapshot(
                 serverRegistryID: serverRegistryID,
                 accountUserID: accountUserID,

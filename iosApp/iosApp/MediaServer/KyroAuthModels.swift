@@ -99,3 +99,186 @@ struct KyroDeviceLoginCapability: Equatable, Sendable {
             && protocolVersions.contains(protocolVersion)
     }
 }
+
+// MARK: - Provider discovery / sign-in options
+
+/// Who a network provider says owns this device (display only; authorizes nothing).
+struct KyroAuthProviderNetworkIdentity: Hashable, Sendable {
+    var displayName: String?
+    var username: String?
+
+    /// Display name, else username. Nil when both are empty.
+    var name: String? {
+        for value in [displayName, username] {
+            if let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return nil
+    }
+}
+
+/// One entry of `GET /api/v2/auth/providers` as the app presents it.
+struct KyroAuthProvider: Hashable, Sendable, Identifiable {
+    var id: String
+    var displayName: String
+    /// `credentials`, `oauth`, or `network`. Other modes are ignored at mapping.
+    var mode: String
+    var isDefault: Bool
+    var iconURLString: String?
+    var installationId: String?
+    var nativeStartPath: String?
+    var networkSignInPath: String?
+    var networkIdentity: KyroAuthProviderNetworkIdentity?
+
+    var isOAuth: Bool { mode == "oauth" }
+    var isCredentials: Bool { mode == "credentials" }
+    var isNetwork: Bool { mode == "network" }
+}
+
+/// OAuth handshake flags from `GET /api/v2/auth/oauth/capabilities`.
+struct KyroOAuthCapabilities: Equatable, Sendable {
+    var state: String
+    var native: Bool?
+    var linking: Bool?
+    var selectAccount: Bool?
+
+    var supportsNative: Bool { state == "available" && native == true }
+    var supportsLinking: Bool { supportsNative && linking == true }
+    var supportsSelectAccount: Bool { state == "available" && selectAccount == true }
+}
+
+/// What the sign-in screens offer for one server (provider discovery + OAuth doc).
+struct KyroSignInOptions: Equatable, Sendable {
+    /// Providers an app can sign in with through the system browser.
+    let browserProviders: [KyroAuthProvider]
+    /// Whether discovery says a password sign-in can succeed.
+    let acceptsPasswords: Bool
+    /// Whether a browser sign-in can ask the provider to choose another account.
+    let supportsSelectAccount: Bool
+    /// Every OAuth provider discovery lists (TV names them beside the password form).
+    let oauthProviders: [KyroAuthProvider]
+    /// Network providers with a usable sign-in path ("Continue as …").
+    let networkProviders: [KyroAuthProvider]
+
+    var showsPasswordForm: Bool { acceptsPasswords }
+
+    var offersNoSignIn: Bool {
+        !acceptsPasswords && browserProviders.isEmpty && networkProviders.isEmpty
+    }
+
+    /// Pre-discovery servers: password form only.
+    static let passwordOnly = KyroSignInOptions(
+        browserProviders: [],
+        acceptsPasswords: true,
+        supportsSelectAccount: false,
+        oauthProviders: [],
+        networkProviders: []
+    )
+
+    init(
+        browserProviders: [KyroAuthProvider],
+        acceptsPasswords: Bool,
+        supportsSelectAccount: Bool,
+        oauthProviders: [KyroAuthProvider]? = nil,
+        networkProviders: [KyroAuthProvider] = []
+    ) {
+        self.browserProviders = browserProviders
+        self.acceptsPasswords = acceptsPasswords
+        self.supportsSelectAccount = supportsSelectAccount
+        self.oauthProviders = oauthProviders ?? browserProviders
+        self.networkProviders = networkProviders
+    }
+
+    /// Built from mapped provider list + OAuth capability (same rules as the wire discovery).
+    init(providers: [KyroAuthProvider]?, passwordLogin: Bool?, oauth: KyroOAuthCapabilities?) {
+        guard let providers else {
+            self = .passwordOnly
+            return
+        }
+        let native = oauth?.supportsNative == true
+        browserProviders = native
+            ? providers.filter { $0.isOAuth && Self.nativeStart(of: $0) != nil }
+            : []
+        acceptsPasswords = passwordLogin ?? true
+        supportsSelectAccount = native && oauth?.supportsSelectAccount == true
+        oauthProviders = providers.filter(\.isOAuth)
+        networkProviders = providers.filter {
+            $0.isNetwork && NetworkSignIn.apiPath(of: $0) != nil
+        }
+    }
+
+    /// Native OAuth start relative to a server's base URL.
+    struct NativeStart: Equatable, Sendable {
+        let apiPath: String
+        let queryItems: [URLQueryItem]
+    }
+
+    static func nativeStart(of provider: KyroAuthProvider) -> NativeStart? {
+        ServerAuthPath.relative(provider.nativeStartPath, suffix: ServerAuthPath.nativeStart, allowsQuery: true)
+            .map { NativeStart(apiPath: $0.apiPath, queryItems: $0.queryItems) }
+    }
+
+    static func buttonTitle(for provider: KyroAuthProvider) -> String {
+        let name = provider.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "Sign in with single sign-on" }
+        let lowered = name.lowercased()
+        if ["sign in", "log in", "login", "continue with"].contains(where: { lowered.hasPrefix($0) }) {
+            return name
+        }
+        return "Sign in with \(name)"
+    }
+
+    static func providerName(for provider: KyroAuthProvider) -> String {
+        let name = provider.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["sign in with ", "log in with ", "login with ", "continue with "]
+        where name.lowercased().hasPrefix(prefix) {
+            let rest = String(name.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+            if !rest.isEmpty { return rest }
+        }
+        return name.isEmpty ? "single sign-on" : name
+    }
+
+    static func iconURL(for provider: KyroAuthProvider, serverURL: String) -> URL? {
+        guard let raw = provider.iconURLString?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        let resolved: URL?
+        if raw.hasPrefix("/") && !raw.hasPrefix("//") {
+            resolved = URL(string: ServerRegistry.normalize(url: serverURL) + raw)
+        } else {
+            resolved = URL(string: raw)
+        }
+        guard let resolved, let scheme = resolved.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return resolved
+    }
+}
+
+/// Login screen discovery state for the active server.
+enum KyroSignInDiscovery: Equatable, Sendable {
+    case loading
+    case failed
+    case loaded(KyroSignInOptions)
+
+    var options: KyroSignInOptions? {
+        if case .loaded(let options) = self { return options }
+        return nil
+    }
+}
+
+// MARK: - Account / me
+
+/// `GET /api/v2/account/me` as the app uses it.
+struct KyroAccount: Hashable, Sendable {
+    var id: String
+    var username: String
+    var email: String?
+    /// Wire role string (`admin`, `user`, …).
+    var role: String
+    var permissions: [String]?
+    var downloadAllowed: Bool
+    /// Temporary password an administrator set; absent on older servers.
+    var passwordChangeRequired: Bool?
+
+    var isAdmin: Bool { role.lowercased() == "admin" }
+}

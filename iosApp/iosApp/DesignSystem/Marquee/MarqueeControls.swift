@@ -578,7 +578,7 @@ struct MarqueeServerChipLabel: View {
 
 /// One server-provided sign-in method, labeled the way Android labels it.
 struct MarqueeProviderLabel: View {
-    /// The whole label ("Sign in with Keycloak"); see `SignInOptions.buttonTitle`.
+    /// The whole label ("Sign in with Keycloak"); see `KyroSignInOptions.buttonTitle`.
     let title: String
     /// The provider's name, for the lettered mark when it has no icon.
     let name: String
@@ -617,12 +617,12 @@ struct MarqueeNetworkSignInLabel: View {
     }
 
     /// The label for a discovered network provider on the server at `serverURL`.
-    init(provider: APIv2AuthProvider, serverURL: String) {
+    init(provider: KyroAuthProvider, serverURL: String) {
         self.init(
             title: NetworkSignIn.buttonTitle(for: provider),
             via: NetworkSignIn.viaLine(for: provider),
-            name: SignInOptions.providerName(for: provider),
-            iconURL: SignInOptions.iconURL(for: provider, serverURL: serverURL)
+            name: KyroSignInOptions.providerName(for: provider),
+            iconURL: KyroSignInOptions.iconURL(for: provider, serverURL: serverURL)
         )
     }
 

@@ -37,35 +37,6 @@ extension APIv2Client {
         }
     }
 
-    /// Discovery and the handshake document read together. A document the
-    /// server does not serve (a 404 from a server that predates it) degrades
-    /// to what older servers offer: password only, no browser providers.
-    /// Nil when either read failed for any other reason (network, server
-    /// fault), so the screen can say so and retry instead of guessing.
-    func signInOptions(serverURL: String) async -> SignInOptions? {
-        async let providers = Self.discoveryRead { try await authProviders(serverURL: serverURL) }
-        async let oauth = Self.discoveryRead { try await oauthCapabilities(serverURL: serverURL) }
-        guard case .success(let providersValue) = await providers,
-              case .success(let oauthValue) = await oauth else { return nil }
-        return SignInOptions(providers: providersValue, oauth: oauthValue)
-    }
-
-    /// A discovery document, nil when the server does not serve it, or the
-    /// failure.
-    private static func discoveryRead<T: Sendable>(_ read: () async throws -> T) async -> Result<T?, Error> {
-        do {
-            return .success(try await read())
-        } catch APIv2Error.serverUpdateRequired {
-            return .success(nil)
-        } catch APIv2Error.httpStatus(404) {
-            return .success(nil)
-        } catch APIv2Error.problem(let problem) where problem.status == 404 {
-            return .success(nil)
-        } catch {
-            return .failure(error)
-        }
-    }
-
     // MARK: Native completion (public, single dispatch)
 
     /// `completeOAuthLogin` with the PKCE verifier of the native start.

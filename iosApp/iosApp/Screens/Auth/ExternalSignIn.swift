@@ -103,7 +103,7 @@ enum NativeSignIn {
     /// base. `start` comes from `native_start_path`; anything before its
     /// API path is dropped, so the URL is always under the saved base's
     /// origin and path prefix. Nil when either is malformed.
-    static func startURL(_ start: SignInOptions.NativeStart, onServer serverURL: String) -> URL? {
+    static func startURL(_ start: KyroSignInOptions.NativeStart, onServer serverURL: String) -> URL? {
         guard let baseURL = URL(string: ServerRegistry.normalize(url: serverURL)),
               let savedOrigin = origin(of: baseURL),
               var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
@@ -312,12 +312,14 @@ protocol WebAuthenticationRunning: AnyObject, Sendable {
 /// it; nothing about the saved server changes because of a sign-in.
 final class ExternalSignInService: Sendable {
     /// Installs the session a code opened for the saved server.
-    typealias InstallSession = @Sendable (APIv2OAuthCompletion, RefreshAccountIdentity) async throws -> Void
+    typealias InstallSession = @Sendable (KyroLoginTokens, RefreshAccountIdentity) async throws -> Void
+    typealias CompleteOAuthLogin = @Sendable (String, String, RefreshAccountIdentity) async throws -> KyroLoginTokens
 
     private let api: APIv2Client
     private let tokenStore: TokenStore
     private let runner: WebAuthenticationRunning
     private let verifiedServerId: @Sendable () async -> String?
+    private let completeOAuthLogin: CompleteOAuthLogin
     private let installSession: InstallSession
     private let randomToken: @Sendable () -> String
 
@@ -326,6 +328,13 @@ final class ExternalSignInService: Sendable {
         tokenStore: TokenStore,
         runner: WebAuthenticationRunning,
         verifiedServerId: @escaping @Sendable () async -> String?,
+        completeOAuthLogin: @escaping CompleteOAuthLogin = { code, verifier, expected in
+            try await MediaServerGate.completeOAuthLogin(
+                code: code,
+                codeVerifier: verifier,
+                expectedAccount: expected
+            )
+        },
         installSession: @escaping InstallSession,
         randomToken: @escaping @Sendable () -> String = { NativeSignInPKCE.randomToken() }
     ) {
@@ -333,6 +342,7 @@ final class ExternalSignInService: Sendable {
         self.tokenStore = tokenStore
         self.runner = runner
         self.verifiedServerId = verifiedServerId
+        self.completeOAuthLogin = completeOAuthLogin
         self.installSession = installSession
         self.randomToken = randomToken
     }
@@ -341,17 +351,16 @@ final class ExternalSignInService: Sendable {
     /// `selectAccount` asks the provider to let the person choose another
     /// provider account (`prompt=select_account`); send it only to a server
     /// that advertises `select_account`.
-    func signIn(with provider: APIv2AuthProvider, selectAccount: Bool = false) async throws {
+    func signIn(with provider: KyroAuthProvider, selectAccount: Bool = false) async throws {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured
         }
         let (target, serverId) = try await flowPrerequisites(provider: provider, serverURL: expectedAccount.serverURL)
         let flow = try await runFlow(target: target, serverId: serverId, linkTicket: nil,
             prompt: selectAccount ? NativeSignInPKCE.selectAccountPrompt : nil)
-        let tokens: APIv2OAuthCompletion
+        let tokens: KyroLoginTokens
         do {
-            tokens = try await api.completeOAuthLogin(code: flow.code, codeVerifier: flow.verifier,
-                expectedAccount: expectedAccount)
+            tokens = try await completeOAuthLogin(flow.code, flow.verifier, expectedAccount)
         } catch {
             throw ExternalSignInError.completionError(error)
         }
@@ -361,7 +370,7 @@ final class ExternalSignInService: Sendable {
     /// Links `provider` to the signed-in account: the local password buys a
     /// link ticket, the browser flow runs with it, and the app confirms the
     /// resulting code with its verifier under its own bearer.
-    func link(provider: APIv2AuthProvider, password: String) async throws {
+    func link(provider: KyroAuthProvider, password: String) async throws {
         guard let installationId = provider.installationId else { throw ExternalSignInError.invalidStartURL }
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured
@@ -390,8 +399,8 @@ final class ExternalSignInService: Sendable {
     /// saved base's origin it must come back with as `iss`.
     private typealias StartTarget = (url: URL, issuer: String)
 
-    private static func startURL(of provider: APIv2AuthProvider, serverURL: String) -> StartTarget? {
-        guard let start = SignInOptions.nativeStart(of: provider),
+    private static func startURL(of provider: KyroAuthProvider, serverURL: String) -> StartTarget? {
+        guard let start = KyroSignInOptions.nativeStart(of: provider),
               let url = NativeSignIn.startURL(start, onServer: serverURL),
               let issuer = NativeSignIn.origin(ofServerURL: serverURL) else { return nil }
         return (url, issuer)
@@ -399,7 +408,7 @@ final class ExternalSignInService: Sendable {
 
     /// What a browser flow needs before anything is spent on it: the start
     /// on the saved base and the saved server's verified identity.
-    private func flowPrerequisites(provider: APIv2AuthProvider,
+    private func flowPrerequisites(provider: KyroAuthProvider,
                                    serverURL: String) async throws -> (target: StartTarget, serverId: String) {
         guard let target = Self.startURL(of: provider, serverURL: serverURL) else {
             throw ExternalSignInError.invalidStartURL

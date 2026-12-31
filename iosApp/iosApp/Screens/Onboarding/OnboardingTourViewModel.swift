@@ -32,7 +32,7 @@ extension SiloAPI: OnboardingTourAPI {
     }
 
     nonisolated func currentAccountId() async throws -> String {
-        try await apiV2Client.currentUser().id
+        try await MediaServerGate.accountMe().id
     }
 
     nonisolated func updateProfile(profileId: String, body: UpdateProfileBody) async throws {

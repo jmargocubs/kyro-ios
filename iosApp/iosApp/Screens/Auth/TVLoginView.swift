@@ -455,7 +455,7 @@ struct TVLoginView: View {
 
     /// The network provider discovery lists for this TV (at most one is
     /// enabled on a server), when the request came through its network.
-    private var networkProvider: APIv2AuthProvider? { loginVM.networkProviders.first }
+    private var networkProvider: KyroAuthProvider? { loginVM.networkProviders.first }
 
     /// No code and no password on this server: "Continue as …" stands alone.
     private var offersOnlyNetworkSignIn: Bool {
@@ -465,7 +465,7 @@ struct TVLoginView: View {
 
     /// "Continue as <owner>" over "via <provider>", and the refusal under it.
     /// Not disabled while it runs: on TV a disabled button loses focus.
-    private func networkSignInButton(_ provider: APIv2AuthProvider) -> some View {
+    private func networkSignInButton(_ provider: KyroAuthProvider) -> some View {
         let inFlight = isSubmittingNetwork || loginVM.providerInFlight == provider.id
         return VStack(alignment: .leading, spacing: 14) {
             Button {
@@ -512,7 +512,7 @@ struct TVLoginView: View {
                 Text(.tvSignInNetworkNoCodeTitle)
                     .font(.system(size: 40, weight: .bold))
                     .padding(.top, 34)
-                Text(networkProvider.map { LocalizedStringResource.tvSignInAppleTvNoCodeBody(server.serverName, SignInOptions.providerName(for: $0)) }
+                Text(networkProvider.map { LocalizedStringResource.tvSignInAppleTvNoCodeBody(server.serverName, KyroSignInOptions.providerName(for: $0)) }
                     ?? .tvSignInAppleTvNoCodeBodyGeneric(server.serverName))
                     .font(.system(size: 24))
                     .foregroundStyle(Color.kyroOnSurface.opacity(0.62))
@@ -630,7 +630,7 @@ struct TVLoginView: View {
     /// phone approval and the network sign-in never both install a session.
     /// Success withdraws the code; a refusal shows under the button and the
     /// code keeps renewing.
-    private func continueWithNetworkIdentity(_ provider: APIv2AuthProvider) {
+    private func continueWithNetworkIdentity(_ provider: KyroAuthProvider) {
         guard !loginVM.isBusy, !isSubmittingPassword, !isSubmittingNetwork else { return }
         isSubmittingNetwork = true
         Task {

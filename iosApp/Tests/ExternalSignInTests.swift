@@ -35,13 +35,17 @@ final class ExternalSignInTests: XCTestCase {
     private static func provider(
         id: String = "plugin:3:oidc", name: String = "Example SSO", mode: String = "oauth",
         installation: String? = "3", startPath: String? = ExternalSignInTests.startPath
-    ) -> APIv2AuthProvider {
-        APIv2AuthProvider(id: id, displayName: name, mode: mode, default: false,
-            iconUrl: nil, installationId: installation, nativeStartPath: startPath)
+    ) -> KyroAuthProvider {
+        KyroAuthProvider(
+            id: id, displayName: name, mode: mode, isDefault: false,
+            iconURLString: nil, installationId: installation, nativeStartPath: startPath
+        )
     }
 
-    private static let local = APIv2AuthProvider(id: "local", displayName: "Local", mode: "credentials", default: true)
-    private static let native = APIv2OAuthCapabilities(state: "available", native: true, linking: true)
+    private static let local = KyroAuthProvider(
+        id: "local", displayName: "Local", mode: "credentials", isDefault: true
+    )
+    private static let native = KyroOAuthCapabilities(state: "available", native: true, linking: true)
 
     // MARK: Fixtures
 
@@ -51,7 +55,7 @@ final class ExternalSignInTests: XCTestCase {
         let sso = try XCTUnwrap(providers.items.first { $0.isOAuth })
         XCTAssertEqual(sso.installationId, "3")
         XCTAssertEqual(sso.nativeStartPath, Self.startPath)
-        XCTAssertEqual(SignInOptions.nativeStart(of: sso), SignInOptions.NativeStart(apiPath: Self.startPath, queryItems: []))
+        XCTAssertEqual(KyroSignInOptions.nativeStart(of: SiloDomainMapping.authProvider(from: sso)), KyroSignInOptions.NativeStart(apiPath: Self.startPath, queryItems: []))
 
         let oauth = try decode(APIv2OAuthCapabilities.self, "get_oauth_handshake_capabilities_ok")
         XCTAssertTrue(oauth.supportsNative)
@@ -61,7 +65,7 @@ final class ExternalSignInTests: XCTestCase {
         XCTAssertTrue(external.supportsIdentities)
         XCTAssertTrue(external.supportsCredentialsLinking)
 
-        let options = SignInOptions(providers: providers, oauth: oauth)
+        let options = SiloDomainMapping.signInOptions(providers: providers, oauth: oauth)
         XCTAssertEqual(options.browserProviders.map(\.id), [sso.id])
         XCTAssertTrue(options.showsPasswordForm)
         XCTAssertTrue(options.supportsSelectAccount)
@@ -86,8 +90,8 @@ final class ExternalSignInTests: XCTestCase {
     // MARK: Discovery gating
 
     func testPasswordFormFollowsDiscovery() {
-        func options(_ items: [APIv2AuthProvider], passwordLogin: Bool?, oauth: APIv2OAuthCapabilities? = ExternalSignInTests.native) -> SignInOptions {
-            SignInOptions(providers: APIv2AuthProviders(items: items, passwordLogin: passwordLogin), oauth: oauth)
+        func options(_ items: [KyroAuthProvider], passwordLogin: Bool?, oauth: KyroOAuthCapabilities? = ExternalSignInTests.native) -> KyroSignInOptions {
+            KyroSignInOptions(providers: items, passwordLogin: passwordLogin, oauth: oauth)
         }
         let ldap = Self.provider(id: "plugin:6:ldap", name: "Directory", mode: "credentials", installation: "6", startPath: nil)
 
@@ -113,12 +117,12 @@ final class ExternalSignInTests: XCTestCase {
         // A server that predates password_login always took a password.
         XCTAssertTrue(options([Self.local], passwordLogin: nil).showsPasswordForm)
         // No discovery at all (older server, failed read): the password form.
-        XCTAssertEqual(SignInOptions(providers: nil, oauth: nil), .passwordOnly)
+        XCTAssertEqual(KyroSignInOptions(providers: nil, oauth: nil), .passwordOnly)
         XCTAssertTrue(TVSignInPresentation.offersPassword(nil))
 
         // Browser providers need the server's native handoff and a usable URL.
         XCTAssertTrue(options([Self.provider()], passwordLogin: true,
-            oauth: APIv2OAuthCapabilities(state: "available", native: false)).browserProviders.isEmpty)
+            oauth: KyroOAuthCapabilities(state: "available", native: false)).browserProviders.isEmpty)
         XCTAssertTrue(options([Self.provider()], passwordLogin: true, oauth: nil).browserProviders.isEmpty)
         XCTAssertTrue(options([Self.provider(startPath: nil)], passwordLogin: true).browserProviders.isEmpty)
         XCTAssertTrue(options([Self.provider(startPath: "javascript:alert(1)")], passwordLogin: true)
@@ -134,11 +138,11 @@ final class ExternalSignInTests: XCTestCase {
         XCTAssertFalse(TVSignInPresentation.offersPassword(unreachable))
 
         // select_account needs the native handoff and the server's flag.
-        let switchable = APIv2OAuthCapabilities(state: "available", native: true, selectAccount: true)
+        let switchable = KyroOAuthCapabilities(state: "available", native: true, selectAccount: true)
         XCTAssertTrue(options([Self.provider()], passwordLogin: false, oauth: switchable).supportsSelectAccount)
         XCTAssertFalse(oidcOnly.supportsSelectAccount, "a server that predates select_account")
         XCTAssertFalse(options([Self.provider()], passwordLogin: false, oauth:
-            APIv2OAuthCapabilities(state: "disabled", native: true, selectAccount: true)).supportsSelectAccount)
+            KyroOAuthCapabilities(state: "disabled", native: true, selectAccount: true)).supportsSelectAccount)
     }
 
     /// Discovery reads that fail are not "an older server": only a 404 (the
@@ -218,8 +222,8 @@ final class ExternalSignInTests: XCTestCase {
         prompt.restoreAutoStart(serverId: "home")
         XCTAssertFalse(prompt.consumeAutoStart(serverId: "home"), "not after a successful sign-in")
 
-        let switchable = SignInOptions(browserProviders: [Self.provider()], acceptsPasswords: false, supportsSelectAccount: true)
-        let older = SignInOptions(browserProviders: [Self.provider()], acceptsPasswords: false, supportsSelectAccount: false)
+        let switchable = KyroSignInOptions(browserProviders: [Self.provider()], acceptsPasswords: false, supportsSelectAccount: true)
+        let older = KyroSignInOptions(browserProviders: [Self.provider()], acceptsPasswords: false, supportsSelectAccount: false)
         XCTAssertTrue(LoginViewModel.asksToSelectAccount(options: switchable, choosingAccount: false, afterSignOut: true))
         XCTAssertTrue(LoginViewModel.asksToSelectAccount(options: switchable, choosingAccount: true, afterSignOut: false))
         XCTAssertFalse(LoginViewModel.asksToSelectAccount(options: switchable, choosingAccount: false, afterSignOut: false))
@@ -229,17 +233,17 @@ final class ExternalSignInTests: XCTestCase {
     }
 
     func testProviderLabelsAndIcons() {
-        XCTAssertEqual(SignInOptions.buttonTitle(for: Self.provider(name: "Keycloak")), "Sign in with Keycloak")
-        XCTAssertEqual(SignInOptions.buttonTitle(for: Self.provider(name: "Sign in with Keycloak")), "Sign in with Keycloak")
-        XCTAssertEqual(SignInOptions.providerName(for: Self.provider(name: "Sign in with Keycloak")), "Keycloak")
-        XCTAssertEqual(SignInOptions.providerName(for: Self.provider(name: "authentik")), "authentik")
+        XCTAssertEqual(KyroSignInOptions.buttonTitle(for: Self.provider(name: "Keycloak")), "Sign in with Keycloak")
+        XCTAssertEqual(KyroSignInOptions.buttonTitle(for: Self.provider(name: "Sign in with Keycloak")), "Sign in with Keycloak")
+        XCTAssertEqual(KyroSignInOptions.providerName(for: Self.provider(name: "Sign in with Keycloak")), "Keycloak")
+        XCTAssertEqual(KyroSignInOptions.providerName(for: Self.provider(name: "authentik")), "authentik")
 
         var withIcon = Self.provider()
-        withIcon.iconUrl = "/api/v2/plugin-content/plugins/5/assets/sso.svg"
-        XCTAssertEqual(SignInOptions.iconURL(for: withIcon, serverURL: "http://192.0.2.10:8432/")?.absoluteString,
+        withIcon.iconURLString = "/api/v2/plugin-content/plugins/5/assets/sso.svg"
+        XCTAssertEqual(KyroSignInOptions.iconURL(for: withIcon, serverURL: "http://192.0.2.10:8432/")?.absoluteString,
             "http://192.0.2.10:8432/api/v2/plugin-content/plugins/5/assets/sso.svg")
-        withIcon.iconUrl = "file:///etc/passwd"
-        XCTAssertNil(SignInOptions.iconURL(for: withIcon, serverURL: "https://silo.example.test"))
+        withIcon.iconURLString = "file:///etc/passwd"
+        XCTAssertNil(KyroSignInOptions.iconURL(for: withIcon, serverURL: "https://silo.example.test"))
     }
 
     // MARK: PKCE and the start URL
@@ -429,9 +433,9 @@ final class ExternalSignInTests: XCTestCase {
 
     private final class Installed: @unchecked Sendable {
         private let lock = NSLock()
-        private var value: [APIv2OAuthCompletion] = []
-        var sessions: [APIv2OAuthCompletion] { lock.withLock { value } }
-        func add(_ tokens: APIv2OAuthCompletion) { lock.withLock { value.append(tokens) } }
+        private var value: [KyroLoginTokens] = []
+        var sessions: [KyroLoginTokens] { lock.withLock { value } }
+        func add(_ tokens: KyroLoginTokens) { lock.withLock { value.append(tokens) } }
     }
 
     /// A service over an isolated token store whose saved server is at
@@ -455,9 +459,22 @@ final class ExternalSignInTests: XCTestCase {
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
         let api = APIv2Client(http: http, tokenStore: tokens, isUpdateRequired: { false })
         let installed = Installed()
-        let service = ExternalSignInService(api: api, tokenStore: tokens, runner: runner,
+        let service = ExternalSignInService(
+            api: api,
+            tokenStore: tokens,
+            runner: runner,
             verifiedServerId: { serverId },
-            installSession: { completion, _ in installed.add(completion) })
+            completeOAuthLogin: { code, verifier, expected in
+                SiloDomainMapping.loginTokens(
+                    from: try await api.completeOAuthLogin(
+                        code: code,
+                        codeVerifier: verifier,
+                        expectedAccount: expected
+                    )
+                )
+            },
+            installSession: { completion, _ in installed.add(completion) }
+        )
         return (service, installed, tokens)
     }
 
@@ -705,8 +722,8 @@ final class ExternalSignInTests: XCTestCase {
     /// under the saved base's own path prefix. A provider without it, or with
     /// one of another shape, offers no browser sign-in.
     func testNativeStartResolvesAgainstTheSavedBase() throws {
-        func resolved(_ provider: APIv2AuthProvider, on saved: String) -> String? {
-            SignInOptions.nativeStart(of: provider).flatMap { NativeSignIn.startURL($0, onServer: saved) }?.absoluteString
+        func resolved(_ provider: KyroAuthProvider, on saved: String) -> String? {
+            KyroSignInOptions.nativeStart(of: provider).flatMap { NativeSignIn.startURL($0, onServer: saved) }?.absoluteString
         }
         let prefixed = Self.provider(startPath: "/silo/api/v2/auth/oauth/5/native/start?keep=1")
         XCTAssertEqual(resolved(prefixed, on: "http://192.168.1.5:8096"),
@@ -717,7 +734,7 @@ final class ExternalSignInTests: XCTestCase {
             "HTTPS://Silo.Example.Test" + Self.startPath)
         XCTAssertEqual(resolved(Self.provider(), on: Self.hostile), Self.hostile + Self.startPath)
 
-        let unusable: [APIv2AuthProvider] = [
+        let unusable: [KyroAuthProvider] = [
             Self.provider(startPath: nil),
             Self.provider(startPath: "/somewhere/else"),
             Self.provider(startPath: "//evil.example.test" + Self.startPath),
@@ -726,13 +743,13 @@ final class ExternalSignInTests: XCTestCase {
             Self.provider(startPath: Self.startPath + "#x"),
         ]
         for provider in unusable {
-            XCTAssertNil(SignInOptions.nativeStart(of: provider), "\(provider)")
+            XCTAssertNil(KyroSignInOptions.nativeStart(of: provider), "\(provider)")
         }
-        let options = SignInOptions(providers: APIv2AuthProviders(items: [Self.local] + unusable, passwordLogin: true),
+        let options = KyroSignInOptions(providers: [Self.local] + unusable, passwordLogin: true,
             oauth: Self.native)
         XCTAssertTrue(options.browserProviders.isEmpty)
 
-        let start = try XCTUnwrap(SignInOptions.nativeStart(of: Self.provider()))
+        let start = try XCTUnwrap(KyroSignInOptions.nativeStart(of: Self.provider()))
         let ipv6 = try XCTUnwrap(NativeSignIn.startURL(start, onServer: "http://[FD00::5]:8096"))
         XCTAssertEqual(NativeSignIn.origin(of: ipv6), "http://[fd00::5]:8096")
         XCTAssertEqual(NativeSignIn.issuerOrigin("http://[fd00::5]:8096"), NativeSignIn.origin(ofServerURL: "http://[FD00::5]:8096/"))
@@ -851,12 +868,31 @@ final class ExternalSignInTests: XCTestCase {
 
         func service(_ runner: FakeRunner) -> ExternalSignInService {
             let auth = auth
-            return ExternalSignInService(api: api, tokenStore: tokens, runner: runner,
+            let api = api
+            return ExternalSignInService(
+                api: api,
+                tokenStore: tokens,
+                runner: runner,
                 verifiedServerId: { ExternalSignInTests.serverId },
+                completeOAuthLogin: { code, verifier, expected in
+                    SiloDomainMapping.loginTokens(
+                        from: try await api.completeOAuthLogin(
+                            code: code,
+                            codeVerifier: verifier,
+                            expectedAccount: expected
+                        )
+                    )
+                },
                 installSession: { completion, account in
-                    try await auth.installSession(accessToken: completion.accessToken, refreshToken: completion.refreshToken,
-                        accountID: completion.user.id, expectedAccount: account)
-                })
+                    try await auth.installSession(
+                        accessToken: completion.accessToken,
+                        refreshToken: completion.refreshToken,
+                        accountID: completion.user.id,
+                        username: completion.user.username,
+                        expectedAccount: account
+                    )
+                }
+            )
         }
     }
 
@@ -1058,7 +1094,7 @@ final class ExternalSignInTests: XCTestCase {
         XCTAssertEqual(AccountSignInModel.connectable(providers: [oidc, ldap], oauth: Self.native,
             credentialsLinking: false, linked: []).map(\.id), [oidc.id])
         XCTAssertEqual(AccountSignInModel.connectable(providers: [oidc, ldap], oauth:
-            APIv2OAuthCapabilities(state: "available", native: true, linking: false), credentialsLinking: true, linked: [])
+            KyroOAuthCapabilities(state: "available", native: true, linking: false), credentialsLinking: true, linked: [])
             .map(\.id), [ldap.id])
         XCTAssertTrue(AccountSignInModel.connectable(providers: [oidc, ldap], oauth: nil, credentialsLinking: false,
             linked: []).isEmpty)

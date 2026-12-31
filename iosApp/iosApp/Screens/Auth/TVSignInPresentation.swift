@@ -100,7 +100,7 @@ enum TVSignInPresentation {
     /// device sign-in covers those accounts. A directory (LDAP) provider keeps
     /// it: the password form sends no provider and the server routes by
     /// account. Unknown discovery keeps it too.
-    static func offersPassword(_ options: SignInOptions?) -> Bool {
+    static func offersPassword(_ options: KyroSignInOptions?) -> Bool {
         options?.acceptsPasswords ?? true
     }
 
@@ -108,7 +108,7 @@ enum TVSignInPresentation {
     /// device sign-in and takes no password, and discovery lists a network
     /// provider for this TV. The screen then shows no password form. Unknown
     /// discovery keeps the form.
-    static func offersOnlyNetworkSignIn(_ options: SignInOptions?, deviceSignIn: Bool) -> Bool {
+    static func offersOnlyNetworkSignIn(_ options: KyroSignInOptions?, deviceSignIn: Bool) -> Bool {
         guard let options, !deviceSignIn else { return false }
         return !options.acceptsPasswords && !options.networkProviders.isEmpty
     }
@@ -117,9 +117,9 @@ enum TVSignInPresentation {
     /// lists an OAuth provider: those accounts have no Silo password. Nil
     /// when it lists none. One provider is named; several read as single
     /// sign-on.
-    static func phoneHint(_ options: SignInOptions?) -> String? {
+    static func phoneHint(_ options: KyroSignInOptions?) -> String? {
         guard let providers = options?.oauthProviders, let first = providers.first else { return nil }
         guard providers.count == 1 else { return AppLanguage.string(.signInPhoneHintSso) }
-        return AppLanguage.string(.tvSignInFormProviderHint(SignInOptions.providerName(for: first)))
+        return AppLanguage.string(.tvSignInFormProviderHint(KyroSignInOptions.providerName(for: first)))
     }
 }

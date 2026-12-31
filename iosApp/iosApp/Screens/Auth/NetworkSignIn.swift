@@ -19,7 +19,7 @@ enum NetworkSignIn {
     /// so the request always goes to the saved base, as a native start does.
     /// Nil for a provider of another mode and for a path of any other shape,
     /// which offer no network sign-in.
-    static func apiPath(of provider: APIv2AuthProvider) -> String? {
+    static func apiPath(of provider: KyroAuthProvider) -> String? {
         guard provider.isNetwork else { return nil }
         return ServerAuthPath.relative(provider.networkSignInPath, suffix: ServerAuthPath.networkSignIn,
                                        allowsQuery: false)?.apiPath
@@ -29,36 +29,36 @@ enum NetworkSignIn {
 
     /// "Continue as <name>" with the device owner's name from discovery,
     /// else "Continue with <provider>".
-    static func buttonTitle(for provider: APIv2AuthProvider) -> String {
+    static func buttonTitle(for provider: KyroAuthProvider) -> String {
         if let name = provider.networkIdentity?.name { return AppLanguage.string(.tvSignInNetworkContinueAs(name)) }
-        return AppLanguage.string(.tvSignInNetworkContinueWith(SignInOptions.providerName(for: provider)))
+        return AppLanguage.string(.tvSignInNetworkContinueWith(KyroSignInOptions.providerName(for: provider)))
     }
 
     /// The line under a "Continue as" button naming the provider ("via
     /// Tailscale"). Nil when the button already names it.
-    static func viaLine(for provider: APIv2AuthProvider) -> String? {
+    static func viaLine(for provider: KyroAuthProvider) -> String? {
         guard provider.networkIdentity?.name != nil else { return nil }
-        return AppLanguage.string(.tvSignInNetworkVia(SignInOptions.providerName(for: provider)))
+        return AppLanguage.string(.tvSignInNetworkVia(KyroSignInOptions.providerName(for: provider)))
     }
 
     /// What VoiceOver reads for the button: its title and the provider.
-    static func accessibilityLabel(for provider: APIv2AuthProvider) -> String {
+    static func accessibilityLabel(for provider: KyroAuthProvider) -> String {
         [buttonTitle(for: provider), viaLine(for: provider)].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The provider does not vouch for this device (unknown, tagged, or left
     /// out by its policy).
-    private static func deviceRefusedText(_ provider: APIv2AuthProvider) -> String {
-        AppLanguage.string(.tvSignInErrorNetworkNotPermitted(SignInOptions.providerName(for: provider)))
+    private static func deviceRefusedText(_ provider: KyroAuthProvider) -> String {
+        AppLanguage.string(.tvSignInErrorNetworkNotPermitted(KyroSignInOptions.providerName(for: provider)))
     }
 
     /// Copy for a failed network sign-in; nil when it was canceled. The
     /// server's refusals read as sentences, never codes; the ones every
     /// external sign-in shares keep their usual copy.
-    static func signInMessage(for error: Error, provider: APIv2AuthProvider) -> String? {
+    static func signInMessage(for error: Error, provider: KyroAuthProvider) -> String? {
         if error is CancellationError { return nil }
         if let requirement = UpdateRequirement(error) { return requirement.message }
-        let name = SignInOptions.providerName(for: provider)
+        let name = KyroSignInOptions.providerName(for: provider)
         let status: Int
         switch error {
         case APIv2Error.problem(let problem):
@@ -94,11 +94,11 @@ enum NetworkSignIn {
 
     /// Copy for a failed network link in Settings → Sign-in. The refusals
     /// about this device name the provider; the rest read as any other link's.
-    static func linkMessage(for error: Error, provider: APIv2AuthProvider) -> String {
+    static func linkMessage(for error: Error, provider: KyroAuthProvider) -> String {
         if case APIv2Error.problem(let problem) = error {
             switch problem.identifier {
             case "network_identity_required":
-                return AppLanguage.string(.signInNetworkConnectIdentityRequired(SignInOptions.providerName(for: provider)))
+                return AppLanguage.string(.signInNetworkConnectIdentityRequired(KyroSignInOptions.providerName(for: provider)))
             case "not_permitted":
                 return deviceRefusedText(provider)
             default:

@@ -480,6 +480,55 @@ enum SiloDomainMapping {
         )
     }
 
+    static func authProvider(from wire: APIv2AuthProvider) -> KyroAuthProvider {
+        KyroAuthProvider(
+            id: wire.id,
+            displayName: wire.displayName,
+            mode: wire.mode,
+            isDefault: wire.default,
+            iconURLString: wire.iconUrl,
+            installationId: wire.installationId,
+            nativeStartPath: wire.nativeStartPath,
+            networkSignInPath: wire.networkSignInPath,
+            networkIdentity: wire.networkIdentity.map {
+                KyroAuthProviderNetworkIdentity(displayName: $0.displayName, username: $0.username)
+            }
+        )
+    }
+
+    static func oauthCapabilities(from wire: APIv2OAuthCapabilities?) -> KyroOAuthCapabilities? {
+        guard let wire else { return nil }
+        return KyroOAuthCapabilities(
+            state: wire.state,
+            native: wire.native,
+            linking: wire.linking,
+            selectAccount: wire.selectAccount
+        )
+    }
+
+    static func signInOptions(
+        providers: APIv2AuthProviders?,
+        oauth: APIv2OAuthCapabilities?
+    ) -> KyroSignInOptions {
+        KyroSignInOptions(
+            providers: providers?.items.map(authProvider(from:)),
+            passwordLogin: providers?.passwordLogin,
+            oauth: oauthCapabilities(from: oauth)
+        )
+    }
+
+    static func account(from wire: APIv2Account) -> KyroAccount {
+        KyroAccount(
+            id: wire.id,
+            username: wire.username,
+            email: wire.email,
+            role: wire.role.wireValue,
+            permissions: wire.permissions,
+            downloadAllowed: wire.downloadAllowed,
+            passwordChangeRequired: wire.passwordChangeRequired
+        )
+    }
+
     static func season(from season: SiloWireSeason, seriesID: KyroItemID) -> KyroSeasonSummary {
         let name: String = {
             if season.isSpecials == true || season.seasonNumber == 0 {

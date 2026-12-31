@@ -132,7 +132,7 @@ struct AccountSignInView: View {
             connecting = item
         } label: {
             HStack(spacing: 12) {
-                ProviderIconView(url: SignInOptions.iconURL(for: item.provider, serverURL: AuthService.shared.serverUrl))
+                ProviderIconView(url: KyroSignInOptions.iconURL(for: item.provider, serverURL: AuthService.shared.serverUrl))
                 Text(.settingsSignInConnect(item.name))
                     .foregroundStyle(Color.kyroOnSurface)
                 Spacer(minLength: 8)

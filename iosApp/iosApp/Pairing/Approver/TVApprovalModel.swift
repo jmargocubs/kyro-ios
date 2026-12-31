@@ -43,7 +43,7 @@ enum TVApprovalAccountSwitch: Equatable, Sendable {
 
     /// The rule for a server's discovery; nil is discovery that could not
     /// be read.
-    init(_ options: SignInOptions?) {
+    init(_ options: KyroSignInOptions?) {
         guard let options else { self = .signOut; return }
         if options.browserProviders.isEmpty {
             self = options.acceptsPasswords ? .switchAccount : .signOut
@@ -85,7 +85,7 @@ struct LiveTVApprovalAPI: TVApprovalAPI {
     }
 
     func accountSwitch(serverURL: String) async -> TVApprovalAccountSwitch {
-        TVApprovalAccountSwitch(await MediaServerGate.silo.apiV2Client.signInOptions(serverURL: serverURL))
+        TVApprovalAccountSwitch(await MediaServerGate.signInOptions(serverURL: serverURL))
     }
 }
 
