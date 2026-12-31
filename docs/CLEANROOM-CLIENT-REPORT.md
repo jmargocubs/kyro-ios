@@ -77,7 +77,7 @@ map library-sections SharedFetch at the adapter. Auth (`TokenStore` /
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Skipped** (Jon 2026-12-30 — Mac disk; cloud Actions only) |
-| Push / cloud build | See push attempt below; do not block on Actions |
+| Push / cloud build | **Blocked** — `git-push-guard` allowlist permits only `main` for `jmargocubs/kyro-ios` (blocks `grok/**`). Commits local through `2cf3bdf3`; cloud “Grok unsigned build” not triggered until push is allowed |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
