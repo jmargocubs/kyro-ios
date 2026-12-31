@@ -19,6 +19,83 @@ Silo-derived.
 
 ---
 
+## Round 21 — KyroCatalogQuery + personal collection → Kyro
+
+### Inventory (measured at HEAD `1405aa45`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 20) |
+| Total lines | **382,420** |
+| **silo_derived** | **927 files / 300,924 lines (78.7%)** |
+| **jon_original** | **206 files / 81,496 lines (21.3%)** |
+| Round 21 HEAD | `1405aa45` |
+| `Networking/` still Silo-derived | **120 files / 32,123 lines** (wire `CatalogListPage` DTO / `ItemDetail` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **67** (was 71; WatchParty catalog shelves left `apiV2Client`) |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+| `APIv2CatalogQuery` app references | **5 files** — `SiloAdapter/*` + `Networking/APIv2/*` only |
+| `CatalogListPage` app references | **3 files** — `SiloAdapter/*` + `Networking/APIv2/APIv2CatalogModels.swift` only |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 21 does **not** claim license-free or “not a
+fork.” Path-based derived % is flat: Browse / WatchParty / Collection screens
+remain classified `silo_derived` even though they now build `KyroCatalogQuery`
+and personal collection detail stores `KyroMediaItem` /
+`KyroCatalogCacheDocument`. Wire `APIv2CatalogQuery` / `CatalogListPage` stay
+inside the Silo adapter + Networking. Branding (**Kyro X**) is **not** counted
+as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Models | `KyroCatalogRuleValue` / `KyroCatalogRule` / `KyroCatalogGroup` / `KyroCatalogQuery` (+ history / person / collection / section / search factories) |
+| Gate / client | `catalogList` / `catalogLetters` take `KyroCatalogQuery`; `collectionItems` → `KyroCatalogCacheDocument` |
+| Adapter | `siloCatalogQuery(from:)` maps Kyro → wire once; collection cards map to Kyro cache document |
+| CatalogQueryBuilder | Returns `KyroCatalogQuery` / `[KyroCatalogGroup]` (no wire types) |
+| Browse / TV library / History / Person / Section / Library collection | Build or pass Kyro queries only |
+| Personal `CollectionDetailView` | `[KyroMediaItem]` + `KyroCatalogCacheDocument` cache (deleted `BrowseItem` / `CatalogResponse` store) |
+| WatchParty shelves | Recent movies/series + watchlist fallback via `MediaServerGate.catalogList` / `KyroCatalogContinuation` |
+| Left transitional | Wire `APIv2CatalogQuery` / `CatalogListPage` inside transport; WatchParty still lifts Kyro→`BrowseItem` for open/choice; `ItemDetail` Control/Downloads/ResponseCache bridges; cold `APIv2Client*` |
+
+**Note on rewrite order:** Round 21 took rewrite-order **#1** (clean-room catalog
+query types + personal collection Kyro cache). Next: shrink `ItemDetail`
+bridges (Control / Downloads / ResponseCache); delete cold wire
+`CatalogListPage` / unused `APIv2Catalog*` when transport-only; Kyro-ize
+remaining WatchParty `BrowseItem` open path. Auth (`TokenStore` /
+`HTTPClient`) stays #2 among central slices.
+
+### Build evidence (Round 21)
+
+| Check | Result |
+| --- | --- |
+| Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac fallback only if Actions queued >60 min + disk ≥12 GiB |
+| Push / cloud build | See push note after commit; Actions builds Kyro+KyroTV unsigned when branch push succeeds |
+| Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
+| Simulator / IPA / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Shrink `ItemDetail` bridges (Control / Downloads / ResponseCache →
+   `KyroItemDetail`); delete cold wire `CatalogListPage` / unused
+   `APIv2Catalog*` when transport can keep them private; finish WatchParty
+   open/choice off `BrowseItem`.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 20 — Catalog list paging + library sections → Kyro
 
 ### Inventory (measured at HEAD `ea28f1c4`)
