@@ -198,7 +198,7 @@ struct TVSettingsView: View {
 
             signOutRow
 
-            Text(verbatim: "Silo \(Self.versionString)")
+            Text(verbatim: "\(AppBrand.name) \(Self.versionString)")
                 .font(.system(size: 18))
                 .foregroundColor(.kyroSecondaryText.opacity(0.7))
                 .padding(.leading, 20)
