@@ -36,7 +36,7 @@ Classification unchanged (path / lineage based):
 | Total lines | **382,396** |
 | **silo_derived** | **927 files / 300,805 lines (78.7%)** |
 | **jon_original** | **206 files / 81,591 lines (21.3%)** |
-| Round 23 HEAD | `a4ab6cb3` |
+| Round 23 HEAD | `e66cfc2d` (code `a4ab6cb3` + docs) |
 | `Networking/` still Silo-derived | **120 files / 32,125 lines** (wire `CatalogListPage` / letters / filters / cold `APIv2Client*` kept) |
 | Files with `MediaServerGate.silo` | **25** |
 | Literal `MediaServerGate.silo.` call sites | **67** |
@@ -80,7 +80,7 @@ unused `APIv2Catalog*` when transport-only; start clean-room auth
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac fallback only if Actions queued >60 min + disk ≥12 GiB |
-| Push / cloud build | **Blocked** — `git-push-guard` still permits only `main` for `jmargocubs/kyro-ios` (blocks `grok/**`). Round 23 commit `a4ab6cb3` (+ this docs commit) is local only until `grok/standalone-client-experiment` is allowlisted. Cloud “Grok unsigned build” cannot start until then |
+| Push / cloud build | **Blocked** — `git-push-guard` still permits only `main` for `jmargocubs/kyro-ios` (blocks `grok/**`). Round 23 tip `e66cfc2d` is local only until `grok/standalone-client-experiment` is allowlisted. Cloud “Grok unsigned build” cannot start until then |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
