@@ -19,6 +19,84 @@ Silo-derived.
 
 ---
 
+## Round 19 — Prefetcher / Player / LibraryVideoScope off `SectionsResponse`
+
+### Inventory (measured at HEAD `127a999f`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 18) |
+| Total lines | **382,143** |
+| **silo_derived** | **927 files / 300,928 lines (78.7%)** |
+| **jon_original** | **206 files / 81,215 lines (21.3%)** |
+| Round 19 HEAD | `127a999f` (after `b07d4b0e` / `c9134155` / `127a999f`) |
+| `Networking/` still Silo-derived | **120 files / 32,123 lines** (`CatalogListPage` / `ItemDetail` / wire `SectionsResponse` DTOs / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **71** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 19 does **not** claim license-free or “not a
+fork.” Path-based derived % is flat: Prefetcher / Player / Browse / LibraryVideoScope
+remain classified `silo_derived` even though single-flight Home/For You now
+stores `KyroHomeDocument`, Player On Deck holds `KyroMediaItem`, and scoped
+library refill speaks `KyroHomeRow`. `CatalogListPage` / `ItemDetail` bridges
+remain. Branding (**Kyro X**) is **not** counted as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Prefetcher | `SharedFetch<KyroHomeDocument>` for Home + For You; joins `homeRows()` / `recommendationsDiscoverRows()`; deleted `fetchHomeSections` / `fetchRecommendations` `SectionsResponse` APIs |
+| Gate / client | Deleted unused `MediaServerGate.homeSections` / `recommendationsDiscover` and `homeSectionsDocument` / `recommendationsDiscover` client surface |
+| Adapter | `homeRows()` maps full OpenAPI home document (artwork sizing + row cap) once into Kyro |
+| Player On Deck | `PlayerOnDeckItem.mediaItem: KyroMediaItem`; resolve from `homeRows()` |
+| Debug play | `ContentView` `-debugPlayFirst` uses `homeRows()` |
+| LibraryVideoScope | Refill / `LibraryScopedPage` on `KyroHomeRow` / `KyroMediaItem`; deleted `ResolvedSection` / `SectionItem` refill path |
+| Browse / TV library | Scoped shelves map catalog page items to Kyro at the boundary |
+| Tests | `LibraryVideoScopeTests` + collection-row scope test on Kyro |
+| Left transitional | Library sections SharedFetch still `APIv2LibrarySectionsRead` (wire + auth); `CatalogListPage` Browse/History/Person/Collection; `ItemDetail` ResponseCache + Control/Downloads bridges; wire `SectionsResponse` DTOs in adapter transport |
+
+**Note on rewrite order:** Round 19 took rewrite-order **#1** (retire
+`SectionsResponse` gate/prefetcher returns + `LibraryVideoScope` Kyro refill).
+Next: migrate Browse/History/Section/Collection/Person off `CatalogListPage`
+onto a Kyro paging document (then delete cold `APIv2Catalog*` when unused);
+continue shrinking `ItemDetail` bridges (Control / Downloads / ResponseCache);
+map library-sections SharedFetch at the adapter. Auth (`TokenStore` /
+`HTTPClient`) stays #2 among central slices.
+
+### Build evidence (Round 19)
+
+| Check | Result |
+| --- | --- |
+| Local `xcodebuild` | **Skipped** (Jon 2026-12-30 — Mac disk; cloud Actions only) |
+| Push / cloud build | See push attempt below; do not block on Actions |
+| Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
+| Simulator / IPA / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Migrate Browse / History / Section catalog / Collection / Person off
+   `CatalogListPage` onto Kyro paging; delete cold `APIv2Catalog*` when
+   callers are gone; continue shrinking `ItemDetail` bridges (Control /
+   Downloads / Player / ResponseCache); map library-sections SharedFetch
+   at the adapter (drop wire `SectionsResponse` return from
+   `fetchLibrarySections`).
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 18 — ResponseCache + WatchParty + library shelves → KyroHomeDocument
 
 ### Inventory (measured at HEAD `f29ccdf6`)
