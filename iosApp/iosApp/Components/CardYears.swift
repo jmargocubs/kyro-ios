@@ -10,6 +10,9 @@ protocol CardYearsSource {
 
 extension SectionItem: CardYearsSource {}
 extension BrowseItem: CardYearsSource {}
+extension KyroMediaItem: CardYearsSource {
+    var type: String { mediaTypeKey }
+}
 
 /// The years line under a card title. A series shows the years it ran:
 /// "2019 – 2023" once it has ended, "2021 – Present" while it is running.

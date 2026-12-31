@@ -5,11 +5,13 @@ import Foundation
 enum DetailSeedSource: Hashable {
     case section(SectionItem)
     case browse(BrowseItem)
+    case kyro(KyroMediaItem)
 
     var sectionItem: SectionItem {
         switch self {
         case .section(let item): item
         case .browse(let item): SectionItem(browseItem: item)
+        case .kyro(let item): SectionItem(kyro: item)
         }
     }
 }
