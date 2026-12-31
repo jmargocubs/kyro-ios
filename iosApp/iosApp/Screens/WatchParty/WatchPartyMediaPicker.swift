@@ -553,11 +553,12 @@ struct WatchPartyMediaPicker: View {
                 LazyHStack(alignment: .top, spacing: HomeFeedMetrics.cardSpacing) {
                     ForEach(section.items) { item in
                         // Home's own cards, so art, overlays and captions match it.
+                        let kyro = SiloDomainMapping.item(from: item)
                         if isResume {
-                            HomeStillCard(item: item, width: HomeFeedMetrics.stillWidth * scale,
+                            HomeStillCard(item: kyro, width: HomeFeedMetrics.stillWidth * scale,
                                           onTap: { openSection(item) })
                         } else {
-                            HomePosterCard(item: item, width: HomeFeedMetrics.posterWidth * scale,
+                            HomePosterCard(item: kyro, width: HomeFeedMetrics.posterWidth * scale,
                                            showsProgress: section.id == Self.togetherSectionID,
                                            onTap: { openSection(item) },
                                            secondLineOverride: caption(for: item, in: section))
