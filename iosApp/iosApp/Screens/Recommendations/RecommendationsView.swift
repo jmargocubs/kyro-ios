@@ -177,9 +177,8 @@ struct RecommendationsView: View {
     @ViewBuilder
     private var tvOSPageContent: some View {
         if !viewModel.sections.isEmpty {
-            // Skyline feed still takes ResolvedSection (tvOS rewrite later).
             TVSkylineSectionFeed(
-                sections: viewModel.sections.map(SiloDomainMapping.resolvedSection(from:)),
+                sections: viewModel.sections,
                 focusRequest: focusRequest,
                 detailReturnFocusRequest: detailReturnFocusRequest,
                 isTopMenuFocused: isTopMenuFocused,

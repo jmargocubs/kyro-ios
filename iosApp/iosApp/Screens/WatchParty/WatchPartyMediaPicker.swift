@@ -421,7 +421,7 @@ struct WatchPartyMediaPicker: View {
                 tvEmptyState
             } else {
                 TVSkylineSectionFeed(
-                    sections: shelves,
+                    sections: shelves.map(SiloDomainMapping.homeRow(from:)),
                     focusRequest: feedFocusRequest,
                     isTopMenuFocused: chromeHasFocus,
                     onTopMenuFocusRequest: { chromeFocus = .search },
