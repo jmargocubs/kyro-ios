@@ -257,7 +257,7 @@ struct WatchPartyMediaPicker: View {
     /// Watchlist fallback for servers without the picker capability.
     @State private var watchlistItems: [BrowseItem] = []
     /// Discovery rows borrowed from Home (trending, curated…), personal rows removed.
-    @State private var homeSections: [ResolvedSection] = []
+    @State private var homeSections: [KyroHomeRow] = []
     @State private var recentSeries: [BrowseItem] = []
     #if os(tvOS)
     private enum ChromeFocus: Hashable { case search, close }
@@ -270,7 +270,7 @@ struct WatchPartyMediaPicker: View {
     /// The chooser's own Continue Watching row. The server's "together" row
     /// needs two members with progress, so a party of one would otherwise
     /// have nothing to resume.
-    @State private var resumeItems: [SectionItem] = []
+    @State private var resumeItems: [KyroMediaItem] = []
     @State private var search = SearchViewModel()
     @State private var uiCustomization = UICustomizationPreferences.shared
     @State private var searchGridWidth: CGFloat = 0
@@ -330,13 +330,14 @@ struct WatchPartyMediaPicker: View {
     /// Home-style shelves: group picks first, then everyone's watchlists,
     /// then discovery rows and the newest library additions. Empty shelves
     /// are omitted, as on Home.
-    private var sections: [ResolvedSection] {
-        var sections: [ResolvedSection] = []
+    private var sections: [KyroHomeRow] {
+        var sections: [KyroHomeRow] = []
         if session.capabilities?.picker == true, let picker = session.picker {
-            let together = picker.continueTogether.filter { isPlayable($0.item) }.map { entry in
-                SectionItem(browseItem: entry.item,
-                            positionSeconds: entry.members.compactMap(\.positionSeconds).max(),
-                            durationSeconds: entry.members.compactMap(\.durationSeconds).max())
+            let together = picker.continueTogether.filter { isPlayable($0.item) }.map { entry -> KyroMediaItem in
+                var item = SiloDomainMapping.item(from: entry.item)
+                item.positionSeconds = entry.members.compactMap(\.positionSeconds).max()
+                item.durationSeconds = entry.members.compactMap(\.durationSeconds).max()
+                return item
             }
             if !together.isEmpty {
                 sections.append(section(Self.togetherSectionID, type: "watch_party_together", title: AppLanguage.string(.watchPartyPickerContinueTogether), items: together))
@@ -348,30 +349,29 @@ struct WatchPartyMediaPicker: View {
         }
         #endif
         if session.capabilities?.picker == true, let picker = session.picker {
-            let watchlist = picker.watchlistUnion.filter { isPlayable($0.item) }.map { SectionItem(browseItem: $0.item) }
+            let watchlist = picker.watchlistUnion.filter { isPlayable($0.item) }.map { SiloDomainMapping.item(from: $0.item) }
             if !watchlist.isEmpty {
                 sections.append(section(Self.watchlistSectionID, type: "watch_party_watchlist",
                                         title: AppLanguage.string(.watchPartyPickerWatchlists), items: watchlist))
             }
         } else if !watchlistItems.isEmpty {
             sections.append(section(Self.watchlistSectionID, type: "watch_party_watchlist", title: AppLanguage.string(.watchPartyPickerWatchlists),
-                                    items: watchlistItems.filter(isPlayable).map { SectionItem(browseItem: $0) }))
+                                    items: watchlistItems.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }))
         }
         sections.append(contentsOf: homeSections)
-        let movies = items.filter(isPlayable).map { SectionItem(browseItem: $0) }
+        let movies = items.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }
         if !movies.isEmpty {
             sections.append(section(Self.recentMoviesSectionID, type: "watch_party_recent_movies", title: AppLanguage.string(.watchPartyPickerRecentMovies), items: movies))
         }
-        let series = recentSeries.filter(isPlayable).map { SectionItem(browseItem: $0) }
+        let series = recentSeries.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }
         if !series.isEmpty {
             sections.append(section(Self.recentSeriesSectionID, type: "watch_party_recent_series", title: AppLanguage.string(.watchPartyPickerRecentSeries), items: series))
         }
         return sections
     }
 
-    private func section(_ id: String, type: String, title: String, items: [SectionItem]) -> ResolvedSection {
-        ResolvedSection(id: id, sectionType: type, title: title, featured: false, itemLimit: nil,
-                        totalCount: items.count, isCustom: nil, customized: nil, items: items)
+    private func section(_ id: String, type: String, title: String, items: [KyroMediaItem]) -> KyroHomeRow {
+        KyroHomeRow(id: id, title: title, sectionType: type, featured: false, totalCount: items.count, items: items)
     }
 
     private func isPlayable(_ item: BrowseItem) -> Bool {
@@ -394,16 +394,17 @@ struct WatchPartyMediaPicker: View {
             ?? session.picker?.watchlistUnion.first { $0.item.contentId == contentId }?.item
     }
 
-    /// Home rows come as `SectionItem`; lift one into a `BrowseItem` with
-    /// `BrowseItem(sectionItem:)` so the confirmation page has facts and art.
-    /// A resume episode goes straight to its confirmation.
-    private func openSection(_ item: SectionItem) {
-        if item.type == "episode" {
-            destination = .choice(WatchPartyMediaChoice(episode: item))
+    /// Opens confirmation / series browse for a shelf card. Episode resume
+    /// cards go straight to confirmation; other titles reuse a catalog
+    /// `BrowseItem` when one is already loaded.
+    private func openSection(_ item: KyroMediaItem) {
+        if item.kind == .episode {
+            // Confirmation still takes transitional SectionItem at this edge.
+            destination = .choice(WatchPartyMediaChoice(episode: SectionItem(kyro: item)))
         } else if let browse = browseItem(for: item.contentId) {
             open(browse)
         } else {
-            open(BrowseItem(sectionItem: item))
+            open(item)
         }
     }
 
@@ -421,11 +422,11 @@ struct WatchPartyMediaPicker: View {
                 tvEmptyState
             } else {
                 TVSkylineSectionFeed(
-                    sections: shelves.map(SiloDomainMapping.homeRow(from:)),
+                    sections: shelves,
                     focusRequest: feedFocusRequest,
                     isTopMenuFocused: chromeHasFocus,
                     onTopMenuFocusRequest: { chromeFocus = .search },
-                    onItemTap: { _, item in openSection(item) }
+                    onItemTap: { _, item in openSection(SiloDomainMapping.item(from: item)) }
                 )
             }
             tvChrome
@@ -544,7 +545,7 @@ struct WatchPartyMediaPicker: View {
         }
     }
 
-    private func phoneRow(_ section: ResolvedSection) -> some View {
+    private func phoneRow(_ section: KyroHomeRow) -> some View {
         let isResume = section.id == Self.resumeSectionID
         let scale = uiCustomization.cardPresentation.posterSize.scale
         return VStack(alignment: .leading, spacing: HomeFeedMetrics.headerGap) {
@@ -553,12 +554,11 @@ struct WatchPartyMediaPicker: View {
                 LazyHStack(alignment: .top, spacing: HomeFeedMetrics.cardSpacing) {
                     ForEach(section.items) { item in
                         // Home's own cards, so art, overlays and captions match it.
-                        let kyro = SiloDomainMapping.item(from: item)
                         if isResume {
-                            HomeStillCard(item: kyro, width: HomeFeedMetrics.stillWidth * scale,
+                            HomeStillCard(item: item, width: HomeFeedMetrics.stillWidth * scale,
                                           onTap: { openSection(item) })
                         } else {
-                            HomePosterCard(item: kyro, width: HomeFeedMetrics.posterWidth * scale,
+                            HomePosterCard(item: item, width: HomeFeedMetrics.posterWidth * scale,
                                            showsProgress: section.id == Self.togetherSectionID,
                                            onTap: { openSection(item) },
                                            secondLineOverride: caption(for: item, in: section))
@@ -574,7 +574,7 @@ struct WatchPartyMediaPicker: View {
     }
 
     /// Group rows say who the title belongs to; other rows keep the year.
-    private func caption(for item: SectionItem, in section: ResolvedSection) -> String? {
+    private func caption(for item: KyroMediaItem, in section: KyroHomeRow) -> String? {
         guard section.id == Self.togetherSectionID || section.id == Self.watchlistSectionID,
               let entry = entry(for: item.contentId), !entry.members.isEmpty else { return nil }
         if section.id == Self.togetherSectionID, let nextUp = entry.nextUp {
@@ -753,27 +753,37 @@ struct WatchPartyMediaPicker: View {
     /// The first few discovery rows from Home, sharing Home's response cache
     /// so a picker opened from Home costs nothing extra.
     private func loadHomeShelves(roomId: String?) async {
-        let response: SectionsResponse?
-        if let cached: SectionsResponse = ResponseCache.shared.get(CacheKey.homeSections) {
-            response = cached
+        let document: KyroHomeDocument?
+        if let cached: KyroHomeDocument = ResponseCache.shared.get(CacheKey.homeSections) {
+            document = cached
+        } else if let rows = try? await StartupContentPrefetcher.fetchHomeRows() {
+            document = KyroHomeDocument(rows: rows)
         } else {
-            response = try? await StartupContentPrefetcher.fetchHomeSections()
+            document = nil
         }
-        guard let response, !Task.isCancelled, roomId == session.room?.roomId else { return }
+        guard let document, !Task.isCancelled, roomId == session.room?.roomId else { return }
         #if !os(tvOS)
-        resumeItems = response.sections
+        resumeItems = document.rows
             .first(where: HomeFeed.isResume)?
-            .items.filter { SiloMediaType.isMovieLibrary($0.type) || $0.type == "episode" } ?? []
+            .items.filter { $0.kind == .movie || $0.kind == .episode } ?? []
         #endif
-        homeSections = response.sections
+        homeSections = document.rows
             .filter { !Self.skippedHomeSectionTypes.contains($0.sectionType.lowercased()) }
-            .compactMap { section in
-                let items = section.items.filter { SiloMediaType.isMovieLibrary($0.type) || SiloMediaType.isSeries($0.type) }
+            .compactMap { section -> KyroHomeRow? in
+                let items = section.items.filter { $0.kind == .movie || $0.kind == .series }
                 guard !items.isEmpty else { return nil }
-                return ResolvedSection(id: "watchParty.home." + section.id, sectionType: section.sectionType, title: section.title,
-                                       featured: false, itemLimit: nil, totalCount: items.count, isCustom: section.isCustom,
-                                       customized: section.customized, items: items,
-                                       titleKey: section.titleKey, titleArgs: section.titleArgs)
+                return KyroHomeRow(
+                    id: "watchParty.home." + section.id,
+                    title: section.title,
+                    sectionType: section.sectionType,
+                    featured: false,
+                    totalCount: items.count,
+                    isCustom: section.isCustom,
+                    customized: section.customized,
+                    titleKey: section.titleKey,
+                    titleArgs: section.titleArgs,
+                    items: items
+                )
             }
             .prefix(Self.maxHomeSections)
             .map { $0 }
