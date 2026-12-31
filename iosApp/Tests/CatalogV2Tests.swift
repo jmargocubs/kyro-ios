@@ -418,7 +418,7 @@ final class CatalogV2Tests: XCTestCase {
 
     func testReadProjectionPreservesAudioFilesChaptersAndResume() throws {
         let wire = try HTTPClient.makeJSONDecoder().decode(APIv2CatalogRead.CatalogItemDetail.self, from: Data(playableDetail().utf8))
-        let detail = try ItemDetail(catalog: wire)
+        let detail = SiloDomainMapping.itemDetail(from: try ItemDetail(catalog: wire))
         let context = try XCTUnwrap(AudiobookPlaybackContext(detail: detail))
         XCTAssertEqual(context.tracks.map(\.fileId), [41])
         XCTAssertEqual(context.totalDurationSeconds, 90)

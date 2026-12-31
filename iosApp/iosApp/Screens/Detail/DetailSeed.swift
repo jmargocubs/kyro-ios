@@ -6,14 +6,6 @@ enum DetailSeedSource: Hashable {
     case section(SectionItem)
     case browse(BrowseItem)
     case kyro(KyroMediaItem)
-
-    var sectionItem: SectionItem {
-        switch self {
-        case .section(let item): item
-        case .browse(let item): SectionItem(browseItem: item)
-        case .kyro(let item): SectionItem(kyro: item)
-        }
-    }
 }
 
 extension KyroItemDetail {
@@ -81,6 +73,64 @@ extension KyroItemDetail {
             posterThumbhash: poster == nil ? nil : item.seriesPosterThumbhash,
             backdropUrl: backdrop,
             backdropThumbhash: backdrop == nil ? nil : item.seriesBackdropThumbhash
+        )
+    }
+
+    /// Clean-room catalog card → provisional detail (no `SectionItem` lift).
+    static func seed(from item: KyroMediaItem, opening contentId: String) -> KyroItemDetail? {
+        if item.contentId == contentId {
+            guard let type = pageType(ofCard: item.mediaTypeKey),
+                  let title = nonEmpty(item.title) else { return nil }
+            return provisional(
+                contentId: contentId,
+                type: type,
+                title: title,
+                showStatus: item.showStatus,
+                year: item.year,
+                overview: item.overview,
+                runtime: item.runtimeMinutes,
+                contentRating: item.contentRating,
+                genres: item.genres.isEmpty ? nil : item.genres,
+                ratingImdb: item.ratingImdb,
+                ratingTmdb: item.ratingTmdb,
+                ratingRtCritic: item.ratingRtCritic,
+                ratingRtAudience: item.ratingRtAudience,
+                lastAirDate: item.lastAirDate,
+                posterIsEpisodeStill: item.posterIsEpisodeStill,
+                posterUrl: item.posterUrl,
+                posterThumbhash: item.posterThumbhash,
+                backdropUrl: item.backdropUrl,
+                backdropThumbhash: item.backdropThumbhash,
+                overlaySummary: overlaySummary(from: item.overlay),
+                userState: item.userState
+            )
+        }
+        guard item.isEpisode,
+              item.seriesID?.rawValue == contentId,
+              let seriesTitle = nonEmpty(item.seriesTitle ?? item.subtitle) else { return nil }
+        // Kyro resume cards do not yet carry separate series artwork slots;
+        // seed the series page with title only until detail loads.
+        return provisional(
+            contentId: contentId,
+            type: "series",
+            title: seriesTitle
+        )
+    }
+
+    private static func overlaySummary(from overlay: KyroTechOverlay?) -> OverlaySummary? {
+        guard let overlay else { return nil }
+        return OverlaySummary(
+            resolution: overlay.resolution,
+            hdr: overlay.hdr,
+            audio: overlay.audio,
+            audioChannels: overlay.audioChannels,
+            videoCodec: overlay.videoCodec,
+            container: overlay.container,
+            aspectRatio: overlay.aspectRatio,
+            releaseType: overlay.releaseType,
+            edition: overlay.edition,
+            multiAudio: overlay.multiAudio,
+            multiSub: overlay.multiSub
         )
     }
 
@@ -224,7 +274,18 @@ enum DetailSeedStore {
     /// Offer the card a tap is about to open `contentId` from. A card that
     /// cannot seed that page clears the previous seed instead.
     static func offer(_ source: DetailSeedSource?, opening contentId: String) {
-        guard let detail = source.flatMap({ KyroItemDetail.seed(from: $0.sectionItem, opening: contentId) }) else {
+        let detail: KyroItemDetail?
+        switch source {
+        case .section(let item):
+            detail = KyroItemDetail.seed(from: item, opening: contentId)
+        case .browse(let item):
+            detail = KyroItemDetail.seed(from: SectionItem(browseItem: item), opening: contentId)
+        case .kyro(let item):
+            detail = KyroItemDetail.seed(from: item, opening: contentId)
+        case nil:
+            detail = nil
+        }
+        guard let detail else {
             ResponseCache.shared.remove(CacheKey.itemDetailSeed)
             return
         }

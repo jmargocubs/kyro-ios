@@ -34,10 +34,6 @@ struct SeriesDetailContext: Hashable {
         )
     }
 
-    init?(detail: ItemDetail) {
-        self.init(detail: SiloDomainMapping.itemDetail(from: detail))
-    }
-
     private static func parentID(_ value: String?, childID: String) -> String? {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty, value != childID else { return nil }

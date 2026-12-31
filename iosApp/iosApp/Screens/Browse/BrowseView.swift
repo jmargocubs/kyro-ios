@@ -759,7 +759,7 @@ struct LibraryRecommendedView: View {
                             router.navigate(
                                 to: .itemDetail(
                                     destinationContentId: destinationContentId,
-                                    sectionItem: SectionItem(kyro: item),
+                                    kyroItem: item,
                                     libraryId: libraryId
                                 )
                             )

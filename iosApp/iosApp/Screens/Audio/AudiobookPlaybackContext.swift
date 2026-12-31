@@ -95,10 +95,6 @@ struct AudiobookPlaybackContext {
         self.chapters = chapters.sorted { $0.startSeconds < $1.startSeconds }
     }
 
-    init?(detail: ItemDetail) {
-        self.init(detail: SiloDomainMapping.itemDetail(from: detail))
-    }
-
     /// A downloaded single-file book, opened from its record and stored
     /// manifest with no server: one track at the start of the book, whose
     /// chapters are the file's. Nil when the manifest names neither a

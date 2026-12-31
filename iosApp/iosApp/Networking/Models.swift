@@ -253,7 +253,8 @@ struct SectionItem: Codable, Identifiable, Hashable {
         lastAirDate = item.lastAirDate
     }
 
-    /// Lift a clean-room catalog card into a section row for detail seeding / series context.
+    /// Lift a clean-room catalog card into a section row for remaining Skyline /
+    /// tvOS tap bridges that still speak `SectionItem`.
     init(kyro item: KyroMediaItem, positionSeconds: Double? = nil, durationSeconds: Double? = nil) {
         contentId = item.contentId
         type = item.mediaTypeKey

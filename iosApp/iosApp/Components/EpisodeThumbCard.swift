@@ -9,7 +9,7 @@ import SwiftUI
 /// On tvOS the image sits inside an outlined card button for its focus lift and
 /// a FocusState binding drives the title highlight.
 struct EpisodeThumbCard: View {
-    let item: SectionItem
+    let item: KyroMediaItem
     var showProgress: Bool = false
     let action: () -> Void
     /// Some hosts use thumbnail taps for an immediate action rather than
@@ -135,9 +135,8 @@ struct EpisodeThumbCard: View {
             if usesProvidedTapAction {
                 action()
             } else {
-                DetailSeedStore.offer(.section(item), opening: item.contentId)
-                router.presentItemDetail(
-                    contentId: item.contentId,
+                router.presentContinueWatchingDetail(
+                    for: item,
                     libraryId: browseLibraryId,
                     zoomSourceID: zoomSourceID
                 )
@@ -244,7 +243,7 @@ struct EpisodeThumbCard: View {
             return presentation.overlayData
         }
         #endif
-        return OverlayData.from(item)
+        return item.cardOverlayData
     }
 
     private var continueWatchingMetadataTaskId: String {
@@ -257,7 +256,7 @@ struct EpisodeThumbCard: View {
     private var imageUrl: String { Self.imageURL(for: item) }
 
     /// The still a card shows: the backdrop, else the poster.
-    static func imageURL(for item: SectionItem) -> String {
+    static func imageURL(for item: KyroMediaItem) -> String {
         if let backdrop = item.backdropUrl, !backdrop.isEmpty {
             return backdrop
         }
@@ -430,7 +429,7 @@ struct EpisodeThumbCard: View {
             }
         }
     }
-    private var hasPersonalActions: Bool { item.userState != nil }
+    private var hasPersonalActions: Bool { true }
     private var isFavorite: Bool { personalState.isFavorite(item.userState) }
     private var inWatchlist: Bool { personalState.inWatchlist(item.userState) }
 
@@ -440,7 +439,7 @@ struct EpisodeThumbCard: View {
 
     private func toggleWatched() {
         let write: MediaCardPersonalState.WatchedWrite = onSetWatched.map { .host($0) }
-            ?? .catalog(contentId: item.contentId, seriesId: item.seriesId)
+            ?? .catalog(contentId: item.contentId, seriesId: item.seriesID?.rawValue)
         personalState.toggleWatched(from: item.userState, via: write)
     }
 

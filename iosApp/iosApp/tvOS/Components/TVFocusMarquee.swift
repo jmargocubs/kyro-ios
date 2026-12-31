@@ -419,6 +419,16 @@ final class TVContinueWatchingPlaybackMetadataStore {
     }
 
     @discardableResult
+    func load(item: KyroMediaItem, libraryId: Int? = nil) async -> KyroItemDetail? {
+        await load(
+            contentId: item.contentId,
+            progressUpdatedAt: item.progressUpdatedAt,
+            baseOverlayData: item.cardOverlayData,
+            libraryId: libraryId
+        )
+    }
+
+    @discardableResult
     func load(
         contentId: String,
         progressUpdatedAt: String?,

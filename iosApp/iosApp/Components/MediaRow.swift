@@ -548,7 +548,7 @@ struct MediaRow: View {
             )
         case .thumbnail:
             return CardArtwork(
-                url: EpisodeThumbCard.imageURL(for: SectionItem(kyro: item)),
+                url: EpisodeThumbCard.imageURL(for: item),
                 pointSize: EpisodeThumbCard.artworkSize(baseWidth: thumbnailCardWidth)
             )
         }
@@ -587,7 +587,7 @@ struct MediaRow: View {
             )
         case .thumbnail:
             EpisodeThumbCard(
-                item: SectionItem(kyro: item),
+                item: item,
                 showProgress: showProgress,
                 action: { onItemTap(item.contentId) },
                 usesProvidedTapAction: usesProvidedThumbnailTapAction,

@@ -250,6 +250,43 @@ struct TVItemDetailRouteSeed: Hashable {
         backdropIsEpisodeStill = episode.episodeSeriesBackdrop == nil ? nil : false
         episodeWatchState = nil
     }
+
+    /// Clean-room catalog card → tvOS loading frame (no `SectionItem` lift).
+    init(_ item: KyroMediaItem) {
+        mediaType = item.mediaTypeKey
+        title = item.title
+        year = item.year
+        overview = item.overview
+        runtime = item.runtimeMinutes
+        contentRating = item.contentRating
+        genre = item.genres.first
+        logoUrl = nil
+        posterUrl = item.posterUrl
+        posterThumbhash = item.posterThumbhash
+        backdropUrl = item.backdropUrl
+        backdropThumbhash = item.backdropThumbhash
+        backdropIsEpisodeStill = item.posterIsEpisodeStill
+        episodeWatchState = item.isEpisodeItem ? EpisodeWatchState(kyro: item) : nil
+    }
+
+    fileprivate init(parentSeriesFrom episode: KyroMediaItem) {
+        let seriesTitle = (episode.seriesTitle ?? episode.subtitle)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        mediaType = "series"
+        title = seriesTitle.flatMap { $0.isEmpty ? nil : $0 } ?? episode.title
+        year = nil
+        overview = nil
+        runtime = nil
+        contentRating = nil
+        genre = nil
+        logoUrl = nil
+        posterUrl = episode.posterUrl
+        posterThumbhash = episode.posterThumbhash
+        backdropUrl = episode.backdropUrl
+        backdropThumbhash = episode.backdropThumbhash
+        backdropIsEpisodeStill = nil
+        episodeWatchState = nil
+    }
 }
 
 extension Route {
@@ -270,6 +307,30 @@ extension Route {
         let seed: TVItemDetailRouteSeed? = entryContext == nil
             ? TVItemDetailRouteSeed(sectionItem)
             : TVItemDetailRouteSeed(parentSeriesFrom: sectionItem)
+        #else
+        let seed: TVItemDetailRouteSeed? = nil
+        #endif
+        return .itemDetail(
+            contentId: resolvedID, tvSeed: seed, libraryId: libraryId,
+            seriesContext: entryContext
+        )
+    }
+
+    /// Clean-room catalog card → detail route with episode→series selection.
+    static func itemDetail(
+        destinationContentId: String,
+        kyroItem: KyroMediaItem,
+        libraryId: Int? = nil
+    ) -> Route {
+        let context = SeriesDetailContext(kyro: kyroItem)
+        let isSeriesLink = context?.seriesContentId == destinationContentId
+        let isEpisodeLink = context != nil && destinationContentId == kyroItem.contentId
+        let entryContext = isSeriesLink || isEpisodeLink ? context : nil
+        let resolvedID = entryContext?.seriesContentId ?? destinationContentId
+        #if os(tvOS)
+        let seed: TVItemDetailRouteSeed? = entryContext == nil
+            ? TVItemDetailRouteSeed(kyroItem)
+            : TVItemDetailRouteSeed(parentSeriesFrom: kyroItem)
         #else
         let seed: TVItemDetailRouteSeed? = nil
         #endif
@@ -307,14 +368,13 @@ extension Route {
 
     /// Clean-room catalog card → detail route (same episode→series behavior as browse).
     static func itemDetail(kyroItem: KyroMediaItem, libraryId: Int? = nil) -> Route {
-        let card = SectionItem(kyro: kyroItem)
-        if SeriesDetailContext(item: card) != nil {
-            return itemDetail(destinationContentId: kyroItem.contentId, sectionItem: card, libraryId: libraryId)
+        if SeriesDetailContext(kyro: kyroItem) != nil {
+            return itemDetail(destinationContentId: kyroItem.contentId, kyroItem: kyroItem, libraryId: libraryId)
         }
         #if os(tvOS)
         return .itemDetail(
             contentId: kyroItem.contentId,
-            tvSeed: TVItemDetailRouteSeed(card),
+            tvSeed: TVItemDetailRouteSeed(kyroItem),
             libraryId: libraryId
         )
         #else

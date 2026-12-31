@@ -383,7 +383,7 @@ struct RecommendationsView: View {
                 router.navigate(
                     to: .itemDetail(
                         destinationContentId: destinationContentId,
-                        sectionItem: SectionItem(kyro: item)
+                        kyroItem: item
                     )
                 )
             }
