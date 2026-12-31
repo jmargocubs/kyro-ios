@@ -6082,7 +6082,6 @@
 		E9A536F1C2DA9ABE68E72C5A /* TrackPreferencesV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackPreferencesV2Tests.swift; sourceTree = "<group>"; };
 		E9AB74586CA92B352C6E17D2 /* KyroSportsEventDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KyroSportsEventDetails.swift; sourceTree = "<group>"; };
 		E9B5EF7A899ABAEE5AAB891F /* KyroRadioEffectsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KyroRadioEffectsViews.swift; sourceTree = "<group>"; };
-		E9F4DC5A1B3F34AC2ADE52C6 /* AetherEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AetherEngine; path = ../Packages/AetherEngine; sourceTree = SOURCE_ROOT; };
 		EA06A3B27CDAF6EE1A51EA23 /* LiveTVGuideListSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveTVGuideListSupport.swift; sourceTree = "<group>"; };
 		EA25B1C7EC0A3E62AAF372B0 /* ArtworkURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkURLTests.swift; sourceTree = "<group>"; };
 		EA2F7D7F509ABCB0AA0B12A6 /* CatalogFacets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogFacets.swift; sourceTree = "<group>"; };
@@ -7264,7 +7263,6 @@
 				86EF6C3AFDCBFFAD6C0AAD56 /* kyro-ios-grok-standalone */,
 				5AB9DCD554C688AB5F340DCC /* KyroWidgets */,
 				11AE1E8E7ADD5B207B93C0B3 /* NotificationService */,
-				63725545B27B9B83035841D4 /* Packages */,
 				0E1C7F674CA9C99486B2434C /* Resources */,
 				70400567F4250C6F3FD50CD9 /* Signing */,
 				B129635CA6BAFF2E46E5E024 /* Tests */,
@@ -7310,14 +7308,6 @@
 				C655501A4E8E231AB491A6B1 /* Feed */,
 			);
 			path = Home;
-			sourceTree = "<group>";
-		};
-		63725545B27B9B83035841D4 /* Packages */ = {
-			isa = PBXGroup;
-			children = (
-				E9F4DC5A1B3F34AC2ADE52C6 /* AetherEngine */,
-			);
-			name = Packages;
 			sourceTree = "<group>";
 		};
 		66C245AFB57EE5471B073A5E /* ThemeMusic */ = {
@@ -9810,10 +9800,10 @@
 			mainGroup = 5A7F5677953198D95CB8BFA0;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				5606E85DF2E3E8CD5892F5E8 /* XCRemoteSwiftPackageReference "AetherEngine" */,
 				E4A2FAD580690EF77286E5F8 /* XCRemoteSwiftPackageReference "Nuke" */,
 				393FBBADFCE438542F5897E2 /* XCRemoteSwiftPackageReference "swift-ass-renderer" */,
 				3FBA65B9C5F5D005FB9733DF /* XCRemoteSwiftPackageReference "swift-libass" */,
-				9098B671838171A71894D299 /* XCLocalSwiftPackageReference "../Packages/AetherEngine" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 21275CB968DFC65E7FD3F589 /* Products */;
@@ -14947,13 +14937,6 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		9098B671838171A71894D299 /* XCLocalSwiftPackageReference "../Packages/AetherEngine" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../Packages/AetherEngine;
-		};
-/* End XCLocalSwiftPackageReference section */
-
 /* Begin XCRemoteSwiftPackageReference section */
 		393FBBADFCE438542F5897E2 /* XCRemoteSwiftPackageReference "swift-ass-renderer" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -14969,6 +14952,14 @@
 			requirement = {
 				kind = exactVersion;
 				version = 1.4.0;
+			};
+		};
+		5606E85DF2E3E8CD5892F5E8 /* XCRemoteSwiftPackageReference "AetherEngine" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "git@github.com:jmargocubs/AetherEngine.git";
+			requirement = {
+				kind = revision;
+				revision = 420ceccb877aea0b8f01a62d814c5afa9af989bf;
 			};
 		};
 		E4A2FAD580690EF77286E5F8 /* XCRemoteSwiftPackageReference "Nuke" */ = {
@@ -14989,10 +14980,12 @@
 		};
 		4995ADEEF5B5C0524683D8EA /* AetherEngine */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 5606E85DF2E3E8CD5892F5E8 /* XCRemoteSwiftPackageReference "AetherEngine" */;
 			productName = AetherEngine;
 		};
 		62DB07F056F943F04E7AC0FD /* AetherEngine */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 5606E85DF2E3E8CD5892F5E8 /* XCRemoteSwiftPackageReference "AetherEngine" */;
 			productName = AetherEngine;
 		};
 		6B17F6776B891A005839B522 /* SwiftAssRenderer */ = {
@@ -15032,6 +15025,7 @@
 		};
 		CC63775F0A1024CA9FCD56B8 /* AetherEngine */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 5606E85DF2E3E8CD5892F5E8 /* XCRemoteSwiftPackageReference "AetherEngine" */;
 			productName = AetherEngine;
 		};
 		D60E479FC8D5B77514B68D40 /* Nuke */ = {

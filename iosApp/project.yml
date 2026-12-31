@@ -9,7 +9,6 @@ options:
   # Source language of the generated string catalogs (silo-translations).
   developmentLanguage: en
   generateEmptyDirectories: true
-  preGenCommand: bash ../scripts/prepare-aether-audio-engine.sh
 
 settings:
   configs:
@@ -68,11 +67,12 @@ targetTemplates:
         SILO_SOURCE_URL: ""
 
 packages:
-  # Built from the same upstream revision: f470d8dc610537929c83ef31877287e9d2ad9d28.
-  # The pre-generation helper applies the checked-in PCM and Music Choice video patches.
-  # Package.resolved still freezes its binary dependencies.
+  # Private Kyro X fork: upstream f470d8dc610537929c83ef31877287e9d2ad9d28
+  # plus the checked-in PCM, Music Choice video, and corrupt-stream patches.
+  # Fetched via read-only deploy key (Actions secret / local ~/.ssh key).
   AetherEngine:
-    path: ../Packages/AetherEngine
+    url: git@github.com:jmargocubs/AetherEngine.git
+    revision: 420ceccb877aea0b8f01a62d814c5afa9af989bf
   SwiftAssRenderer:
     url: https://github.com/mihai8804858/swift-ass-renderer
     exactVersion: 1.3.1

@@ -1,6 +1,14 @@
 {
-  "originHash" : "328218be8a1a28fecd4005c964a71061f3264bac12c09ed18111397b8e8de0b8",
+  "originHash" : "9efe3623c4e306f28831cfbb7d131f9a5bd0644b69d74122f1b3f8e5733bf44e",
   "pins" : [
+    {
+      "identity" : "aetherengine",
+      "kind" : "remoteSourceControl",
+      "location" : "git@github.com:jmargocubs/AetherEngine.git",
+      "state" : {
+        "revision" : "420ceccb877aea0b8f01a62d814c5afa9af989bf"
+      }
+    },
     {
       "identity" : "combine-schedulers",
       "kind" : "remoteSourceControl",

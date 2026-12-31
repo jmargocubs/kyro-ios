@@ -2,7 +2,9 @@ name: Grok unsigned build (free runner)
 
 # Unsigned iOS + tvOS compile check for Grok experiment branches.
 # Standard GitHub-hosted macOS runner only: free on public repositories.
-# Never use -large/-xlarge labels (billed). No signing, no secrets, no release.
+# Never use -large/-xlarge labels (billed). No signing, no release.
+# AETHERENGINE_DEPLOY_KEY is a read-only deploy key for the private
+# jmargocubs/AetherEngine package fork only.
 
 on:
   push:
@@ -33,12 +35,22 @@ jobs:
             destination: 'generic/platform=tvOS'
     steps:
       - uses: actions/checkout@v4
+      - name: Configure AetherEngine deploy key
+        env:
+          AETHERENGINE_DEPLOY_KEY: ${{ secrets.AETHERENGINE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$AETHERENGINE_DEPLOY_KEY" > ~/.ssh/aetherengine_deploy
+          chmod 600 ~/.ssh/aetherengine_deploy
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host github.com\n  IdentityFile ~/.ssh/aetherengine_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
       - name: Show Xcode
         run: xcodebuild -version
       - name: Build unsigned
         env:
           SCHEME: ${{ matrix.scheme }}
           DESTINATION: ${{ matrix.destination }}
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/aetherengine_deploy -o IdentitiesOnly=yes
         run: |
           set -o pipefail
           xcodebuild \
