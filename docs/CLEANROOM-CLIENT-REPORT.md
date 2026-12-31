@@ -78,7 +78,7 @@ remaining WatchParty `BrowseItem` open path. Auth (`TokenStore` /
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac fallback only if Actions queued >60 min + disk ≥12 GiB |
-| Push / cloud build | See push note after commit; Actions builds Kyro+KyroTV unsigned when branch push succeeds |
+| Push / cloud build | **Blocked** — `git-push-guard` allowlist still permits only `main` for `jmargocubs/kyro-ios` (blocks `grok/**`). Remote tip remains `cdd12854`; Round 21 commits `1405aa45` / `c7830269` are local only. Cloud “Grok unsigned build” cannot start until `grok/standalone-client-experiment` is allowlisted |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
