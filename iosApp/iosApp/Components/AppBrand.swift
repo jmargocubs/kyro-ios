@@ -29,21 +29,14 @@ struct AppWordmarkView: View {
     let placement: Placement
 
     var body: some View {
-        #if os(iOS) || os(tvOS)
-        Image(KyroBrand.wordmarkImageName)
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: kyroWidth)
-            .accessibilityLabel(AppBrand.name)
-        #else
+        // Asset name is shared; do not reference `KyroBrand` here — that type
+        // lives under `Kyro/**`, which the KyroTV target excludes.
         Image("KyroXWordmark")
             .resizable()
             .interpolation(.high)
             .scaledToFit()
             .frame(width: kyroWidth)
             .accessibilityLabel(AppBrand.name)
-        #endif
     }
 
     private var kyroWidth: CGFloat {
