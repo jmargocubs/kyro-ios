@@ -686,12 +686,94 @@ struct KyroHomeRow: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
+/// Opaque next-page handle for catalog lists. Only media-server adapters
+/// create and consume these; screens pass them back unchanged.
+struct KyroCatalogContinuation: Sendable {
+    let storage: any Sendable
+    init(_ storage: any Sendable) { self.storage = storage }
+}
+
+/// Opaque request-owner handle for identity checks across follow-up reads.
+struct KyroRequestOwner: Sendable {
+    let storage: any Sendable
+    init(_ storage: any Sendable) { self.storage = storage }
+}
+
 /// One page of catalog/search results with an opaque continuation cursor.
-struct KyroCatalogPage: Hashable, Sendable {
+struct KyroCatalogPage: Sendable {
     var items: [KyroMediaItem]
+    /// Search-style string cursor when the backend pages that way.
     var cursor: String?
     var total: Int?
     var totalExact: Bool
+    var hasMore: Bool
+    /// Fresh first page in place of a rejected cursor — replace, do not append.
+    var startsOver: Bool
+    var continuation: KyroCatalogContinuation?
+    /// Owner that produced this page (for follow-up identity checks).
+    var owner: KyroRequestOwner?
+
+    init(
+        items: [KyroMediaItem],
+        cursor: String? = nil,
+        total: Int? = nil,
+        totalExact: Bool = true,
+        hasMore: Bool? = nil,
+        startsOver: Bool = false,
+        continuation: KyroCatalogContinuation? = nil,
+        owner: KyroRequestOwner? = nil
+    ) {
+        self.items = items
+        self.cursor = cursor
+        self.total = total
+        self.totalExact = totalExact
+        self.hasMore = hasMore ?? (continuation != nil || cursor != nil)
+        self.startsOver = startsOver
+        self.continuation = continuation
+        self.owner = owner
+    }
+
+    /// Exact list size when the server computed one; otherwise `nil`.
+    var exactTotal: Int? { totalExact ? total : nil }
+}
+
+/// Codable first-page catalog document for ResponseCache / launch snapshots.
+struct KyroCatalogCacheDocument: Codable, Sendable, Equatable {
+    var items: [KyroMediaItem]
+    var total: Int?
+    var totalExact: Bool?
+    var hasMore: Bool?
+
+    init(
+        items: [KyroMediaItem],
+        total: Int? = nil,
+        totalExact: Bool? = nil,
+        hasMore: Bool? = nil
+    ) {
+        self.items = items
+        self.total = total
+        self.totalExact = totalExact
+        self.hasMore = hasMore
+    }
+
+    init(_ page: KyroCatalogPage) {
+        self.init(
+            items: page.items,
+            total: page.total,
+            totalExact: page.totalExact,
+            hasMore: page.hasMore
+        )
+    }
+
+    var exactTotal: Int? { totalExact == false ? nil : total }
+}
+
+/// Library shelf rows plus the owner that fetched them (for follow-up paging).
+struct KyroLibrarySectionsDocument: Sendable {
+    var rows: [KyroHomeRow]
+    var owner: KyroRequestOwner
+
+    var asHomeDocument: KyroHomeDocument { KyroHomeDocument(rows: rows) }
 }
 
 struct KyroAuthSession: Hashable, Sendable, Codable {

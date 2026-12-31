@@ -25,14 +25,16 @@ derivative-work history.
 
 `SiloMediaServerAdapter` catalog methods **do not** call `SiloAPI` /
 `APIv2Client`. Favorites, watchlist, similar, Home sections, library lists,
-title search, Browse catalog paging, ItemDetail, seasons/episodes, library
-sections, watch detail, library Collections tab, personal collections list,
-personal collection items, personal collection mutations/capabilities,
-household profile list/verify/create/update, and catalog person reads
-call `MediaServerGate` (clean-room transport; transitional DTO documents
-until UI is Kyro-native). Other transitional UI still reaches legacy Silo
-networking through `MediaServerGate.silo` → `SiloAPI.shared` (playback,
-Live TV, downloads, requests, …).
+title search, Browse/History/Section/Person/Collection catalog paging
+(`KyroCatalogPage`), ItemDetail, seasons/episodes, library sections
+(`KyroLibrarySectionsDocument`), watch detail, library Collections tab,
+personal collections list, personal collection items, personal collection
+mutations/capabilities, household profile list/verify/create/update, and
+catalog person reads call `MediaServerGate` (clean-room transport; wire
+`CatalogListPage` / `APIv2LibrarySectionsRead` stay inside the adapter).
+Other transitional UI still reaches legacy Silo networking through
+`MediaServerGate.silo` → `SiloAPI.shared` (playback, Live TV, downloads,
+requests, …).
 
 ## What belongs here
 

@@ -49,11 +49,11 @@ protocol MediaServerClient: Actor {
     func episodes(seriesID: KyroItemID, seasonNumber: Int) async throws -> [KyroEpisode]
     /// Transitional episodes document for screens still on `EpisodesResponse`.
     func episodesDocument(seriesId: String, seasonNumber: Int, libraryId: Int?) async throws -> EpisodesResponse
-    /// First / next catalog list page (browse, history, person, collection, …).
-    func catalogPageDocument(_ query: APIv2CatalogQuery) async throws -> CatalogListPage
-    func nextCatalogPageDocument(_ continuation: APIv2CatalogContinuation) async throws -> CatalogListPage
-    /// Library shelf document (`APIv2LibrarySectionsRead`).
-    func librarySectionsDocument(libraryId: Int) async throws -> APIv2LibrarySectionsRead
+    /// Clean-room first / next catalog list page (browse, history, person, …).
+    func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage
+    func nextCatalogList(_ continuation: KyroCatalogContinuation) async throws -> KyroCatalogPage
+    /// Library shelf rows mapped to Kyro, with opaque owner for follow-up paging.
+    func librarySections(_ libraryId: Int) async throws -> KyroLibrarySectionsDocument
     /// Library Collections tab document.
     func libraryCollectionsDocument(libraryId: Int) async throws -> LibraryCollectionsResponse
     /// Personal collections list document.
@@ -306,15 +306,15 @@ actor UnsupportedMediaServerClient: MediaServerClient {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func catalogPageDocument(_ query: APIv2CatalogQuery) async throws -> CatalogListPage {
+    func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func nextCatalogPageDocument(_ continuation: APIv2CatalogContinuation) async throws -> CatalogListPage {
+    func nextCatalogList(_ continuation: KyroCatalogContinuation) async throws -> KyroCatalogPage {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func librarySectionsDocument(libraryId: Int) async throws -> APIv2LibrarySectionsRead {
+    func librarySections(_ libraryId: Int) async throws -> KyroLibrarySectionsDocument {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 

@@ -144,18 +144,18 @@ enum MediaServerGate {
     }
 
     @MainActor
-    static func catalogPage(_ query: APIv2CatalogQuery) async throws -> CatalogListPage {
-        try await client.catalogPageDocument(query)
+    static func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
+        try await client.catalogList(query)
     }
 
     @MainActor
-    static func nextCatalogPage(_ continuation: APIv2CatalogContinuation) async throws -> CatalogListPage {
-        try await client.nextCatalogPageDocument(continuation)
+    static func nextCatalogList(_ continuation: KyroCatalogContinuation) async throws -> KyroCatalogPage {
+        try await client.nextCatalogList(continuation)
     }
 
     @MainActor
-    static func librarySections(libraryId: Int) async throws -> APIv2LibrarySectionsRead {
-        try await client.librarySectionsDocument(libraryId: libraryId)
+    static func librarySections(libraryId: Int) async throws -> KyroLibrarySectionsDocument {
+        try await client.librarySections(libraryId)
     }
 
     /// Transitional library Collections tab via clean-room transport.
@@ -395,6 +395,12 @@ enum MediaServerGate {
     /// True while `auth` still names the active server, account and profile.
     static func isCurrentOwner(_ auth: CapturedOrdinaryRequestAuth) async -> Bool {
         await TokenStore.shared.currentOrdinaryRequestAuth(matchingIdentityOf: auth) != nil
+    }
+
+    /// True while an opaque ``KyroRequestOwner`` still matches the active session.
+    static func isCurrentOwner(_ owner: KyroRequestOwner) async -> Bool {
+        guard let auth = owner.storage as? CapturedOrdinaryRequestAuth else { return false }
+        return await isCurrentOwner(auth)
     }
 
     // MARK: Shuffle

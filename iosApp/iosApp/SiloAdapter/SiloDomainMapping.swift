@@ -270,6 +270,38 @@ enum SiloDomainMapping {
         )
     }
 
+    /// Wire `CatalogListPage` → clean-room catalog page (items already Kyro).
+    static func catalogPage(from page: CatalogListPage) -> KyroCatalogPage {
+        KyroCatalogPage(
+            items: page.response.items.map(item(from:)),
+            total: page.response.total,
+            totalExact: page.response.totalExact != false,
+            hasMore: page.continuation != nil,
+            startsOver: page.startsOver,
+            continuation: page.continuation.map { KyroCatalogContinuation($0) },
+            owner: requestOwner(from: page.auth)
+        )
+    }
+
+    /// Unwrap an opaque catalog continuation produced by ``catalogPage(from:)``.
+    static func siloCatalogContinuation(from kyro: KyroCatalogContinuation) throws -> APIv2CatalogContinuation {
+        guard let wire = kyro.storage as? APIv2CatalogContinuation else {
+            throw MediaServerClientError.underlying("catalog continuation is not a Silo page token")
+        }
+        return wire
+    }
+
+    static func requestOwner(from auth: CapturedOrdinaryRequestAuth) -> KyroRequestOwner {
+        KyroRequestOwner(auth)
+    }
+
+    static func siloRequestAuth(from owner: KyroRequestOwner) throws -> CapturedOrdinaryRequestAuth {
+        guard let auth = owner.storage as? CapturedOrdinaryRequestAuth else {
+            throw MediaServerClientError.underlying("request owner is not a Silo credential")
+        }
+        return auth
+    }
+
     static func authSession(
         account: SiloWireAccount,
         serverURL: String,

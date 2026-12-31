@@ -129,16 +129,21 @@ actor SiloMediaServerAdapter: MediaServerClient {
         )
     }
 
-    func catalogPageDocument(_ query: APIv2CatalogQuery) async throws -> CatalogListPage {
-        try await catalog.catalogPageDocument(query)
+    func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
+        SiloDomainMapping.catalogPage(from: try await catalog.catalogPageDocument(query))
     }
 
-    func nextCatalogPageDocument(_ continuation: APIv2CatalogContinuation) async throws -> CatalogListPage {
-        try await catalog.nextCatalogPageDocument(continuation)
+    func nextCatalogList(_ continuation: KyroCatalogContinuation) async throws -> KyroCatalogPage {
+        let wire = try SiloDomainMapping.siloCatalogContinuation(from: continuation)
+        return SiloDomainMapping.catalogPage(from: try await catalog.nextCatalogPageDocument(wire))
     }
 
-    func librarySectionsDocument(libraryId: Int) async throws -> APIv2LibrarySectionsRead {
-        try await catalog.librarySectionsDocument(libraryId: libraryId)
+    func librarySections(_ libraryId: Int) async throws -> KyroLibrarySectionsDocument {
+        let read = try await catalog.librarySectionsDocument(libraryId: libraryId)
+        return KyroLibrarySectionsDocument(
+            rows: read.response.sections.map(SiloDomainMapping.homeRow(from:)),
+            owner: SiloDomainMapping.requestOwner(from: read.auth)
+        )
     }
 
     func libraryCollectionsDocument(libraryId: Int) async throws -> LibraryCollectionsResponse {
