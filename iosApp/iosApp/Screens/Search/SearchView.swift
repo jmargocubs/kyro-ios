@@ -1025,7 +1025,7 @@ struct SearchView: View {
     /// Matching box sets, drawn as cards in the title grid's columns. Each
     /// opens its box set page.
     private var boxSetSection: some View {
-        let cards = viewModel.boxSets.map(BrowseItem.init(boxSet:))
+        let cards = viewModel.boxSets.map { SiloDomainMapping.item(from: BrowseItem(boxSet: $0)) }
         #if os(tvOS)
         return VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
             TVSectionHeader(title: AppLanguage.string(.boxSetsSearchHeading, locale: locale))

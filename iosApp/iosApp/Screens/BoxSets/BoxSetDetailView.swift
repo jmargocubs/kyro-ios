@@ -80,8 +80,8 @@ struct BoxSetDetailView: View {
         )
     }
 
-    private func openMovie(_ movie: BrowseItem) {
-        router.navigate(to: .itemDetail(browseItem: movie, libraryId: viewModel.libraryId))
+    private func openMovie(_ movie: KyroMediaItem) {
+        router.navigate(to: .itemDetail(kyroItem: movie, libraryId: viewModel.libraryId))
     }
 
     /// Close the card at its root, or step back inside it or the stack.
@@ -179,7 +179,7 @@ struct BoxSetDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             PhoneSectionHeader(title: AppLanguage.string(.boxSetsMovies, locale: locale))
             CatalogGrid(
-                items: detail.items,
+                items: detail.items.map(SiloDomainMapping.item(from:)),
                 isLoading: false,
                 hasMore: false,
                 onItemTap: openMovie,
@@ -236,7 +236,7 @@ struct BoxSetDetailView: View {
                     VStack(alignment: .leading, spacing: TVDetailLayout.sectionHeaderSpacing) {
                         TVSectionHeader(title: AppLanguage.string(.boxSetsMovies, locale: locale))
                         TVCatalogGrid(
-                            items: detail.items,
+                            items: detail.items.map(SiloDomainMapping.item(from:)),
                             isLoading: false,
                             hasMore: false,
                             onItemTap: openMovie,

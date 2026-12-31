@@ -5,7 +5,7 @@ import Foundation
 @Observable
 @MainActor
 final class SectionCatalogViewModel {
-    private(set) var items: [BrowseItem] = []
+    private(set) var items: [KyroMediaItem] = []
     private(set) var isLoading = false
     private(set) var error: ErrorState?
     /// The server no longer offers the row: it was removed or hidden, or its
@@ -60,7 +60,7 @@ final class SectionCatalogViewModel {
             owner = requestOwner
 
             var nextPage = resetsPage ? nil : continuation
-            var loaded: [BrowseItem] = []
+            var loaded: [KyroMediaItem] = []
             var startsOver = false
             var page: CatalogListPage
             // A media scope can thin a page to a few cards or none. Read on
@@ -83,7 +83,9 @@ final class SectionCatalogViewModel {
                 }
                 // Section reads take no type overlay, so a Movies or Series
                 // view filters the row's cards here.
-                loaded += page.response.items.filter { requested.mediaScope?.contains($0.type) ?? true }
+                loaded += page.response.items
+                    .filter { requested.mediaScope?.contains($0.type) ?? true }
+                    .map(SiloDomainMapping.item(from:))
                 nextPage = page.continuation
             } while loaded.count < CatalogGrid.loadMoreLead && nextPage != nil
 

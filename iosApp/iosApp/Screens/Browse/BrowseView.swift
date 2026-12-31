@@ -183,7 +183,7 @@ struct BrowseView: View {
             trailingPadding: gridTrailingPadding,
             commands: gridCommands,
             header: { AnyView(gridHeader) },
-            onItemTap: { router.navigate(to: .itemDetail(browseItem: $0, libraryId: libraryId)) },
+            onItemTap: { router.navigate(to: .itemDetail(kyroItem: $0, libraryId: libraryId)) },
             onLoadMore: {
                 Task { await viewModel.loadItems() }
             },
@@ -237,7 +237,7 @@ struct BrowseView: View {
                     isLoading: viewModel.isLoading || !viewModel.hasLoaded,
                     hasMore: viewModel.hasMore,
                     forcesThreeColumnsOnPhone: libraryId != nil,
-                    onItemTap: { router.navigate(to: .itemDetail(browseItem: $0, libraryId: libraryId)) },
+                    onItemTap: { router.navigate(to: .itemDetail(kyroItem: $0, libraryId: libraryId)) },
                     onLoadMore: {
                         Task { await viewModel.loadItems() }
                     },

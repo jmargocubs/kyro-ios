@@ -21,7 +21,7 @@ import Observation
 final class TVLibraryGridViewModel {
     // MARK: - Observable state
 
-    var items: [BrowseItem] = []
+    var items: [KyroMediaItem] = []
     var isLoading: Bool = false
     var isRefreshing: Bool = false
     var error: ErrorState? = nil
@@ -110,7 +110,7 @@ final class TVLibraryGridViewModel {
               let cached: CatalogResponse = ResponseCache.shared.get(currentCacheKey) else {
             return
         }
-        items = cached.items
+        items = cached.items.map(SiloDomainMapping.item(from:))
         hasMore = cached.hasMore ?? false
         showsCachedFirstPage = true
     }
@@ -297,11 +297,12 @@ final class TVLibraryGridViewModel {
             }
             guard myGeneration == generation, !Task.isCancelled else { return }
 
+            let pageItems = page.response.items.map(SiloDomainMapping.item(from:))
             if startsOver || page.startsOver {
                 // Settled before an empty page replaces what is showing:
                 // the view shows the empty state once `items` is empty and
                 // no load is running.
-                if page.response.items.isEmpty {
+                if pageItems.isEmpty {
                     var probe = CatalogQueryBuilder.libraryProbe(libraryId: libraryId)
                     // A Movies/Series view of a mixed library is empty when that
                     // type is, even if the other type has titles.
@@ -312,11 +313,11 @@ final class TVLibraryGridViewModel {
                     guard myGeneration == generation else { return }
                     emptyReason = reason
                 }
-                items = page.response.items
+                items = pageItems
                 showsCachedFirstPage = false
                 ResponseCache.shared.set(page.response, for: currentCacheKey, fetchedAt: writeToken)
             } else {
-                items.append(contentsOf: page.response.items)
+                items.append(contentsOf: pageItems)
             }
             continuation = page.continuation
             hasMore = page.continuation != nil

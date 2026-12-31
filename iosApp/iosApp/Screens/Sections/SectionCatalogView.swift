@@ -85,7 +85,7 @@ struct SectionCatalogView: View {
                     hasMore: viewModel.hasMore,
                     forcesThreeColumnsOnPhone: true,
                     onItemTap: { item in
-                        router.navigate(to: .itemDetail(browseItem: item, libraryId: libraryId))
+                        router.navigate(to: .itemDetail(kyroItem: item, libraryId: libraryId))
                     },
                     onLoadMore: {
                         Task { await load(reset: false) }

@@ -222,7 +222,7 @@ struct TVLibraryGridView: View {
                         isLoading: viewModel.isLoading,
                         hasMore: viewModel.hasMore,
                         onItemTap: { item in
-                            router.navigate(to: .itemDetail(browseItem: item, libraryId: libraryId))
+                            router.navigate(to: .itemDetail(kyroItem: item, libraryId: libraryId))
                         },
                         onNearEnd: { _ in
                             Task { await viewModel.loadMoreIfNeeded() }

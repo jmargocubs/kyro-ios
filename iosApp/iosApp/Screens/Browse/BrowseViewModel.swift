@@ -3,7 +3,7 @@ import Foundation
 @Observable
 @MainActor
 class BrowseViewModel {
-    var items: [BrowseItem] = []
+    var items: [KyroMediaItem] = []
     var isLoading = false
     /// False until this library's first load finishes, so the grid shows its
     /// placeholder rather than "No items found" before anything was fetched.
@@ -179,8 +179,9 @@ class BrowseViewModel {
             guard !Task.isCancelled else { return cancelLoading(for: myGeneration) }
 
             startsOver = startsOver || page.startsOver
+            let pageItems = page.response.items.map(SiloDomainMapping.item(from:))
             if startsOver {
-                items = page.response.items
+                items = pageItems
                 listTotal = Self.exactTotal(of: page.response)
                 // These titles are fresher than any the pager read before:
                 // they replace its pages from the top.
@@ -199,7 +200,7 @@ class BrowseViewModel {
                     emptyReason = reason
                 }
             } else {
-                items.append(contentsOf: page.response.items)
+                items.append(contentsOf: pageItems)
             }
             continuation = page.continuation
             hasMore = page.continuation != nil
@@ -354,7 +355,7 @@ class BrowseViewModel {
             var query = template
             query.limit = limit
             query.seek = start
-            return try await readPage(query).response.items
+            return try await readPage(query).response.items.map(SiloDomainMapping.item(from:))
         }
         if windowStart == 0 { pager.seed(items) }
         self.pager = pager
@@ -405,14 +406,15 @@ class BrowseViewModel {
         let read = try? await readPage(query)
         guard myGeneration == generation, myJump == jumpGeneration, !Task.isCancelled,
               let read else { return nil }
-        items = Self.unique(read.response.items)
+        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
+        items = Self.unique(pageItems)
         windowStart = start
         windowEnd = start + read.response.items.count
         pagesByPosition = true
         continuation = nil
         hasMore = windowEnd < letterIndex.total && !read.response.items.isEmpty
         let offset = position - start
-        return items.indices.contains(offset) ? items[offset].id : items.last?.id
+        return items.indices.contains(offset) ? items[offset].id.rawValue : items.last?.id.rawValue
     }
 
     /// Read the titles just above the first one shown, a whole number of
@@ -430,8 +432,9 @@ class BrowseViewModel {
         guard myGeneration == generation else { return }
         isLoadingEarlier = false
         guard let read else { return }
+        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
         let shown = Set(items.map(\.id))
-        items.insert(contentsOf: read.response.items.filter { !shown.contains($0.id) }, at: 0)
+        items.insert(contentsOf: pageItems.filter { !shown.contains($0.id) }, at: 0)
         windowStart = start
     }
 
@@ -446,14 +449,15 @@ class BrowseViewModel {
         guard myGeneration == generation else { return }
         isLoading = false
         guard let read else { return }
+        let pageItems = read.response.items.map(SiloDomainMapping.item(from:))
         let shown = Set(items.map(\.id))
-        items.append(contentsOf: read.response.items.filter { !shown.contains($0.id) })
+        items.append(contentsOf: pageItems.filter { !shown.contains($0.id) })
         windowEnd += read.response.items.count
         hasMore = !read.response.items.isEmpty && windowEnd < total
     }
 
-    private static func unique(_ items: [BrowseItem]) -> [BrowseItem] {
-        var seen = Set<String>()
+    private static func unique(_ items: [KyroMediaItem]) -> [KyroMediaItem] {
+        var seen = Set<KyroItemID>()
         return items.filter { seen.insert($0.id).inserted }
     }
 
@@ -506,7 +510,7 @@ class BrowseViewModel {
               let cached: CatalogResponse = ResponseCache.shared.get(currentCacheKey) else {
             return
         }
-        items = cached.items
+        items = cached.items.map(SiloDomainMapping.item(from:))
         hasMore = cached.hasMore ?? false
         listTotal = Self.exactTotal(of: cached)
         refineMediaType(from: cached)
