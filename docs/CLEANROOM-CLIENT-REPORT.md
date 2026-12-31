@@ -19,6 +19,82 @@ Silo-derived.
 
 ---
 
+## Round 27 — Pairing / DeviceLoginPoller + account-identity + changePassword → Kyro
+
+### Inventory (measured at HEAD `ba7d4aa3`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1134** (unchanged vs Round 26) |
+| Total lines | **383,620** |
+| **silo_derived** | **927 files / 300,848 lines (78.4%)** |
+| **jon_original** | **207 files / 82,772 lines (21.6%)** |
+| Round 27 HEAD | `ba7d4aa3` (code; docs follow) |
+| `Networking/` still Silo-derived | **120 files / 31,953 lines** (`TokenStore` / `HTTPClient` kept; wire device DTOs kept for decode) |
+| Files with `MediaServerGate.silo` | **25** |
+| Literal `MediaServerGate.silo.` call sites | **64** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+| Pairing / DeviceLoginPoller / remote handoff poll surface | **`KyroDevicePoll` / `KyroDeviceLoginCapability`** |
+| Account identities / link / disconnect / password change | **`MediaServerGate` + Kyro types** |
+| `APIv2DevicePoll` / `APIv2DeviceCapability` app screen refs | **0** (decode-only in `PairingDeviceAPI` + adapter/wire) |
+| `APIv2AccountIdentity` / `APIv2PasswordCapability` app refs | **0** (wire DTO + `SiloDomainMapping` / tests only) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~78.4% of app Swift lines. Round 27 does **not** claim license-free or “not a
+fork.” Path-based derived % moved slightly (21.5% → 21.6% jon_original) from
+expanded clean-room `KyroAuthModels` / gate / adapter; `TokenStore` /
+`HTTPClient` / Pairing transport / AuthService paths remain classified
+`silo_derived`. Branding (**Kyro X**) is **not** counted as clean-room
+ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Models | `KyroAccountIdentity` / `KyroAccountIdentities` / `KyroExternalSignInCapabilities` / `KyroIdentityLinkTicket` / `KyroPasswordCapability`; `KyroDevicePoll.validated()` |
+| Gate / client / adapter | Identities list/link/disconnect, identity link ticket/complete, password capability / changePassword, authProviders / oauthCapabilities → Kyro; wire map once in `SiloDomainMapping` |
+| Pairing / poller | `PairingDeviceAuthorizing` / `DeviceLoginPoller` / Receiver / `RemotePlaybackIdentityManager` speak Kyro poll + capability; wire decoded only inside `PairingDeviceAPI` |
+| AccountSignIn | Model/View speak `KyroAccountIdentity`; `Operations.live` → `MediaServerGate` (no `APIv2Client` in `live()`) |
+| ExternalSignIn / AuthService | Link ticket + complete + password change via gate; `PasswordRequirements` takes `KyroPasswordCapability` |
+| Left transitional | `TokenStore` + `HTTPClient` (~5k lines); `PairingDeviceAPI` still decodes wire then maps; `DeviceLoginStartResponse` / `DeviceLookupResponse` presentation DTOs; `DeviceLoginStatus` kept for wire contract tests; Skyline `SectionItem(kyro:)` (tvOS lane) |
+
+**Note on rewrite order:** Round 27 finished rewrite-order **#2** Pairing /
+DeviceLoginPoller / account-identity / changePassword. Next: rewrite or
+replace `TokenStore` + `HTTPClient` (largest remaining auth-transport slice);
+optional Skyline Kyro tap (tvOS lane); delete cold wire `CatalogListPage` /
+unused `APIv2Catalog*` when transport+tests allow. Then playback #3, Live TV
+#4, `SiloControl*` #5.
+
+### Build evidence (Round 27)
+
+| Check | Result |
+| --- | --- |
+| Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac free disk ~9 GiB (<12 GiB fallback floor) |
+| Push / cloud build | Round 26 tip run `52896053035` was **in_progress** at write time (prior Round 25/24 runs cancelled by newer pushes). Push Round 27 and check that run + this push’s Actions for compile errors next round |
+| Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
+| Simulator / IPA / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Rewrite or replace `TokenStore` + `HTTPClient` (~5k lines; still
+   Silo-derived transport for every authenticated call).
+2. Optional shared Skyline Kyro tap (tvOS lane); delete cold wire
+   `CatalogListPage` / unused `APIv2Catalog*` when transport+tests allow;
+   shrink `DeviceLoginStartResponse` / lookup presentation when Pairing can
+   speak `KyroDeviceLoginStart` end-to-end.
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 26 — Auth discovery + account/me + OAuth complete → Kyro
 
 ### Inventory (measured at HEAD `20686b7e`)
