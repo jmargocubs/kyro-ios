@@ -69,12 +69,6 @@ enum HomeFeed {
         let type = section.sectionType.lowercased()
         return type == "continue_watching" || type == "in_progress"
     }
-
-    /// Transitional overload for callers still on `ResolvedSection`.
-    static func isResume(_ section: ResolvedSection) -> Bool {
-        let type = section.sectionType.lowercased()
-        return type == "continue_watching" || type == "in_progress"
-    }
 }
 
 // MARK: - Metadata formatting

@@ -80,9 +80,9 @@ struct KyroHomeCustomizationView: View {
         let hasScopedCache = host.siloSectionsScope == activeScope
         isLoadingSections = !hasScopedCache
         do {
-            let response = try await StartupContentPrefetcher.fetchHomeSections()
+            let rows = try await StartupContentPrefetcher.fetchHomeRows()
             guard host.scope == activeScope else { isLoadingSections = false; return }
-            host.setSiloSections(response.sections.map {
+            host.setSiloSections(rows.map {
                 KyroHomeSiloSection(id: $0.id, type: $0.sectionType, title: $0.displayTitle(in: .current))
             }, scope: activeScope)
         } catch {

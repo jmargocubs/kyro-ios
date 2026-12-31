@@ -381,7 +381,7 @@ struct HomeView: View {
             rowsRequestedAt: viewModel.rowsRequestedAt,
             changedAt: refreshRequestedAt,
             hasCurrentRows: rowsScope == watchStateScope && !viewModel.sections.isEmpty
-                && (ResponseCache.shared.get(CacheKey.homeSections) as SectionsResponse?) != nil
+                && (ResponseCache.shared.get(CacheKey.homeSections) as KyroHomeDocument?) != nil
         )
         if let wait {
             watchStateCatchUp?.cancel()

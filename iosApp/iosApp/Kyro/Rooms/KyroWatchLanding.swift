@@ -14,8 +14,7 @@ struct KyroWatchLanding: View {
     }
 
     private static var cachedResume: KyroHomeRow? {
-        (ResponseCache.shared.get(CacheKey.homeSections) as SectionsResponse?)?.sections
-            .map(SiloDomainMapping.homeRow(from:))
+        (ResponseCache.shared.get(CacheKey.homeSections) as KyroHomeDocument?)?.rows
             .first { HomeFeed.isResume($0) && $0.hasCards }
     }
 
@@ -33,7 +32,7 @@ struct KyroWatchLanding: View {
         // Home refreshes this list after playback; read what it saved.
         .onReceive(NotificationCenter.default.publisher(for: .homeSectionsShouldRefresh)) { _ in
             Task {
-                _ = try? await StartupContentPrefetcher.fetchHomeSections()
+                _ = try? await StartupContentPrefetcher.fetchHomeRows()
                 resume = Self.cachedResume
             }
         }
