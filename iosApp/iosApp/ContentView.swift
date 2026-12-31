@@ -1706,8 +1706,8 @@ struct ContentView: View {
         didAttemptDebugAutoPlay = true
 
         do {
-            let home = try await MediaServerGate.homeSections()
-            guard let contentId = home.sections.lazy
+            let rows = try await MediaServerGate.homeRows()
+            guard let contentId = rows.lazy
                 .compactMap({ $0.items.first?.contentId })
                 .first else {
                 return

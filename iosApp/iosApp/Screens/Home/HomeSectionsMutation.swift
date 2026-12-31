@@ -77,8 +77,7 @@ enum HomeSectionsMutation {
         }
     }
 
-    /// Cache path: mutate stored `SectionsResponse` without round-tripping
-    /// remaining cards through Kyro (preserves rich SectionItem fields).
+    /// Transitional overload for tests / leftover `ResolvedSection` callers.
     static func removingDismissedItem(
         _ item: SectionItem,
         from sections: [ResolvedSection]
