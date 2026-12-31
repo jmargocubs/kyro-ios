@@ -287,7 +287,7 @@ struct SectionItem: Codable, Identifiable, Hashable {
         posterUrl = item.posterUrl
         posterThumbhash = item.posterThumbhash
         backdropUrl = item.backdropUrl
-        backdropThumbhash = nil
+        backdropThumbhash = item.backdropThumbhash
         seriesPosterUrl = nil
         seriesPosterThumbhash = nil
         seriesBackdropUrl = nil
