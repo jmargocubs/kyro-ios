@@ -37,6 +37,12 @@ extension PairingDeviceAuthorizing {
         guard capability?.supportsCancel == true else { return }
         try? await cancel(serverURL: serverURL, deviceCode: deviceCode)
     }
+
+    /// Same withdraw policy for clean-room capability documents (QR login).
+    func withdraw(serverURL: String, deviceCode: String, capability: KyroDeviceLoginCapability?) async {
+        guard capability?.supportsCancel == true else { return }
+        try? await cancel(serverURL: serverURL, deviceCode: deviceCode)
+    }
 }
 
 /// Device-authorization calls issued against an EXPLICIT server base URL,

@@ -46,6 +46,61 @@ enum MediaServerGate {
         try await client.currentAuthSession()
     }
 
+    @MainActor
+    static func passwordLogin(
+        username: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        try await client.passwordLogin(
+            username: username,
+            password: password,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func networkIdentityLogin(
+        apiPath: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        try await client.networkIdentityLogin(
+            apiPath: apiPath,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func startDeviceLogin(
+        deviceName: String,
+        devicePlatform: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginStart {
+        try await client.startDeviceLogin(
+            deviceName: deviceName,
+            devicePlatform: devicePlatform,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func pollDeviceLogin(
+        deviceCode: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDevicePoll {
+        try await client.pollDeviceLogin(
+            deviceCode: deviceCode,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func deviceLoginCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginCapability {
+        try await client.deviceLoginCapability(expectedAccount: expectedAccount)
+    }
+
     // MARK: Library / browse / search
 
     @MainActor

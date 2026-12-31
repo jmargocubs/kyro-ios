@@ -85,7 +85,7 @@ class QRLoginViewModel: NearbySignInCodeSource {
         didSet { resolveNearbyWaiters() }
     }
     /// The request whose code is on screen, nil while there is none.
-    private(set) var session: DeviceLoginStartResponse? {
+    private(set) var session: KyroDeviceLoginStart? {
         didSet { resolveNearbyWaiters() }
     }
     /// The code on screen replaced an expired one; announced politely.
@@ -97,7 +97,7 @@ class QRLoginViewModel: NearbySignInCodeSource {
 
     private var deviceName = ""
     private var devicePlatform = ""
-    private var capability: APIv2DeviceCapability?
+    private var capability: KyroDeviceLoginCapability?
     private var capabilityLoaded = false
     private var expectedAccount: RefreshAccountIdentity?
     private var localDeadline: Date?
@@ -287,7 +287,9 @@ class QRLoginViewModel: NearbySignInCodeSource {
         var restarted = false
         while true {
             if passwordHold { return nil }
-            if let session, status == .waiting || status == .opened { return session }
+            if let session, status == .waiting || status == .opened {
+                return SiloDomainMapping.deviceLoginStartResponse(from: session)
+            }
             if now() >= deadline || Task.isCancelled { return nil }
             if status.isTerminal {
                 guard !restarted, Self.restartsForNearbyPhone(status) else { return nil }
@@ -550,7 +552,7 @@ class QRLoginViewModel: NearbySignInCodeSource {
         return now() >= localDeadline
     }
 
-    private func showSession(_ started: DeviceLoginStartResponse) {
+    private func showSession(_ started: KyroDeviceLoginStart) {
         let received = now()
         localDeadline = received.addingTimeInterval(TimeInterval(max(0, started.expiresIn)))
         serverClockOffset = started.expiresAt.timeIntervalSince(received) - TimeInterval(max(0, started.expiresIn))
@@ -586,7 +588,7 @@ class QRLoginViewModel: NearbySignInCodeSource {
     // MARK: - One start / one poll
 
     enum StartResult: Equatable {
-        case started(DeviceLoginStartResponse)
+        case started(KyroDeviceLoginStart)
         case terminal(Status)
         case rateLimited
         case transient
@@ -635,18 +637,18 @@ class QRLoginViewModel: NearbySignInCodeSource {
         case transient
     }
 
-    private func pollCode(_ current: DeviceLoginStartResponse, account: RefreshAccountIdentity) async -> PollResult {
-        let response: APIv2DevicePoll
+    private func pollCode(_ current: KyroDeviceLoginStart, account: RefreshAccountIdentity) async -> PollResult {
+        let response: KyroDevicePoll
         do {
             response = try await auth.pollDeviceLogin(deviceCode: current.deviceCode, expectedAccount: account)
         } catch {
             return Self.pollResult(for: error)
         }
-        switch DeviceLoginStatus(raw: response.status) {
+        switch response.loginStatus {
         case .pending:
             return .pending(opened: response.opened == true, pollAfter: response.pollAfter, expiresAt: response.expiresAt)
         case .approved:
-            // `validated()` guarantees tokens on `approved`. A temporary
+            // Adapter validation guarantees tokens on `approved`. A temporary
             // session belongs to a SiloRemote handoff, never to sign-in.
             guard let tokens = response.tokens, !response.temporary else { return .finished(.couldNotFinish) }
             // The tokens were issued once; a failed install cannot be

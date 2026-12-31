@@ -407,6 +407,79 @@ enum SiloDomainMapping {
         )
     }
 
+    // MARK: Auth (wire → Kyro)
+
+    static func loginTokens(from wire: APIv2LoginTokens) -> KyroLoginTokens {
+        KyroLoginTokens(
+            accessToken: wire.accessToken,
+            refreshToken: wire.refreshToken,
+            expiresIn: wire.expiresIn,
+            user: KyroLoginAccount(id: wire.user.id, username: wire.user.username)
+        )
+    }
+
+    static func deviceLoginStart(from wire: DeviceLoginStartResponse) -> KyroDeviceLoginStart {
+        KyroDeviceLoginStart(
+            deviceCode: wire.deviceCode,
+            userCode: wire.userCode,
+            matchCode: wire.matchCode,
+            verificationUri: wire.verificationUri,
+            verificationUriComplete: wire.verificationUriComplete,
+            expiresAt: wire.expiresAt,
+            expiresIn: wire.expiresIn,
+            interval: wire.interval,
+            deviceName: wire.deviceName,
+            devicePlatform: wire.devicePlatform,
+            clientPurpose: wire.clientPurpose,
+            temporary: wire.temporary
+        )
+    }
+
+    /// Pairing / nearby-approval still speaks the transitional start DTO.
+    static func deviceLoginStartResponse(from kyro: KyroDeviceLoginStart) -> DeviceLoginStartResponse {
+        DeviceLoginStartResponse(
+            deviceCode: kyro.deviceCode,
+            userCode: kyro.userCode,
+            matchCode: kyro.matchCode,
+            verificationUri: kyro.verificationUri,
+            verificationUriComplete: kyro.verificationUriComplete,
+            expiresAt: kyro.expiresAt,
+            expiresIn: kyro.expiresIn,
+            interval: kyro.interval,
+            deviceName: kyro.deviceName,
+            devicePlatform: kyro.devicePlatform,
+            clientPurpose: kyro.clientPurpose,
+            temporary: kyro.temporary
+        )
+    }
+
+    static func devicePoll(from wire: APIv2DevicePoll) -> KyroDevicePoll {
+        KyroDevicePoll(
+            status: wire.status,
+            pollAfter: wire.pollAfter,
+            opened: wire.opened,
+            expiresAt: wire.expiresAt,
+            tokens: wire.tokens.map(loginTokens(from:)),
+            profileId: wire.profileId,
+            profileToken: wire.profileToken,
+            temporary: wire.temporary,
+            sessionExpiresAt: wire.sessionExpiresAt
+        )
+    }
+
+    static func deviceLoginCapability(from wire: APIv2DeviceCapability) -> KyroDeviceLoginCapability {
+        KyroDeviceLoginCapability(
+            revision: wire.revision,
+            state: wire.state,
+            remotePlaybackHandoff: wire.remotePlaybackHandoff,
+            protocolVersions: wire.protocolVersions,
+            allowed: wire.allowed,
+            cancel: wire.cancel,
+            openedSignal: wire.openedSignal,
+            sessionBinding: wire.sessionBinding
+        )
+    }
+
     static func season(from season: SiloWireSeason, seriesID: KyroItemID) -> KyroSeasonSummary {
         let name: String = {
             if season.isSpecials == true || season.seasonNumber == 0 {

@@ -50,6 +50,67 @@ actor SiloMediaServerAdapter: MediaServerClient {
         )
     }
 
+    func passwordLogin(
+        username: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        SiloDomainMapping.loginTokens(
+            from: try await siloAPI.apiV2Client.login(
+                username: username,
+                password: password,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func networkIdentityLogin(
+        apiPath: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        SiloDomainMapping.loginTokens(
+            from: try await siloAPI.apiV2Client.signInWithNetworkIdentity(
+                apiPath: apiPath,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func startDeviceLogin(
+        deviceName: String,
+        devicePlatform: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginStart {
+        SiloDomainMapping.deviceLoginStart(
+            from: try await siloAPI.apiV2Client.startDeviceLogin(
+                DeviceLoginStartRequest(deviceName: deviceName, devicePlatform: devicePlatform),
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func pollDeviceLogin(
+        deviceCode: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDevicePoll {
+        SiloDomainMapping.devicePoll(
+            from: try await siloAPI.apiV2Client.pollDeviceLogin(
+                deviceCode: deviceCode,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func deviceLoginCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginCapability {
+        SiloDomainMapping.deviceLoginCapability(
+            from: try await siloAPI.apiV2Client.deviceLoginCapability(
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
     func homeRows() async throws -> [KyroHomeRow] {
         // Prefer the full OpenAPI home document (artwork sizing + row cap) over
         // the lightweight wire section list.

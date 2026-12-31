@@ -335,8 +335,12 @@ final class AuthService: @unchecked Sendable {
     /// that verified account id. A v1-only server is refused before the
     /// request leaves the device (`APIv2Error.serverUpdateRequired`).
     func login(username: String, password: String) async throws {
-        try await signIn { [apiV2Client] expectedAccount in
-            try await apiV2Client.login(username: username, password: password, expectedAccount: expectedAccount)
+        try await signIn { expectedAccount in
+            try await MediaServerGate.passwordLogin(
+                username: username,
+                password: password,
+                expectedAccount: expectedAccount
+            )
         }
     }
 
@@ -349,15 +353,18 @@ final class AuthService: @unchecked Sendable {
         guard let apiPath = NetworkSignIn.apiPath(of: provider) else {
             throw HTTPError.invalidURL(provider.networkSignInPath ?? "")
         }
-        try await signIn { [apiV2Client] expectedAccount in
-            try await apiV2Client.signInWithNetworkIdentity(apiPath: apiPath, expectedAccount: expectedAccount)
+        try await signIn { expectedAccount in
+            try await MediaServerGate.networkIdentityLogin(
+                apiPath: apiPath,
+                expectedAccount: expectedAccount
+            )
         }
     }
 
     /// A sign-in that answers a token pair for the active server, installed
     /// under the account identity captured before the request was sent.
     private func signIn(
-        _ request: (RefreshAccountIdentity) async throws -> APIv2LoginTokens
+        _ request: (RefreshAccountIdentity) async throws -> KyroLoginTokens
     ) async throws {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured
@@ -1035,9 +1042,10 @@ final class AuthService: @unchecked Sendable {
         deviceName: String,
         devicePlatform: String,
         expectedAccount: RefreshAccountIdentity
-    ) async throws -> DeviceLoginStartResponse {
-        try await apiV2Client.startDeviceLogin(
-            DeviceLoginStartRequest(deviceName: deviceName, devicePlatform: devicePlatform),
+    ) async throws -> KyroDeviceLoginStart {
+        try await MediaServerGate.startDeviceLogin(
+            deviceName: deviceName,
+            devicePlatform: devicePlatform,
             expectedAccount: expectedAccount
         )
     }
@@ -1049,13 +1057,18 @@ final class AuthService: @unchecked Sendable {
     func pollDeviceLogin(
         deviceCode: String,
         expectedAccount: RefreshAccountIdentity
-    ) async throws -> APIv2DevicePoll {
-        try await apiV2Client.pollDeviceLogin(deviceCode: deviceCode, expectedAccount: expectedAccount)
+    ) async throws -> KyroDevicePoll {
+        try await MediaServerGate.pollDeviceLogin(
+            deviceCode: deviceCode,
+            expectedAccount: expectedAccount
+        )
     }
 
     /// `GET /api/v2/auth/device/capability`, read without credentials.
-    func deviceLoginCapability(expectedAccount: RefreshAccountIdentity) async throws -> APIv2DeviceCapability {
-        try await apiV2Client.deviceLoginCapability(expectedAccount: expectedAccount)
+    func deviceLoginCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginCapability {
+        try await MediaServerGate.deviceLoginCapability(expectedAccount: expectedAccount)
     }
 
     // MARK: - Sign Out

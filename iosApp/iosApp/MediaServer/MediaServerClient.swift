@@ -28,6 +28,32 @@ protocol MediaServerClient: Actor {
     func currentAccessToken() async -> String?
     func currentProfileID() async -> String?
     func currentAuthSession() async throws -> KyroAuthSession
+    /// Password sign-in (`POST /api/v2/auth/login`) → clean-room token pair.
+    func passwordLogin(
+        username: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens
+    /// Network-identity sign-in at a provider path on the active server.
+    func networkIdentityLogin(
+        apiPath: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens
+    /// Opens a device / QR pairing request (`POST /api/v2/auth/device/start`).
+    func startDeviceLogin(
+        deviceName: String,
+        devicePlatform: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginStart
+    /// Polls a device-login request (`POST /api/v2/auth/device/poll`).
+    func pollDeviceLogin(
+        deviceCode: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDevicePoll
+    /// Public device sign-in capability (`GET /api/v2/auth/device/capability`).
+    func deviceLoginCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginCapability
 
     // MARK: Library / browse / search
 
@@ -247,6 +273,42 @@ actor UnsupportedMediaServerClient: MediaServerClient {
     func currentProfileID() async -> String? { nil }
 
     func currentAuthSession() async throws -> KyroAuthSession {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func passwordLogin(
+        username: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func networkIdentityLogin(
+        apiPath: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroLoginTokens {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func startDeviceLogin(
+        deviceName: String,
+        devicePlatform: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginStart {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func pollDeviceLogin(
+        deviceCode: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDevicePoll {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func deviceLoginCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroDeviceLoginCapability {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
