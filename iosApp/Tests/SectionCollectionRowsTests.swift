@@ -182,15 +182,16 @@ final class SectionCollectionRowsTests: XCTestCase {
             section(id: "recent", type: "recently_added", items: [try item("movie:heat")]),
         ])
 
-        ResponseSnapshotStore.store(response, forKey: CacheKey.homeSections, scope: scope, in: root)
+        let document = KyroHomeDocument(rows: response.sections.map(SiloDomainMapping.homeRow(from:)))
+        ResponseSnapshotStore.store(document, forKey: CacheKey.homeSections, scope: scope, in: root)
         let restored = try XCTUnwrap(
             ResponseSnapshotStore.load(scope: scope, in: root)
-                .first { $0.key == CacheKey.homeSections }?.value as? SectionsResponse
+                .first { $0.key == CacheKey.homeSections }?.value as? KyroHomeDocument
         )
 
-        XCTAssertEqual(restored.sections.map(\.id), ["franchises", "recent"])
-        XCTAssertEqual(restored.sections[0].collections, cards)
-        XCTAssertTrue(restored.sections[1].collections.isEmpty)
+        XCTAssertEqual(restored.rows.map(\.id), ["franchises", "recent"])
+        XCTAssertEqual(restored.rows[0].collections, cards)
+        XCTAssertTrue(restored.rows[1].collections.isEmpty)
     }
 
     func testSnapshotWrittenBeforeCollectionsStillDecodes() throws {
@@ -234,7 +235,7 @@ final class SectionCollectionRowsTests: XCTestCase {
             section(id: "continue", type: "continue_watching", items: [dismissed, finished]),
             section(id: "franchises", type: ResolvedSection.collectionPostersType, collections: cards),
         ]
-        ResponseCache.shared.set(SectionsResponse(sections: sections), for: CacheKey.homeSections)
+        ResponseCache.shared.set(KyroHomeDocument(rows: sections.map(SiloDomainMapping.homeRow(from:))), for: CacheKey.homeSections)
         defer { ResponseCache.shared.remove(CacheKey.homeSections) }
         let viewModel = HomeViewModel(
             dismissContinueWatching: { _, _ in },
@@ -252,8 +253,8 @@ final class SectionCollectionRowsTests: XCTestCase {
         // The emptied Continue Watching row goes; the collections stay.
         XCTAssertEqual(viewModel.sections.map(\.id), ["franchises"])
         XCTAssertEqual(viewModel.sections[0].collections, cards)
-        let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
-        XCTAssertEqual(cached?.sections.first { $0.id == "franchises" }?.collections, cards)
+        let cached: KyroHomeDocument? = ResponseCache.shared.get(CacheKey.homeSections)
+        XCTAssertEqual(cached?.rows.first { $0.id == "franchises" }?.collections, cards)
     }
 
     @MainActor
