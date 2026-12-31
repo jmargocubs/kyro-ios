@@ -77,13 +77,13 @@ final class HorizontalMediaRailTests: XCTestCase {
 
     func testContinueWatchingKeepsEqualCardHeightsWithMissingProgress() async throws {
         let items = try items()
-        XCTAssertNotNil(HomeFeedMeta.resumeCaption(for: items[0], locale: Locale(identifier: "en")))
-        XCTAssertNil(HomeFeedMeta.resumeCaption(for: items[1], locale: Locale(identifier: "en")))
+        XCTAssertNotNil(HomeFeedMeta.resumeCaption(for: SiloDomainMapping.item(from: items[0]), locale: Locale(identifier: "en")))
+        XCTAssertNil(HomeFeedMeta.resumeCaption(for: SiloDomainMapping.item(from: items[1]), locale: Locale(identifier: "en")))
         for typeSize in [DynamicTypeSize.large, .accessibility1] {
             let frames = Frames()
             let content = HStack(alignment: HorizontalMediaRailLayout.cardAlignment, spacing: 10) {
                 ForEach(items) { item in
-                    HomeStillCard(item: item, width: 170, opensResumeContext: true)
+                    HomeStillCard(item: SiloDomainMapping.item(from: item), width: 170, opensResumeContext: true)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("cards")) } action: {
                             frames.cards[item.contentId] = $0
                         }
@@ -108,11 +108,11 @@ final class HorizontalMediaRailTests: XCTestCase {
         for item in try items() {
             let frames = Frames()
             let content = HStack(alignment: .top, spacing: 10) {
-                HomeStillCard(item: item, width: 170)
+                HomeStillCard(item: SiloDomainMapping.item(from: item), width: 170)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("cards")) } action: {
                         frames.cards["ordinary"] = $0
                     }
-                HomeStillCard(item: item, width: 170, opensResumeContext: true)
+                HomeStillCard(item: SiloDomainMapping.item(from: item), width: 170, opensResumeContext: true)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("cards")) } action: {
                         frames.cards["resume"] = $0
                     }
@@ -125,7 +125,7 @@ final class HorizontalMediaRailTests: XCTestCase {
             try await settle(window)
             let ordinary = try XCTUnwrap(frames.cards["ordinary"])
             let resume = try XCTUnwrap(frames.cards["resume"])
-            if HomeFeedMeta.resumeCaption(for: item, locale: Locale(identifier: "en")) == nil {
+            if HomeFeedMeta.resumeCaption(for: SiloDomainMapping.item(from: item), locale: Locale(identifier: "en")) == nil {
                 XCTAssertGreaterThan(resume.height, ordinary.height + 5,
                                      "Next Up must not reserve an invisible Continue Watching caption")
             } else {
