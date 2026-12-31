@@ -10,7 +10,7 @@ enum PhoneHeroFactToken: Hashable {
 }
 
 /// Builds the eyebrow / source / facts / starring strings shown by the
-/// phone hero from an `KyroItemDetail`. Mirrors `TVHeroMetadata` — the same
+/// phone hero from a `KyroItemDetail`. Mirrors `TVHeroMetadata` — the same
 /// editorial logic, just exposed under an iOS-only namespace so the
 /// tvOS surface doesn't leak across.
 enum PhoneHeroMetadata {

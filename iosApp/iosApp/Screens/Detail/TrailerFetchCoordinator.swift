@@ -512,9 +512,9 @@ final class TrailerFetchCoordinator {
     }
 
     /// The cheap "did anything about this item change" probe behind the
-    /// settle counter. `KyroItemDetail` is not `Equatable`, and comparing it
-    /// whole would be the wrong test anyway — this covers the fields a
-    /// metadata refresh rewrites as it progresses.
+    /// settle counter. Comparing the whole detail would be the wrong test
+    /// anyway — this covers the fields a metadata refresh rewrites as it
+    /// progresses.
     private struct DetailSignature: Equatable {
         /// Identities rather than counts, for the same reason ``outcome``
         /// compares them: a swapped-out video leaves the count untouched, and
