@@ -9,14 +9,14 @@ protocol PairingDeviceAuthorizing: Sendable {
     func start(serverURL: String, deviceName: String, devicePlatform: String, binding: String?) async throws -> DeviceLoginStartResponse
     /// `bindingSecret` is the session secret a bound request must be polled
     /// with (`PairingSessionBinding.secret`); nil sends none.
-    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> APIv2DevicePoll
+    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> KyroDevicePoll
     func lookup(serverURL: String, bearer: String, userCode: String) async throws -> DeviceLookupResponse
     func approve(serverURL: String, bearer: String, userCode: String) async throws
     /// Withdraw a request the TV abandoned (`cancelDeviceLogin`). Callers
     /// go through `withdraw(serverURL:deviceCode:capability:)`.
     func cancel(serverURL: String, deviceCode: String) async throws
     /// The public device sign-in capability document.
-    func capability(serverURL: String) async throws -> APIv2DeviceCapability
+    func capability(serverURL: String) async throws -> KyroDeviceLoginCapability
 }
 
 extension PairingDeviceAuthorizing {
@@ -25,7 +25,7 @@ extension PairingDeviceAuthorizing {
         try await start(serverURL: serverURL, deviceName: deviceName, devicePlatform: devicePlatform, binding: nil)
     }
 
-    func poll(serverURL: String, deviceCode: String) async throws -> APIv2DevicePoll {
+    func poll(serverURL: String, deviceCode: String) async throws -> KyroDevicePoll {
         try await poll(serverURL: serverURL, deviceCode: deviceCode, bindingSecret: nil)
     }
 
@@ -33,12 +33,6 @@ extension PairingDeviceAuthorizing {
     /// `cancelDeviceLogin` only when the server's capability says it exists,
     /// best effort, ignoring the answer. `capability` is nil when unknown or
     /// unreadable, which reads as no cancel route.
-    func withdraw(serverURL: String, deviceCode: String, capability: APIv2DeviceCapability?) async {
-        guard capability?.supportsCancel == true else { return }
-        try? await cancel(serverURL: serverURL, deviceCode: deviceCode)
-    }
-
-    /// Same withdraw policy for clean-room capability documents (QR login).
     func withdraw(serverURL: String, deviceCode: String, capability: KyroDeviceLoginCapability?) async {
         guard capability?.supportsCancel == true else { return }
         try? await cancel(serverURL: serverURL, deviceCode: deviceCode)
@@ -89,14 +83,14 @@ struct PairingDeviceAPI: PairingDeviceAuthorizing {
     /// on the first `approved` answer; the validated value is what the caller
     /// installs. A bound request is polled with its session secret; the
     /// server refuses it (403 `device_binding_mismatch`) otherwise.
-    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> APIv2DevicePoll {
+    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> KyroDevicePoll {
         var body = ["device_code": deviceCode]
         if let bindingSecret { body["binding_secret"] = bindingSecret }
-        let value: APIv2DevicePoll = try await post(
+        let wire: APIv2DevicePoll = try await post(
             serverURL, "/api/v2/auth/device/poll", bearer: nil, expectedStatus: 200,
             body: JSONSerialization.data(withJSONObject: body)
         )
-        return try value.validated()
+        return SiloDomainMapping.devicePoll(from: try wire.validated())
     }
 
     /// `POST /api/v2/auth/device/cancel`, public and sent once. Servers that
@@ -109,8 +103,11 @@ struct PairingDeviceAPI: PairingDeviceAuthorizing {
     }
 
     /// `GET /api/v2/auth/device/capability`, read without credentials.
-    func capability(serverURL: String) async throws -> APIv2DeviceCapability {
-        try await get(serverURL, "/api/v2/auth/device/capability", query: [:], bearer: nil)
+    func capability(serverURL: String) async throws -> KyroDeviceLoginCapability {
+        let wire: APIv2DeviceCapability = try await get(
+            serverURL, "/api/v2/auth/device/capability", query: [:], bearer: nil
+        )
+        return SiloDomainMapping.deviceLoginCapability(from: wire)
     }
 
     func startRemotePlayback(

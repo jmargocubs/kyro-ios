@@ -322,7 +322,7 @@ final class NetworkSignInTests: XCTestCase {
         XCTAssertEqual(offered.first?.name, "Tailscale")
         XCTAssertTrue(AccountSignInModel.connectable(providers: [network], oauth: nil, credentialsLinking: true,
             linked: []).isEmpty, "a server without network_sign_in offers no network link")
-        let linked = APIv2AccountIdentity(id: "8", installationId: "5", providerId: network.id, providerName: "Tailscale",
+        let linked = KyroAccountIdentity(id: "8", installationId: "5", providerId: network.id, providerName: "Tailscale",
             username: "alice@example.test", email: "", displayName: "", linkedAt: Date())
         XCTAssertTrue(AccountSignInModel.connectable(providers: [network], oauth: nil, credentialsLinking: false,
             networkLinking: true, linked: [linked]).isEmpty, "a linked installation is not offered again")
@@ -399,7 +399,11 @@ final class NetworkSignInTests: XCTestCase {
     @MainActor
     func testAccountPageConnectsTheNetworkProviderWithThePasswordAlone() async throws {
         let (api, _, tokens) = try await makeSignedInStack()
-        let model = AccountSignInModel(api: api, tokenStore: tokens, link: { _, _ in XCTFail("browser link used") })
+        let model = AccountSignInModel(
+            tokenStore: tokens,
+            operations: .stubbed(api),
+            link: { _, _ in XCTFail("browser link used") }
+        )
         let providers = try Support.mutatedBody(named: "list_auth_providers_ok", bundleClass: Self.self) { object in
             object["items"] = [["id": "local", "display_name": "Silo account", "mode": "credentials", "default": true],
                                Self.networkItem]

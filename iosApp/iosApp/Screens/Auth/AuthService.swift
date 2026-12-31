@@ -25,6 +25,10 @@ final class AuthService: @unchecked Sendable {
     private let unregisterPush: @Sendable (String) async -> Void
     /// Turns it back on after a sign-out that did not happen (`ApplePushRegistrationCoordinator.restore`).
     private let restorePush: @Sendable (String) async -> Void
+    /// Account / password change path (MediaServerGate in production; injectable for stubs).
+    private let fetchCurrentAccount: @Sendable () async throws -> KyroAccount
+    private let fetchPasswordCapability: @Sendable (RefreshAccountIdentity) async throws -> KyroPasswordCapability
+    private let performChangePassword: @Sendable (String, String, RefreshAccountIdentity) async throws -> Void
 
     enum SignOutAuthorization: Equatable, Sendable {
         case allowed(account: RefreshAccountIdentity?)
@@ -84,7 +88,10 @@ final class AuthService: @unchecked Sendable {
             #if os(iOS)
             await ApplePushRegistrationCoordinator.shared.restore(serverID: serverID)
             #endif
-        }
+        },
+        fetchCurrentAccount: (@Sendable () async throws -> KyroAccount)? = nil,
+        fetchPasswordCapability: (@Sendable (RefreshAccountIdentity) async throws -> KyroPasswordCapability)? = nil,
+        performChangePassword: (@Sendable (String, String, RefreshAccountIdentity) async throws -> Void)? = nil
     ) {
         self.serverIdentityResolver = serverIdentityResolver
         self.serverRegistry = serverRegistry
@@ -99,6 +106,13 @@ final class AuthService: @unchecked Sendable {
         self.purgeDiagnostics = purgeDiagnostics
         self.unregisterPush = unregisterPush
         self.restorePush = restorePush
+        self.fetchCurrentAccount = fetchCurrentAccount ?? { try await MediaServerGate.accountMe() }
+        self.fetchPasswordCapability = fetchPasswordCapability ?? {
+            try await MediaServerGate.passwordCapability(expectedAccount: $0)
+        }
+        self.performChangePassword = performChangePassword ?? {
+            try await MediaServerGate.changePassword(current: $0, new: $1, expectedAccount: $2)
+        }
     }
 
     /// Runs the v2 contract probe for `serverId` and records the verdict.
@@ -467,7 +481,7 @@ final class AuthService: @unchecked Sendable {
     /// `GET /api/v2/account/me`, which a session holding a temporary
     /// password may read.
     func currentAccount() async throws -> KyroAccount {
-        try await MediaServerGate.accountMe()
+        try await fetchCurrentAccount()
     }
 
     /// The active account's limits for a new password, from the server's
@@ -475,7 +489,7 @@ final class AuthService: @unchecked Sendable {
     /// can't be read.
     func passwordRequirements() async -> PasswordRequirements {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity(),
-              let capability = try? await apiV2Client.passwordCapability(expectedAccount: expectedAccount) else {
+              let capability = try? await fetchPasswordCapability(expectedAccount) else {
             return .serverDefault
         }
         return PasswordRequirements(capability)
@@ -488,7 +502,7 @@ final class AuthService: @unchecked Sendable {
         guard let expectedAccount = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.requestIdentityChanged
         }
-        try await apiV2Client.changePassword(current: current, new: new, expectedAccount: expectedAccount)
+        try await performChangePassword(current, new, expectedAccount)
     }
 
     /// Swaps the access token that changed a temporary password for one the

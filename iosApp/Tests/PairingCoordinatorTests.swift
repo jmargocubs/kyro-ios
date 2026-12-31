@@ -56,8 +56,8 @@ private final class FakePairingAPI: PairingDeviceAuthorizing, @unchecked Sendabl
     var lookupError: Error?
     var approveError: Error?
     var startError: Error?
-    var pollResponse: APIv2DevicePoll?
-    var pollResults: [Result<APIv2DevicePoll, Error>] = []
+    var pollResponse: KyroDevicePoll?
+    var pollResults: [Result<KyroDevicePoll, Error>] = []
 
     private(set) var startedServers: [String] = []
     private(set) var approvedCodes: [String] = []
@@ -90,7 +90,7 @@ private final class FakePairingAPI: PairingDeviceAuthorizing, @unchecked Sendabl
         )
     }
 
-    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> APIv2DevicePoll {
+    func poll(serverURL: String, deviceCode: String, bindingSecret: String?) async throws -> KyroDevicePoll {
         pollCount += 1
         pollSecrets.append(bindingSecret)
         if !pollResults.isEmpty {
@@ -116,8 +116,8 @@ private final class FakePairingAPI: PairingDeviceAuthorizing, @unchecked Sendabl
         cancelledCodes.append(deviceCode)
     }
 
-    func capability(serverURL: String) async throws -> APIv2DeviceCapability {
-        APIv2DeviceCapability(revision: "r", state: "available", remotePlaybackHandoff: false, protocolVersions: [2],
+    func capability(serverURL: String) async throws -> KyroDeviceLoginCapability {
+        KyroDeviceLoginCapability(revision: "r", state: "available", remotePlaybackHandoff: false, protocolVersions: [2],
             allowed: nil, cancel: supportsCancel, openedSignal: true, sessionBinding: supportsBinding)
     }
 
@@ -140,15 +140,14 @@ private func entry(_ id: String, name: String) -> ServerEntry {
     ServerEntry(id: id, url: "https://\(id).example", fetchedName: name, lastUsedAt: Date())
 }
 
-private func devicePoll(_ status: String, tokens: APIv2LoginTokens? = nil) -> APIv2DevicePoll {
-    APIv2DevicePoll(status: status, pollAfter: 1, tokens: tokens, profileId: "", profileToken: "",
-        temporary: false, sessionExpiresAt: nil)
+private func devicePoll(_ status: String, tokens: KyroLoginTokens? = nil) -> KyroDevicePoll {
+    KyroDevicePoll(status: status, pollAfter: 1, opened: nil, expiresAt: nil, tokens: tokens,
+        profileId: "", profileToken: "", temporary: false, sessionExpiresAt: nil)
 }
 
-private let approvedPoll = devicePoll("approved", tokens: APIv2LoginTokens(
+private let approvedPoll = devicePoll("approved", tokens: KyroLoginTokens(
     accessToken: "ACCESS", refreshToken: "REFRESH", expiresIn: 3600,
-    user: APIv2Account(id: "account-1", username: "laura", email: "laura@example.test",
-        role: .user, permissions: [], downloadAllowed: true, impersonation: nil)
+    user: KyroLoginAccount(id: "account-1", username: "laura")
 ))
 
 private let pendingPoll = devicePoll("pending")
@@ -1683,11 +1682,10 @@ private func option(_ server: ServerEntry, _ id: String, _ name: String,
                            needsSignIn: needsSignIn, isInUse: inUse)
 }
 
-private func approvedPoll(accountID: String, username: String) -> APIv2DevicePoll {
-    devicePoll("approved", tokens: APIv2LoginTokens(
+private func approvedPoll(accountID: String, username: String) -> KyroDevicePoll {
+    devicePoll("approved", tokens: KyroLoginTokens(
         accessToken: "ACCESS-\(accountID)", refreshToken: "REFRESH", expiresIn: 3600,
-        user: APIv2Account(id: accountID, username: username, email: "\(username)@example.test",
-            role: .user, permissions: [], downloadAllowed: true, impersonation: nil)
+        user: KyroLoginAccount(id: accountID, username: username)
     ))
 }
 

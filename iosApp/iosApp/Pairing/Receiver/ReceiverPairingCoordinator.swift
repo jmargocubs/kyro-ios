@@ -494,7 +494,7 @@ final class ReceiverPairingCoordinator {
             // 2. Poll until approved or the device code expires. The shared
             //    policy keeps polling through a deploy, proxy hiccup or brief
             //    network loss, since none of them invalidates a live code.
-            let poll: APIv2DevicePoll
+            let poll: KyroDevicePoll
             do {
                 poll = try await DeviceLoginPoller.waitForApproval(
                     interval: started.interval,

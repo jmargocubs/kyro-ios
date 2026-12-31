@@ -17,7 +17,7 @@ import OSLog
 ///   collected the tokens, the next poll reads `consumed` and ends the wait.
 /// - Anything `classify(_:)` does not call transient ends the wait, as do the
 ///   `denied`, `expired`, `consumed` and `canceled` statuses. A status outside the
-///   contract never gets this far (`APIv2DevicePoll.validated()` rejects it as
+///   contract never gets this far (`KyroDevicePoll.validated()` rejects it as
 ///   `incompleteAuthResponse`); the loop ends on one the same way.
 /// - The wait also ends when the code's `expires_in` runs out, even if the
 ///   server stops answering.
@@ -96,15 +96,15 @@ enum DeviceLoginPoller {
     static func waitForApproval(
         interval: Int,
         expiresIn: Int,
-        poll: () async throws -> APIv2DevicePoll,
+        poll: () async throws -> KyroDevicePoll,
         sleep: (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         now: () -> Date = Date.init
-    ) async throws -> APIv2DevicePoll {
+    ) async throws -> KyroDevicePoll {
         let deadline = now().addingTimeInterval(TimeInterval(expiresIn))
         var wait = max(1, interval)
         while now() < deadline {
             try Task.checkCancellation()
-            let answer: APIv2DevicePoll
+            let answer: KyroDevicePoll
             do {
                 answer = try await poll()
             } catch {
@@ -121,7 +121,7 @@ enum DeviceLoginPoller {
                 }
             }
             try Task.checkCancellation()
-            switch DeviceLoginStatus(raw: answer.status) {
+            switch answer.loginStatus {
             case .approved:
                 return answer
             case .pending:

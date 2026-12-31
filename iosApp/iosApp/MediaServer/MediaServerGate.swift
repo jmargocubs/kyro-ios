@@ -134,6 +134,114 @@ enum MediaServerGate {
         try await client.accountMe()
     }
 
+    @MainActor
+    static func externalSignInCapabilities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroExternalSignInCapabilities {
+        try await client.externalSignInCapabilities(expectedAccount: expectedAccount)
+    }
+
+    @MainActor
+    static func accountIdentities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentities {
+        try await client.accountIdentities(expectedAccount: expectedAccount)
+    }
+
+    @MainActor
+    static func createIdentityLinkTicket(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroIdentityLinkTicket {
+        try await client.createIdentityLinkTicket(
+            installationId: installationId,
+            password: password,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func completeIdentityLink(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await client.completeIdentityLink(
+            code: code,
+            codeVerifier: codeVerifier,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func linkIdentityWithCredentials(
+        installationId: String,
+        password: String,
+        username: String,
+        directoryPassword: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        try await client.linkIdentityWithCredentials(
+            installationId: installationId,
+            password: password,
+            username: username,
+            directoryPassword: directoryPassword,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func linkIdentityWithNetwork(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        try await client.linkIdentityWithNetwork(
+            installationId: installationId,
+            password: password,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func deleteAccountIdentity(
+        id: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await client.deleteAccountIdentity(id: id, expectedAccount: expectedAccount)
+    }
+
+    @MainActor
+    static func passwordCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroPasswordCapability {
+        try await client.passwordCapability(expectedAccount: expectedAccount)
+    }
+
+    @MainActor
+    static func changePassword(
+        current: String,
+        new: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await client.changePassword(
+            current: current,
+            new: new,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    @MainActor
+    static func authProviders(serverURL: String) async -> [KyroAuthProvider]? {
+        await client.authProviders(serverURL: serverURL)
+    }
+
+    @MainActor
+    static func oauthCapabilities(serverURL: String) async -> KyroOAuthCapabilities? {
+        await client.oauthCapabilities(serverURL: serverURL)
+    }
+
     // MARK: Library / browse / search
 
     @MainActor

@@ -17,7 +17,7 @@ struct PasswordRequirements: Equatable, Sendable {
     }
 
     /// The capability's limits; a missing or zero limit keeps the default.
-    init(_ capability: APIv2PasswordCapability) {
+    init(_ capability: KyroPasswordCapability) {
         let fallback = Self.serverDefault
         minimumLength = capability.minimumPasswordLength.flatMap { $0 > 0 ? $0 : nil } ?? fallback.minimumLength
         maximumBytes = capability.maximumPasswordBytes.flatMap { $0 > 0 ? $0 : nil } ?? fallback.maximumBytes

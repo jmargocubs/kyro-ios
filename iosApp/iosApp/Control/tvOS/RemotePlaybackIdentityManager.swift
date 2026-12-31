@@ -260,8 +260,8 @@ final class RemotePlaybackIdentityManager {
     /// or an update requirement's error unchanged.
     static func awaitApproval(
         of started: DeviceLoginStartResponse,
-        poll: () async throws -> APIv2DevicePoll
-    ) async throws -> APIv2DevicePoll {
+        poll: () async throws -> KyroDevicePoll
+    ) async throws -> KyroDevicePoll {
         do {
             return try await DeviceLoginPoller.waitForApproval(
                 interval: started.interval,

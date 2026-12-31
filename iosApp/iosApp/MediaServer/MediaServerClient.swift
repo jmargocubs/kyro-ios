@@ -68,6 +68,59 @@ protocol MediaServerClient: Actor {
     ) async throws -> KyroLoginTokens
     /// `GET /api/v2/account/me` as Kyro.
     func accountMe() async throws -> KyroAccount
+    /// External sign-in capability document for the active account.
+    func externalSignInCapabilities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroExternalSignInCapabilities
+    /// Linked provider identities on the active account.
+    func accountIdentities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentities
+    /// Single-use ticket that starts one identity-linking browser flow.
+    func createIdentityLinkTicket(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroIdentityLinkTicket
+    /// Confirms an app linking flow's code with its verifier.
+    func completeIdentityLink(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws
+    /// Links a directory (LDAP) identity after the local password is re-entered.
+    func linkIdentityWithCredentials(
+        installationId: String,
+        password: String,
+        username: String,
+        directoryPassword: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity
+    /// Links the network identity of this device after the local password is re-entered.
+    func linkIdentityWithNetwork(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity
+    /// Disconnects a linked identity (server refuses the last sign-in method).
+    func deleteAccountIdentity(
+        id: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws
+    /// Whether this session may change the account password, and length limits.
+    func passwordCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroPasswordCapability
+    /// Replaces the account password after checking the current one.
+    func changePassword(
+        current: String,
+        new: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws
+    /// Discovered auth providers for `serverURL` (Kyro-mapped). Nil when discovery fails.
+    func authProviders(serverURL: String) async -> [KyroAuthProvider]?
+    /// OAuth handshake capability for `serverURL`. Nil when discovery fails or is absent.
+    func oauthCapabilities(serverURL: String) async -> KyroOAuthCapabilities?
 
     // MARK: Library / browse / search
 
@@ -344,6 +397,77 @@ actor UnsupportedMediaServerClient: MediaServerClient {
     func accountMe() async throws -> KyroAccount {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
+
+    func externalSignInCapabilities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroExternalSignInCapabilities {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func accountIdentities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentities {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func createIdentityLinkTicket(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroIdentityLinkTicket {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func completeIdentityLink(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func linkIdentityWithCredentials(
+        installationId: String,
+        password: String,
+        username: String,
+        directoryPassword: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func linkIdentityWithNetwork(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func deleteAccountIdentity(
+        id: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func passwordCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroPasswordCapability {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func changePassword(
+        current: String,
+        new: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        throw MediaServerClientError.unsupportedServer(serverKind)
+    }
+
+    func authProviders(serverURL: String) async -> [KyroAuthProvider]? { nil }
+
+    func oauthCapabilities(serverURL: String) async -> KyroOAuthCapabilities? { nil }
 
     func homeRows() async throws -> [KyroHomeRow] {
         throw MediaServerClientError.unsupportedServer(serverKind)

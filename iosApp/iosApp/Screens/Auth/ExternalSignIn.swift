@@ -314,17 +314,19 @@ final class ExternalSignInService: Sendable {
     /// Installs the session a code opened for the saved server.
     typealias InstallSession = @Sendable (KyroLoginTokens, RefreshAccountIdentity) async throws -> Void
     typealias CompleteOAuthLogin = @Sendable (String, String, RefreshAccountIdentity) async throws -> KyroLoginTokens
+    typealias CreateIdentityLinkTicket = @Sendable (String, String, RefreshAccountIdentity) async throws -> KyroIdentityLinkTicket
+    typealias CompleteIdentityLink = @Sendable (String, String, RefreshAccountIdentity) async throws -> Void
 
-    private let api: APIv2Client
     private let tokenStore: TokenStore
     private let runner: WebAuthenticationRunning
     private let verifiedServerId: @Sendable () async -> String?
     private let completeOAuthLogin: CompleteOAuthLogin
+    private let createIdentityLinkTicket: CreateIdentityLinkTicket
+    private let completeIdentityLink: CompleteIdentityLink
     private let installSession: InstallSession
     private let randomToken: @Sendable () -> String
 
     init(
-        api: APIv2Client,
         tokenStore: TokenStore,
         runner: WebAuthenticationRunning,
         verifiedServerId: @escaping @Sendable () async -> String?,
@@ -335,14 +337,29 @@ final class ExternalSignInService: Sendable {
                 expectedAccount: expected
             )
         },
+        createIdentityLinkTicket: @escaping CreateIdentityLinkTicket = { installationId, password, expected in
+            try await MediaServerGate.createIdentityLinkTicket(
+                installationId: installationId,
+                password: password,
+                expectedAccount: expected
+            )
+        },
+        completeIdentityLink: @escaping CompleteIdentityLink = { code, verifier, expected in
+            try await MediaServerGate.completeIdentityLink(
+                code: code,
+                codeVerifier: verifier,
+                expectedAccount: expected
+            )
+        },
         installSession: @escaping InstallSession,
         randomToken: @escaping @Sendable () -> String = { NativeSignInPKCE.randomToken() }
     ) {
-        self.api = api
         self.tokenStore = tokenStore
         self.runner = runner
         self.verifiedServerId = verifiedServerId
         self.completeOAuthLogin = completeOAuthLogin
+        self.createIdentityLinkTicket = createIdentityLinkTicket
+        self.completeIdentityLink = completeIdentityLink
         self.installSession = installSession
         self.randomToken = randomToken
     }
@@ -378,12 +395,10 @@ final class ExternalSignInService: Sendable {
         // Check what the flow needs before the password check and the
         // ticket are spent.
         let (target, serverId) = try await flowPrerequisites(provider: provider, serverURL: expectedAccount.serverURL)
-        let ticket = try await api.createIdentityLinkTicket(installationId: installationId, password: password,
-            expectedAccount: expectedAccount)
+        let ticket = try await createIdentityLinkTicket(installationId, password, expectedAccount)
         let flow = try await runFlow(target: target, serverId: serverId, linkTicket: ticket.ticket, prompt: nil)
         do {
-            try await api.completeIdentityLink(code: flow.code, codeVerifier: flow.verifier,
-                expectedAccount: expectedAccount)
+            try await completeIdentityLink(flow.code, flow.verifier, expectedAccount)
         } catch {
             throw ExternalSignInError.completionError(error)
         }

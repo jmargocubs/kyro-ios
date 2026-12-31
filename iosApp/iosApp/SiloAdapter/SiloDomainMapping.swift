@@ -529,6 +529,52 @@ enum SiloDomainMapping {
         )
     }
 
+    static func externalSignInCapabilities(
+        from wire: APIv2ExternalSignInCapabilities
+    ) -> KyroExternalSignInCapabilities {
+        KyroExternalSignInCapabilities(
+            state: wire.state,
+            identities: wire.identities,
+            credentialsLinking: wire.credentialsLinking,
+            networkSignIn: wire.networkSignIn,
+            networkLinkKeepsPassword: wire.networkLinkKeepsPassword
+        )
+    }
+
+    static func accountIdentity(from wire: APIv2AccountIdentity) -> KyroAccountIdentity {
+        KyroAccountIdentity(
+            id: wire.id,
+            installationId: wire.installationId,
+            providerId: wire.providerId,
+            providerName: wire.providerName,
+            username: wire.username,
+            email: wire.email,
+            displayName: wire.displayName,
+            linkedAt: wire.linkedAt,
+            lastSignInAt: wire.lastSignInAt
+        )
+    }
+
+    static func accountIdentities(from wire: APIv2AccountIdentities) -> KyroAccountIdentities {
+        KyroAccountIdentities(
+            items: wire.items.map(accountIdentity(from:)),
+            canUnlink: wire.canUnlink
+        )
+    }
+
+    static func identityLinkTicket(from wire: APIv2IdentityLinkTicket) -> KyroIdentityLinkTicket {
+        KyroIdentityLinkTicket(ticket: wire.ticket, expiresAt: wire.expiresAt)
+    }
+
+    static func passwordCapability(from wire: APIv2PasswordCapability) -> KyroPasswordCapability {
+        KyroPasswordCapability(
+            state: wire.state,
+            allowed: wire.allowed,
+            minimumPasswordLength: wire.minimumPasswordLength,
+            maximumPasswordBytes: wire.maximumPasswordBytes
+        )
+    }
+
     static func season(from season: SiloWireSeason, seriesID: KyroItemID) -> KyroSeasonSummary {
         let name: String = {
             if season.isSpecials == true || season.seasonNumber == 0 {

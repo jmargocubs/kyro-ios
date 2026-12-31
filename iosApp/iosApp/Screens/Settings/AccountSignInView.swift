@@ -6,7 +6,7 @@ import SwiftUI
 struct AccountSignInView: View {
     let model: AccountSignInModel
     @State private var connecting: AccountSignInModel.Connectable?
-    @State private var disconnecting: APIv2AccountIdentity?
+    @State private var disconnecting: KyroAccountIdentity?
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -99,7 +99,7 @@ struct AccountSignInView: View {
         return Text(.settingsSignInDisconnectConfirmTitle(identity.providerName))
     }
 
-    private func identityRow(_ identity: APIv2AccountIdentity) -> some View {
+    private func identityRow(_ identity: KyroAccountIdentity) -> some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(identity.providerName.isEmpty ? LocalizedStringResource.settingsSignInProviderTurnedOff : .verbatim(identity.providerName))

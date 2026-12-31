@@ -460,7 +460,6 @@ final class ExternalSignInTests: XCTestCase {
         let api = APIv2Client(http: http, tokenStore: tokens, isUpdateRequired: { false })
         let installed = Installed()
         let service = ExternalSignInService(
-            api: api,
             tokenStore: tokens,
             runner: runner,
             verifiedServerId: { serverId },
@@ -471,6 +470,22 @@ final class ExternalSignInTests: XCTestCase {
                         codeVerifier: verifier,
                         expectedAccount: expected
                     )
+                )
+            },
+            createIdentityLinkTicket: { installationId, password, expected in
+                SiloDomainMapping.identityLinkTicket(
+                    from: try await api.createIdentityLinkTicket(
+                        installationId: installationId,
+                        password: password,
+                        expectedAccount: expected
+                    )
+                )
+            },
+            completeIdentityLink: { code, verifier, expected in
+                try await api.completeIdentityLink(
+                    code: code,
+                    codeVerifier: verifier,
+                    expectedAccount: expected
                 )
             },
             installSession: { completion, _ in installed.add(completion) }
@@ -870,7 +885,6 @@ final class ExternalSignInTests: XCTestCase {
             let auth = auth
             let api = api
             return ExternalSignInService(
-                api: api,
                 tokenStore: tokens,
                 runner: runner,
                 verifiedServerId: { ExternalSignInTests.serverId },
@@ -881,6 +895,22 @@ final class ExternalSignInTests: XCTestCase {
                             codeVerifier: verifier,
                             expectedAccount: expected
                         )
+                    )
+                },
+                createIdentityLinkTicket: { installationId, password, expected in
+                    SiloDomainMapping.identityLinkTicket(
+                        from: try await api.createIdentityLinkTicket(
+                            installationId: installationId,
+                            password: password,
+                            expectedAccount: expected
+                        )
+                    )
+                },
+                completeIdentityLink: { code, verifier, expected in
+                    try await api.completeIdentityLink(
+                        code: code,
+                        codeVerifier: verifier,
+                        expectedAccount: expected
                     )
                 },
                 installSession: { completion, account in
@@ -1099,7 +1129,7 @@ final class ExternalSignInTests: XCTestCase {
         XCTAssertTrue(AccountSignInModel.connectable(providers: [oidc, ldap], oauth: nil, credentialsLinking: false,
             linked: []).isEmpty)
 
-        let linked = APIv2AccountIdentity(id: "4", installationId: "3", providerId: oidc.id, providerName: "Example SSO",
+        let linked = KyroAccountIdentity(id: "4", installationId: "3", providerId: oidc.id, providerName: "Example SSO",
             username: "alice", email: "", displayName: "", linkedAt: Date())
         XCTAssertEqual(AccountSignInModel.connectable(providers: [oidc, ldap], oauth: Self.native,
             credentialsLinking: true, linked: [linked]).map(\.id),
@@ -1204,8 +1234,11 @@ final class ExternalSignInTests: XCTestCase {
         let (_, _, tokens) = try await makeService(runner: runner, signedIn: true)
         let api = APIv2Client(http: HTTPClient(session: stub.makeSession(), tokenStore: tokens), tokenStore: tokens,
             isUpdateRequired: { false })
-        let model = AccountSignInModel(api: api, tokenStore: tokens,
-            link: { _, _ in XCTFail("browser link used") })
+        let model = AccountSignInModel(
+            tokenStore: tokens,
+            operations: .stubbed(api),
+            link: { _, _ in XCTFail("browser link used") }
+        )
         let providers = #"{"items":[{"id":"local","display_name":"Local","mode":"credentials","default":true},"#
             + #"{"id":"plugin:6:ldap","display_name":"Directory","mode":"credentials","default":false,"#
             + #""installation_id":"6"}],"password_login":true}"#
@@ -1231,8 +1264,11 @@ final class ExternalSignInTests: XCTestCase {
         let (_, _, tokens) = try await makeService(runner: runner, signedIn: true)
         let api = APIv2Client(http: HTTPClient(session: stub.makeSession(), tokenStore: tokens), tokenStore: tokens,
             isUpdateRequired: { false })
-        let model = AccountSignInModel(api: api, tokenStore: tokens,
-            link: { _, _ in XCTFail("browser link used for a directory") })
+        let model = AccountSignInModel(
+            tokenStore: tokens,
+            operations: .stubbed(api),
+            link: { _, _ in XCTFail("browser link used for a directory") }
+        )
         let ldap = Self.provider(id: "plugin:6:ldap", name: "Directory", mode: "credentials", installation: "6", startPath: nil)
 
         let missing = await model.connect(ldap, password: "local",

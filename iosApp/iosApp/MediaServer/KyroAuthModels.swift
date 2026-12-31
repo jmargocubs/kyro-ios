@@ -69,6 +69,26 @@ struct KyroDevicePoll: Equatable, Sendable {
     var sessionExpiresAt: Date?
 
     var loginStatus: KyroDeviceLoginStatus { KyroDeviceLoginStatus(raw: status) }
+
+    /// The poll as the client may act on it: a known status, tokens present
+    /// only on `approved`, and a temporary session carrying its expiry and
+    /// profile proof. Throws the transitional wire contract error on breaks.
+    func validated() throws -> KyroDevicePoll {
+        guard ["pending", "approved", "denied", "expired", "consumed", "canceled"].contains(status) else {
+            throw APIv2Error.incompleteAuthResponse
+        }
+        if status == "approved" {
+            guard let tokens, !tokens.accessToken.isEmpty, !tokens.refreshToken.isEmpty,
+                  !tokens.user.id.isEmpty,
+                  !temporary || (sessionExpiresAt != nil && !profileId.isEmpty && !profileToken.isEmpty)
+            else {
+                throw APIv2Error.incompleteAuthResponse
+            }
+        } else if tokens != nil {
+            throw APIv2Error.incompleteAuthResponse
+        }
+        return self
+    }
 }
 
 /// Public device sign-in capability (`GET /api/v2/auth/device/capability`).
@@ -281,4 +301,65 @@ struct KyroAccount: Hashable, Sendable {
     var passwordChangeRequired: Bool?
 
     var isAdmin: Bool { role.lowercased() == "admin" }
+}
+
+// MARK: - External sign-in / account identities / password
+
+/// `GET /api/v2/auth/external-sign-in/capabilities` as the account screen reads it.
+struct KyroExternalSignInCapabilities: Equatable, Sendable {
+    var state: String
+    var identities: Bool?
+    /// Whether directory (LDAP) credentials can link an identity.
+    var credentialsLinking: Bool?
+    /// Whether network identity sign-in / link are served.
+    var networkSignIn: Bool?
+    /// Whether a network link keeps the account's local password sign-in.
+    var networkLinkKeepsPassword: Bool?
+
+    var supportsIdentities: Bool { state == "available" && identities == true }
+    var supportsCredentialsLinking: Bool { state == "available" && credentialsLinking == true }
+    var supportsNetworkSignIn: Bool { state == "available" && networkSignIn == true }
+    var keepsPasswordOnNetworkLink: Bool { supportsNetworkSignIn && networkLinkKeepsPassword == true }
+}
+
+/// One linked provider identity on the account (`GET /api/v2/account/identities`).
+struct KyroAccountIdentity: Hashable, Sendable, Identifiable {
+    var id: String
+    var installationId: String
+    var providerId: String?
+    var providerName: String
+    var username: String
+    var email: String
+    var displayName: String
+    var linkedAt: Date
+    var lastSignInAt: Date? = nil
+
+    /// Username, else email, else display name (what the account screen shows).
+    var accountLabel: String {
+        for value in [username, email, displayName] {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return ""
+    }
+}
+
+struct KyroAccountIdentities: Equatable, Sendable {
+    var items: [KyroAccountIdentity]
+    /// Whether disconnect is allowed now; absent on older servers.
+    var canUnlink: Bool?
+}
+
+/// `POST /api/v2/account/identities/link-ticket` answer.
+struct KyroIdentityLinkTicket: Equatable, Sendable {
+    var ticket: String
+    var expiresAt: Date
+}
+
+/// `GET /api/v2/account/password/capability` as the change-password form uses it.
+struct KyroPasswordCapability: Equatable, Sendable {
+    var state: String
+    var allowed: Bool?
+    var minimumPasswordLength: Int?
+    var maximumPasswordBytes: Int?
 }

@@ -31,7 +31,41 @@ final class AccountSignInModel {
         let password: String
     }
 
-    private(set) var identities: [APIv2AccountIdentity] = []
+    /// Kyro-facing account identity / discovery calls (MediaServerGate in production).
+    struct Operations {
+        var authProviders: (String) async -> [KyroAuthProvider]?
+        var oauthCapabilities: (String) async -> KyroOAuthCapabilities?
+        var externalSignInCapabilities: (RefreshAccountIdentity) async throws -> KyroExternalSignInCapabilities
+        var accountIdentities: (RefreshAccountIdentity) async throws -> KyroAccountIdentities
+        var linkIdentityWithCredentials: (String, String, String, String, RefreshAccountIdentity) async throws -> KyroAccountIdentity
+        var linkIdentityWithNetwork: (String, String, RefreshAccountIdentity) async throws -> KyroAccountIdentity
+        var deleteAccountIdentity: (String, RefreshAccountIdentity) async throws -> Void
+
+        @MainActor
+        static var live: Operations {
+            Operations(
+                authProviders: { await MediaServerGate.authProviders(serverURL: $0) },
+                oauthCapabilities: { await MediaServerGate.oauthCapabilities(serverURL: $0) },
+                externalSignInCapabilities: { try await MediaServerGate.externalSignInCapabilities(expectedAccount: $0) },
+                accountIdentities: { try await MediaServerGate.accountIdentities(expectedAccount: $0) },
+                linkIdentityWithCredentials: {
+                    try await MediaServerGate.linkIdentityWithCredentials(
+                        installationId: $0, password: $1, username: $2, directoryPassword: $3, expectedAccount: $4
+                    )
+                },
+                linkIdentityWithNetwork: {
+                    try await MediaServerGate.linkIdentityWithNetwork(
+                        installationId: $0, password: $1, expectedAccount: $2
+                    )
+                },
+                deleteAccountIdentity: {
+                    try await MediaServerGate.deleteAccountIdentity(id: $0, expectedAccount: $1)
+                }
+            )
+        }
+    }
+
+    private(set) var identities: [KyroAccountIdentity] = []
     /// Whether the server says an identity can be disconnected now. Nil when
     /// it does not say (an older server); its guard still applies.
     private(set) var canUnlink: Bool?
@@ -48,17 +82,17 @@ final class AccountSignInModel {
     var errorMessage: String?
     var resultMessage: LocalizedStringResource?
 
-    private let api: APIv2Client
     private let tokenStore: TokenStore
+    private let operations: Operations
     private let link: @Sendable (KyroAuthProvider, String) async throws -> Void
 
     init(
-        api: APIv2Client,
         tokenStore: TokenStore,
+        operations: Operations = .live,
         link: @escaping @Sendable (KyroAuthProvider, String) async throws -> Void
     ) {
-        self.api = api
         self.tokenStore = tokenStore
+        self.operations = operations
         self.link = link
     }
 
@@ -82,9 +116,9 @@ final class AccountSignInModel {
         // The account's own server, so providers and identities never come
         // from two different servers.
         let url = account.serverURL
-        async let providersRead = try? api.authProviders(serverURL: url)
-        async let oauthRead = try? api.oauthCapabilities(serverURL: url)
-        async let capabilitiesRead = try? api.externalSignInCapabilities(expectedAccount: account)
+        async let providersRead = operations.authProviders(url)
+        async let oauthRead = operations.oauthCapabilities(url)
+        async let capabilitiesRead = try? await operations.externalSignInCapabilities(account)
         let (providers, oauth, capabilities) = await (providersRead, oauthRead, capabilitiesRead)
         guard let capabilities, capabilities.supportsIdentities else {
             isSupported = false
@@ -95,18 +129,16 @@ final class AccountSignInModel {
             return
         }
         do {
-            let page = try await api.accountIdentities(expectedAccount: account)
+            let page = try await operations.accountIdentities(account)
             identities = page.items
             canUnlink = page.canUnlink
             errorMessage = nil
         } catch {
             errorMessage = Self.message(for: error, action: .load)
         }
-        let kyroProviders = (providers?.items ?? []).map(SiloDomainMapping.authProvider(from:))
-        let kyroOAuth = SiloDomainMapping.oauthCapabilities(from: oauth)
         connectable = Self.connectable(
-            providers: kyroProviders,
-            oauth: kyroOAuth,
+            providers: providers ?? [],
+            oauth: oauth,
             credentialsLinking: capabilities.supportsCredentialsLinking,
             networkLinking: capabilities.supportsNetworkSignIn,
             linked: identities
@@ -128,7 +160,7 @@ final class AccountSignInModel {
         oauth: KyroOAuthCapabilities?,
         credentialsLinking: Bool,
         networkLinking: Bool = false,
-        linked: [APIv2AccountIdentity]
+        linked: [KyroAccountIdentity]
     ) -> [Connectable] {
         let linkedInstallations = Set(linked.map(\.installationId))
         return providers.compactMap { provider in
@@ -227,10 +259,13 @@ final class AccountSignInModel {
               let account = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured
         }
-        _ = try await api.linkIdentityWithCredentials(
-            installationId: installationId, password: password,
-            username: directory.username.trimmingCharacters(in: .whitespaces),
-            directoryPassword: directory.password, expectedAccount: account)
+        _ = try await operations.linkIdentityWithCredentials(
+            installationId,
+            password,
+            directory.username.trimmingCharacters(in: .whitespaces),
+            directory.password,
+            account
+        )
     }
 
     /// Links the network identity of this device. The server asks the
@@ -240,21 +275,20 @@ final class AccountSignInModel {
               let account = await tokenStore.refreshAccountIdentity() else {
             throw HTTPError.serverUrlNotConfigured
         }
-        _ = try await api.linkIdentityWithNetwork(installationId: installationId, password: password,
-            expectedAccount: account)
+        _ = try await operations.linkIdentityWithNetwork(installationId, password, account)
     }
 
     /// Disconnects `identity`; the server refuses the account's last way to
     /// sign in.
     @discardableResult
-    func disconnect(_ identity: APIv2AccountIdentity) async -> Bool {
+    func disconnect(_ identity: KyroAccountIdentity) async -> Bool {
         guard !isBusy, let account = await tokenStore.refreshAccountIdentity() else { return false }
         busyID = identity.id
         errorMessage = nil
         resultMessage = nil
         defer { busyID = nil }
         do {
-            try await api.deleteAccountIdentity(id: identity.id, expectedAccount: account)
+            try await operations.deleteAccountIdentity(identity.id, account)
             resultMessage = identity.providerName.isEmpty
                 ? .settingsSignInDisconnectedFromUnnamed
                 : .settingsSignInDisconnectedFrom(identity.providerName)
@@ -326,7 +360,6 @@ final class AccountSignInModel {
 extension AccountSignInModel {
     static func live() -> AccountSignInModel {
         AccountSignInModel(
-            api: MediaServerGate.silo.apiV2Client,
             tokenStore: .shared,
             link: { provider, password in
                 try await ExternalSignInService.live.link(provider: provider, password: password)

@@ -149,6 +149,130 @@ actor SiloMediaServerAdapter: MediaServerClient {
         SiloDomainMapping.account(from: try await siloAPI.apiV2Client.currentUser())
     }
 
+    func externalSignInCapabilities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroExternalSignInCapabilities {
+        SiloDomainMapping.externalSignInCapabilities(
+            from: try await siloAPI.apiV2Client.externalSignInCapabilities(
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func accountIdentities(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentities {
+        SiloDomainMapping.accountIdentities(
+            from: try await siloAPI.apiV2Client.accountIdentities(
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func createIdentityLinkTicket(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroIdentityLinkTicket {
+        SiloDomainMapping.identityLinkTicket(
+            from: try await siloAPI.apiV2Client.createIdentityLinkTicket(
+                installationId: installationId,
+                password: password,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func completeIdentityLink(
+        code: String,
+        codeVerifier: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await siloAPI.apiV2Client.completeIdentityLink(
+            code: code,
+            codeVerifier: codeVerifier,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    func linkIdentityWithCredentials(
+        installationId: String,
+        password: String,
+        username: String,
+        directoryPassword: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        SiloDomainMapping.accountIdentity(
+            from: try await siloAPI.apiV2Client.linkIdentityWithCredentials(
+                installationId: installationId,
+                password: password,
+                username: username,
+                directoryPassword: directoryPassword,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func linkIdentityWithNetwork(
+        installationId: String,
+        password: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroAccountIdentity {
+        SiloDomainMapping.accountIdentity(
+            from: try await siloAPI.apiV2Client.linkIdentityWithNetwork(
+                installationId: installationId,
+                password: password,
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func deleteAccountIdentity(
+        id: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await siloAPI.apiV2Client.deleteAccountIdentity(
+            id: id,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    func passwordCapability(
+        expectedAccount: RefreshAccountIdentity
+    ) async throws -> KyroPasswordCapability {
+        SiloDomainMapping.passwordCapability(
+            from: try await siloAPI.apiV2Client.passwordCapability(
+                expectedAccount: expectedAccount
+            )
+        )
+    }
+
+    func changePassword(
+        current: String,
+        new: String,
+        expectedAccount: RefreshAccountIdentity
+    ) async throws {
+        try await siloAPI.apiV2Client.changePassword(
+            current: current,
+            new: new,
+            expectedAccount: expectedAccount
+        )
+    }
+
+    func authProviders(serverURL: String) async -> [KyroAuthProvider]? {
+        guard case .success(let value) = await Self.discoveryRead({
+            try await siloAPI.apiV2Client.authProviders(serverURL: serverURL)
+        }) else { return nil }
+        return value?.items.map(SiloDomainMapping.authProvider(from:))
+    }
+
+    func oauthCapabilities(serverURL: String) async -> KyroOAuthCapabilities? {
+        guard case .success(let value) = await Self.discoveryRead({
+            try await siloAPI.apiV2Client.oauthCapabilities(serverURL: serverURL)
+        }) else { return nil }
+        return SiloDomainMapping.oauthCapabilities(from: value)
+    }
+
     /// Discovery document: nil on 404 / server-update-required, else success or failure.
     private static func discoveryRead<T: Sendable>(
         _ read: () async throws -> T

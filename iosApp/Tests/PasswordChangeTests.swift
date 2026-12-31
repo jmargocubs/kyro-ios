@@ -27,8 +27,23 @@ final class PasswordChangeTests: XCTestCase {
         try await tokens.installAccountSession(accessToken: "temporary-access", refreshToken: "refresh", accountID: "1")
         let http = HTTPClient(session: stub.makeSession(), tokenStore: tokens)
         let api = APIv2Client(http: http, tokenStore: tokens, isUpdateRequired: { false })
-        let auth = AuthService(launchPreferences: ProfileLaunchPreferences(defaults: SharedDefaults(suite: suite, standard: suite)),
-            apiV2Client: api, httpClient: http, tokenStore: tokens)
+        let auth = AuthService(
+            launchPreferences: ProfileLaunchPreferences(defaults: SharedDefaults(suite: suite, standard: suite)),
+            apiV2Client: api,
+            httpClient: http,
+            tokenStore: tokens,
+            fetchCurrentAccount: {
+                SiloDomainMapping.account(from: try await api.currentUser())
+            },
+            fetchPasswordCapability: { expected in
+                SiloDomainMapping.passwordCapability(
+                    from: try await api.passwordCapability(expectedAccount: expected)
+                )
+            },
+            performChangePassword: { current, new, expected in
+                try await api.changePassword(current: current, new: new, expectedAccount: expected)
+            }
+        )
         return (PasswordChangeModel(auth: auth), tokens)
     }
 
@@ -345,10 +360,10 @@ final class PasswordChangeTests: XCTestCase {
     }
 
     func testRequirementsComeFromTheCapabilityWithServerDefaultsAsFallback() {
-        let stated = APIv2PasswordCapability(state: "available", allowed: true,
+        let stated = KyroPasswordCapability(state: "available", allowed: true,
             minimumPasswordLength: 12, maximumPasswordBytes: 64)
         XCTAssertEqual(PasswordRequirements(stated), PasswordRequirements(minimumLength: 12, maximumBytes: 64))
-        let unstated = APIv2PasswordCapability(state: "not_configured", allowed: nil,
+        let unstated = KyroPasswordCapability(state: "not_configured", allowed: nil,
             minimumPasswordLength: 0, maximumPasswordBytes: nil)
         XCTAssertEqual(PasswordRequirements(unstated), .serverDefault)
     }
