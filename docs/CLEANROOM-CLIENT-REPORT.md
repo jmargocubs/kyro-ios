@@ -19,6 +19,79 @@ Silo-derived.
 
 ---
 
+## Round 13 — Catalog grids → KyroMediaItem (+ Kyro X chrome)
+
+### Inventory (measured at HEAD `6548f3a1`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 12) |
+| Total lines | **381,270** |
+| **silo_derived** | **927 files / 300,703 lines (78.9%)** |
+| **jon_original** | **206 files / 80,567 lines (21.1%)** |
+| Round 13 HEAD | `6548f3a1` (jump `contentId` fix after `37b232eb` / `1444140c` / `2dcce9c8`; branding `5f911c71`) |
+| `Networking/` still Silo-derived | **120 files / 32,122 lines** (`CatalogListPage` / `BrowseItem` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **71** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 13 does **not** claim license-free or “not a
+fork.” Path-based derived % is essentially flat: `Screens/Browse*` remain
+classified `silo_derived` even though their stored card type is now
+`KyroMediaItem`. `CatalogListPage` / `CatalogResponse` / `BrowseItem` remain in
+`Networking/` for transport and Home/Detail. Home still uses `SectionsResponse`;
+Detail still uses `ItemDetail`. Branding (**Kyro X**) is **not** counted as
+clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Domain | `KyroMediaItem` gains series/episode/progress/box-set card fields |
+| Mapping | `SiloDomainMapping.item(from: SiloWireCatalogItem)` fills them; added `item(from: BrowseItem)` for catalog-transport boundaries |
+| Grids | `CatalogGrid` / `CatalogPositionPager` / `BrowseCollectionGrid` / `TVCatalogGrid` → `[KyroMediaItem]` |
+| VMs | `BrowseViewModel`, `HistoryViewModel`, `SectionCatalogViewModel`, `TVLibraryGridViewModel` store `[KyroMediaItem]`; map at `CatalogListPage` apply/hydrate |
+| Helpers | `EpisodeCaptionSource` / `CardYearsSource` / `EpisodeWatchState(kyro:)` / `SeriesDetailContext(kyro:)` / `DetailSeedSource.kyro` / `Route.itemDetail(kyroItem:)` |
+| Transport | Still `MediaServerGate.catalogPage` → `CatalogListPage` (not deleted yet) |
+| Branding (parallel) | Downloads Live Activity, tvOS settings version line, cast-remote fallbacks → **Kyro X** / **Kyro X TV** |
+
+**Note on rewrite order:** Round 13 continues rewrite-order **#1** (catalog UI
+types). Next: Home → `KyroHomeRow` (drop `SectionsResponse` at Home), Detail →
+Kyro-native detail, then shrink/delete `CatalogListPage` / cold `APIv2Catalog*`
+when no callers remain. Auth (`TokenStore` / `HTTPClient`) stays #2.
+
+### Build evidence (Round 13)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r13-build.log`; after `contentId` jump fix) |
+| Unsigned tvOS (sequenced after iOS) | **PASS** — see tvOS worktree report |
+| DerivedData cleanup | Targeted trash of Kyro Products/Intermediates after sequenced builds |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse`
+   bridges when Home/Detail (and remaining Person/Collections VMs) speak
+   `KyroMediaItem` / `KyroHomeRow` natively; then delete unused
+   `CatalogListPage` / cold `APIv2Catalog*` callers.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 12 — Search Kyro-native + Settings/Requests onto Kyro gate
 
 ### Inventory (measured at HEAD `3b481bc6`)
