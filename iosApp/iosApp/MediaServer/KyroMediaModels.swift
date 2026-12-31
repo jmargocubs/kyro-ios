@@ -342,6 +342,8 @@ struct KyroItemDetail: Identifiable, Hashable, Sendable, Codable {
     var notInterested: Bool?
     var watchedCount: Int?
     var unplayedCount: Int?
+    /// Whether the catalog document included `user_state` (vs defaults only).
+    var hasUserState: Bool
 
     init(
         id: KyroItemID,
@@ -422,7 +424,8 @@ struct KyroItemDetail: Identifiable, Hashable, Sendable, Codable {
         inWatchlist: Bool = false,
         notInterested: Bool? = nil,
         watchedCount: Int? = nil,
-        unplayedCount: Int? = nil
+        unplayedCount: Int? = nil,
+        hasUserState: Bool = false
     ) {
         self.id = id
         self.kind = kind
@@ -503,6 +506,7 @@ struct KyroItemDetail: Identifiable, Hashable, Sendable, Codable {
         self.notInterested = notInterested
         self.watchedCount = watchedCount
         self.unplayedCount = unplayedCount
+        self.hasUserState = hasUserState
     }
 
     var contentId: String { id.rawValue }
@@ -527,8 +531,10 @@ struct KyroItemDetail: Identifiable, Hashable, Sendable, Codable {
     var seasonPosterUrl: String? { seasonPosterURL?.absoluteString }
     var logoUrl: String? { logoURL?.absoluteString }
 
-    var userState: MediaItemUserState {
-        MediaItemUserState(
+    /// Profile flags when the document carried `user_state`; otherwise nil.
+    var userState: MediaItemUserState? {
+        guard hasUserState else { return nil }
+        return MediaItemUserState(
             played: played,
             isFavorite: isFavorite,
             inWatchlist: inWatchlist,
@@ -545,6 +551,7 @@ struct KyroItemDetail: Identifiable, Hashable, Sendable, Codable {
         notInterested = state.notInterested
         watchedCount = state.watchedCount
         unplayedCount = state.unplayedCount
+        hasUserState = true
     }
 
     /// Whether `/watch` adds versions and tracks to this item's page.

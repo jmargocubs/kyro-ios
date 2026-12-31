@@ -435,7 +435,8 @@ enum SiloDomainMapping {
             inWatchlist: state?.inWatchlist ?? false,
             notInterested: state?.notInterested,
             watchedCount: state?.watchedCount,
-            unplayedCount: state?.unplayedCount
+            unplayedCount: state?.unplayedCount,
+            hasUserState: state != nil
         )
     }
 
@@ -526,7 +527,7 @@ extension ItemDetail {
             machineTranslatedFields: detail.machineTranslatedFields,
             themes: detail.themes,
             userRating: detail.userRating,
-            userState: detail.userState
+            userState: detail.hasUserState ? detail.userState : nil
         )
     }
 }

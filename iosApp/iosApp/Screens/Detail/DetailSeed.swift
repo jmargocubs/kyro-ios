@@ -16,7 +16,7 @@ enum DetailSeedSource: Hashable {
     }
 }
 
-extension ItemDetail {
+extension KyroItemDetail {
     /// A provisional detail drawn from the card that opened `contentId`, so
     /// the page can paint its title, facts and artwork before the catalog
     /// answers. Fields a card does not carry (files, watch state, cast,
@@ -28,7 +28,7 @@ extension ItemDetail {
     /// that opens its series seeds a series page from the series' id, title
     /// and artwork only, never the episode's description, still, runtime or
     /// ratings. Anything else, or a card without a title, seeds nothing.
-    static func seed(from item: SectionItem, opening contentId: String) -> ItemDetail? {
+    static func seed(from item: SectionItem, opening contentId: String) -> KyroItemDetail? {
         if item.contentId == contentId {
             guard let type = pageType(ofCard: item.type),
                   let title = nonEmpty(item.title) else { return nil }
@@ -99,6 +99,10 @@ extension ItemDetail {
         return value
     }
 
+    private static func url(_ string: String?) -> URL? {
+        string.flatMap(URL.init(string:))
+    }
+
     private static func provisional(
         contentId: String,
         type: String,
@@ -130,19 +134,17 @@ extension ItemDetail {
         overlaySummary: OverlaySummary? = nil,
         userState: MediaItemUserState? = nil,
         machineTranslatedFields: [String]? = nil
-    ) -> ItemDetail {
-        ItemDetail(
-            contentId: contentId,
-            type: type,
+    ) -> KyroItemDetail {
+        KyroItemDetail(
+            id: KyroItemID(rawValue: contentId),
+            kind: SiloDomainMapping.mediaKind(from: type),
+            mediaTypeKey: type,
             status: status,
             title: title,
-            sortTitle: nil,
-            originalTitle: nil,
             originalLanguage: originalLanguage,
             showStatus: showStatus,
             year: year,
             overview: overview,
-            tagline: nil,
             runtime: runtime,
             contentRating: contentRating,
             advisoryAge: advisoryAge,
@@ -152,46 +154,27 @@ extension ItemDetail {
             ratingTmdb: ratingTmdb,
             ratingRtCritic: ratingRtCritic,
             ratingRtAudience: ratingRtAudience,
-            imdbId: nil,
-            tmdbId: nil,
-            tvdbId: nil,
-            cast: nil,
-            crew: nil,
             studios: studios,
             networks: networks,
-            countries: nil,
-            releaseDate: nil,
-            firstAirDate: nil,
             lastAirDate: lastAirDate,
             posterIsEpisodeStill: posterIsEpisodeStill,
             backdropIsEpisodeStill: backdropIsEpisodeStill,
-            posterUrl: posterUrl,
+            posterURL: url(posterUrl),
             posterThumbhash: posterThumbhash,
-            backdropUrl: backdropUrl,
+            backdropURL: url(backdropUrl),
             backdropThumbhash: backdropThumbhash,
-            logoUrl: logoUrl,
-            seasonCount: nil,
-            seriesId: nil,
-            seriesTitle: nil,
-            seasonNumber: nil,
-            episodeNumber: nil,
-            episodeCount: nil,
-            airDate: nil,
-            isSpecials: nil,
-            userData: nil,
-            versions: nil,
-            subtitles: nil,
-            intro: nil,
-            credits: nil,
-            effectiveSubtitleMode: nil,
-            effectiveShowForcedSubtitles: nil,
-            effectiveSubtitleTrackSignature: nil,
+            logoURL: url(logoUrl),
             overlaySummary: overlaySummary,
-            audiobook: nil,
             // The page's own translation starts from the real detail only.
             pendingTranslationLanguage: nil,
-            userState: userState,
-            machineTranslatedFields: machineTranslatedFields
+            machineTranslatedFields: machineTranslatedFields,
+            played: userState?.played ?? false,
+            isFavorite: userState?.isFavorite ?? false,
+            inWatchlist: userState?.inWatchlist ?? false,
+            notInterested: userState?.notInterested,
+            watchedCount: userState?.watchedCount,
+            unplayedCount: userState?.unplayedCount,
+            hasUserState: userState != nil
         )
     }
 }
@@ -205,7 +188,7 @@ struct DetailSeedArtwork: Equatable {
     /// The hero's artwork: the backdrop, else the poster.
     var hero: String? { backdrop ?? poster }
 
-    init(_ seed: ItemDetail) {
+    init(_ seed: KyroItemDetail) {
         backdrop = seed.backdropUrl.flatMap { $0.isEmpty ? nil : $0 }
         poster = seed.posterUrl.flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -225,7 +208,7 @@ enum DetailSeedStore {
     private struct Entry {
         let contentId: String
         let scope: Scope
-        let detail: ItemDetail
+        let detail: KyroItemDetail
     }
 
     struct Scope: Equatable {
@@ -241,7 +224,7 @@ enum DetailSeedStore {
     /// Offer the card a tap is about to open `contentId` from. A card that
     /// cannot seed that page clears the previous seed instead.
     static func offer(_ source: DetailSeedSource?, opening contentId: String) {
-        guard let detail = source.flatMap({ ItemDetail.seed(from: $0.sectionItem, opening: contentId) }) else {
+        guard let detail = source.flatMap({ KyroItemDetail.seed(from: $0.sectionItem, opening: contentId) }) else {
             ResponseCache.shared.remove(CacheKey.itemDetailSeed)
             return
         }
@@ -251,7 +234,7 @@ enum DetailSeedStore {
         )
     }
 
-    static func seed(for contentId: String) -> ItemDetail? {
+    static func seed(for contentId: String) -> KyroItemDetail? {
         guard let entry: Entry = ResponseCache.shared.get(CacheKey.itemDetailSeed),
               entry.contentId == contentId,
               entry.scope == currentScope() else { return nil }

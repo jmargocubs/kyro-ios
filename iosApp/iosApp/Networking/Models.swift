@@ -507,6 +507,7 @@ extension EpisodeParentArtwork {
 extension SectionItem: EpisodeParentArtwork {}
 extension BrowseItem: EpisodeParentArtwork {}
 extension ItemDetail: EpisodeParentArtwork {}
+extension KyroItemDetail: EpisodeParentArtwork {}
 extension APIv2CatalogRead.CatalogItemDetail: EpisodeParentArtwork {}
 
 /// One card of a row of collections (`section_type` `collection_posters`):

@@ -15,7 +15,7 @@ class ItemDetailViewModel {
         self.seasonDescriptionTranslation = seasonDescriptionTranslation ?? DescriptionTranslationCoordinator()
     }
 
-    var detail: ItemDetail? {
+    var detail: KyroItemDetail? {
         didSet {
             let provisional = isAdoptingSeed && detail != nil
             if isDetailProvisional != provisional { isDetailProvisional = provisional }
@@ -301,7 +301,7 @@ class ItemDetailViewModel {
         contentId: String,
         preserveSeasonSelection: Bool = false,
         coalescesMetadataRequests: Bool = true,
-        fetchDetail: (@Sendable (String) async throws -> ItemDetail)? = nil,
+        fetchDetail: (@Sendable (String) async throws -> KyroItemDetail)? = nil,
         fetchSeasons: (@Sendable (String) async throws -> SeasonsResponse)? = nil,
         fetchEpisodes: (@Sendable (String, Int) async throws -> EpisodesResponse)? = nil
     ) async {
@@ -391,13 +391,17 @@ class ItemDetailViewModel {
             let ratingGeneration = ratingMutationGeneration
             personalStateOwner = await TokenStore.shared.captureOrdinaryRequestAuth()
 
-            let item: ItemDetail
+            let item: KyroItemDetail
             if let fetchDetail {
                 item = try await fetchDetail(contentId)
             } else if coalescesMetadataRequests {
-                item = try await MetadataRequestPool.shared.itemDetail(contentId: contentId, libraryId: libraryId)
+                item = SiloDomainMapping.itemDetail(
+                    from: try await MetadataRequestPool.shared.itemDetail(contentId: contentId, libraryId: libraryId)
+                )
             } else {
-                item = try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
+                item = SiloDomainMapping.itemDetail(
+                    from: try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
+                )
             }
             // The v2 detail carries the viewer's flags, so favorite and
             // watchlist need no extra round trips. Independent of the detail
@@ -526,7 +530,7 @@ class ItemDetailViewModel {
     /// Reads the movie's box set beside the page's own refresh, so watched
     /// badges follow the player and Mark as Watched. A failed reread keeps
     /// the row on screen; the server answering "no box set" removes it.
-    private func refreshBoxSet(for item: ItemDetail) {
+    private func refreshBoxSet(for item: KyroItemDetail) {
         guard item.type == "movie" else {
             boxSetTask?.cancel()
             boxSet = nil
@@ -559,10 +563,13 @@ class ItemDetailViewModel {
     /// with it so an in-flight load can't land its older copy afterwards.
     /// Used by the description translator, which polls the catalog directly
     /// and (deliberately) skips playback enrichment.
-    func publishRefetchedDetail(_ item: ItemDetail, contentId: String) {
+    func publishRefetchedDetail(_ item: KyroItemDetail, contentId: String) {
         _ = beginDetailWrite()
         detail = item
-        ResponseCache.shared.set(item, for: CacheKey.itemDetail(contentId, libraryId: libraryId))
+        ResponseCache.shared.set(
+            SiloDomainMapping.itemDetailDocument(from: item),
+            for: CacheKey.itemDetail(contentId, libraryId: libraryId)
+        )
     }
 
     /// Publish and cache the catalog payload immediately, then fill in
@@ -572,22 +579,22 @@ class ItemDetailViewModel {
     /// Returns `nil` — publishing nothing — when a newer write claimed the
     /// slot before this catalog payload arrived.
     private func adoptDetail(
-        _ item: ItemDetail,
+        _ item: KyroItemDetail,
         contentId: String,
         generation: Int,
         coalescesMetadataRequest: Bool = true
-    ) async -> ItemDetail? {
+    ) async -> KyroItemDetail? {
         guard !Task.isCancelled, generation == detailGeneration else { return nil }
 
         #if os(tvOS)
         // Non-blocking: the movie cast portraits join the already-installed
         // shared image pipeline as soon as the existing catalog payload lands.
         // No metadata request or navigation gate is added here.
-        PosterImageCache.prefetchVisibleMovieCast(for: item)
+        PosterImageCache.prefetchVisibleMovieCast(for: ItemDetail(kyro: item))
         #endif
 
         let item = carryingPageRating(item)
-        let initial: ItemDetail
+        let initial: KyroItemDetail
         if item.supportsPlaybackMetadata,
            let cachedWatchDetail: WatchDetail = ResponseCache.shared.get(
                CacheKey.itemWatchDetail(contentId, libraryId: libraryId)
@@ -601,7 +608,10 @@ class ItemDetailViewModel {
         #if DEBUG
         DetailLoadTrace.mark(.detailNetwork)
         #endif
-        ResponseCache.shared.set(initial, for: CacheKey.itemDetail(contentId, libraryId: libraryId))
+        ResponseCache.shared.set(
+            SiloDomainMapping.itemDetailDocument(from: initial),
+            for: CacheKey.itemDetail(contentId, libraryId: libraryId)
+        )
         // The fetched detail supersedes the card's, which may be older.
         DetailSeedStore.discard(contentId: contentId)
 
@@ -623,7 +633,10 @@ class ItemDetailViewModel {
             #if DEBUG
             DetailLoadTrace.mark(.playbackMetadata)
             #endif
-            ResponseCache.shared.set(enriched, for: CacheKey.itemDetail(contentId, libraryId: libraryId))
+            ResponseCache.shared.set(
+                SiloDomainMapping.itemDetailDocument(from: enriched),
+                for: CacheKey.itemDetail(contentId, libraryId: libraryId)
+            )
             self.playbackEnrichmentTask = nil
         }
 
@@ -634,7 +647,7 @@ class ItemDetailViewModel {
     ///
     /// Only Series owns the season list and episode browser.
     private func loadRelatedStructure(
-        for enriched: ItemDetail,
+        for enriched: KyroItemDetail,
         contentId: String,
         preserveSeasonSelection: Bool,
         coalescesMetadataRequests: Bool = true,
@@ -665,7 +678,7 @@ class ItemDetailViewModel {
     /// Start the structure a detail already in hand implies, before the
     /// catalog refresh answers. Nil does nothing.
     private func loadRelatedStructureIfKnown(
-        _ knownDetail: ItemDetail?,
+        _ knownDetail: KyroItemDetail?,
         contentId: String,
         preserveSeasonSelection: Bool,
         coalescesMetadataRequests: Bool,
@@ -698,7 +711,7 @@ class ItemDetailViewModel {
     /// still suspended in enrichment from landing its older, trailer-less
     /// payload on top of this one afterwards.
     private func apply(
-        item: ItemDetail,
+        item: KyroItemDetail,
         contentId: String,
         preserveSeasonSelection: Bool,
         watchedGeneration: Int
@@ -727,11 +740,12 @@ class ItemDetailViewModel {
         DetailPrewarmer.shared.noteOpened(contentId: contentId)
         #endif
         if detail == nil,
-           let cached: ItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId)) {
+           let cachedDocument: ItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId)) {
+            let cached = SiloDomainMapping.itemDetail(from: cachedDocument)
             #if os(tvOS)
             // Start a disk/memory-cache promotion before the cached detail is
             // published into the first body evaluation.
-            PosterImageCache.prefetchVisibleMovieCast(for: cached)
+            PosterImageCache.prefetchVisibleMovieCast(for: cachedDocument)
             #endif
             detail = cached
             #if DEBUG
@@ -813,10 +827,10 @@ class ItemDetailViewModel {
     }
 
     private func enrichPlaybackMetadata(
-        for item: ItemDetail,
+        for item: KyroItemDetail,
         contentId: String,
         coalescesMetadataRequest: Bool
-    ) async -> ItemDetail? {
+    ) async -> KyroItemDetail? {
         do {
             let watchDetail: WatchDetail
             if coalescesMetadataRequest {
@@ -866,7 +880,9 @@ class ItemDetailViewModel {
             fetchDetail: { [weak self, libraryId] in
                 let contentId = try self?.pinnedTrailerFetchContentId()
                 guard let contentId else { throw ItemDetailViewModelError.noItemLoaded }
-                return try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
+                return SiloDomainMapping.itemDetail(
+                    from: try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
+                )
             }
         )
         trailerFetchStorage = coordinator
@@ -1770,7 +1786,7 @@ class ItemDetailViewModel {
 
     /// Takes the server's rating from a loaded or cached detail. Callers
     /// skip it while a rating change is newer than the payload.
-    private func seedUserRating(from item: ItemDetail) {
+    private func seedUserRating(from item: KyroItemDetail) {
         guard ratingWrites[item.contentId] == nil else { return }
         userRating = item.userRating
         confirmedUserRating = item.userRating
@@ -1779,7 +1795,7 @@ class ItemDetailViewModel {
 
     /// `item` with this page's rating, when the rating changed here after
     /// the payload could have been read.
-    private func carryingPageRating(_ item: ItemDetail) -> ItemDetail {
+    private func carryingPageRating(_ item: KyroItemDetail) -> KyroItemDetail {
         guard ratedContentId == item.contentId, item.userRating != userRating else { return item }
         var item = item
         item.userRating = userRating
@@ -2093,6 +2109,8 @@ extension ItemDetail {
 
     /// This catalog payload with the playback-only fields of `watchDetail`
     /// folded in, as a detail page shows it once `/watch` answers.
+    /// Kept for Control / Downloads / Prewarmer paths that still store
+    /// `ItemDetail`; Detail VM/UI uses `KyroItemDetail.applyingPlaybackMetadata`.
     func applyingPlaybackMetadata(_ watchDetail: WatchDetail) -> ItemDetail {
         ItemDetail(
             contentId: contentId,
