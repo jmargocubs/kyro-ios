@@ -19,6 +19,80 @@ Silo-derived.
 
 ---
 
+## Round 12 — Search Kyro-native + Settings/Requests onto Kyro gate
+
+### Inventory (measured at HEAD `3b481bc6`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (−2 vs Round 11) |
+| Total lines | **381,056** |
+| **silo_derived** | **927 files / 300,604 lines (78.9%)** |
+| **jon_original** | **206 files / 80,452 lines (21.1%)** |
+| Round 12 HEAD | `3b481bc6` (WireHTTP fix after `31f0142e` / `31a79acb` / `4c11d340`) |
+| `Networking/` still Silo-derived | **120 files / 32,061 lines** (`SiloAPI.swift` session-only; **Settings/Requests extensions deleted**; cold `APIv2Client+Settings/+Requests` kept) |
+| Files with `MediaServerGate.silo` | **25** (−3 vs Round 11) |
+| Literal `MediaServerGate.silo.` call sites | **71** (−4 vs Round 11) |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only; **no** Settings/Requests extensions) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 12 does **not** claim license-free or “not a
+fork.” Search title results are `KyroMediaItem`; Browse/Home/Detail still use
+transitional `CatalogListPage` / `SectionsResponse` / `ItemDetail`. Settings and
+Requests HTTP is clean-room transport; DTO shapes remain transitional. Login /
+`TokenStore` / `HTTPClient` remain Silo-derived. Branding (**Kyro X**) is **not**
+counted as clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Search titles | `SearchViewModel.results` → `[KyroMediaItem]`; UI via `MediaCard` / Favorites pattern |
+| Coordinator | `UnifiedSearchCoordinator.titleResults` → `[KyroMediaItem]` |
+| **Deleted** | `SiloDomainMapping.legacyBrowseCard` (only call site was Search) |
+| Settings | `getContractCapabilities` / `overlayConfig` / `getEffectiveValues` / `putValue` / `putNavigationShortcutItem` / `deleteValue` → `/api/v2/settings*` via `SiloWireHTTP` |
+| Requests | status / search / discover / detail / create / mine / cancel / remove / follow → `/api/v2/requests*` via clean-room transport |
+| Call sites | Settings transports, OverlayPrefs, PlayerSettings, Requests hub/detail/search/cache, KyroNotificationService, Letterboxd → `MediaServerGate.*` |
+| **Deleted** | `SiloAPI+Settings.swift`, `SiloAPI+Requests.swift` |
+| Left cold | `APIv2Client+Settings.swift`, `APIv2Client+Requests.swift` (wire tests) |
+| Left intentional | Box-set Search cards still `BrowseItem(boxSet:)`; WatchParty local `BrowseItem(kyroSearchResult:)` only (not domain mapping) |
+
+**Note on rewrite order:** Round 12 took rewrite-order **#1** first bite (Search /
+`legacyBrowseCard`) **and** remaining SiloAPI extensions (**#6** Settings/Requests).
+Auth (`TokenStore` / `HTTPClient`) stays next among central slices; Home/Browse
+`SectionsResponse` / `CatalogListPage` / `ItemDetail` bridges remain the largest
+UI debt.
+
+### Build evidence (Round 12)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r12b-build.log`; postJSON `queryItems` fix) |
+| DerivedData cleanup | Targeted reclaim of Kyro Products/Intermediates after sequenced iOS→tvOS builds |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Drop transitional `ItemDetail` / `CatalogListPage` / `SectionsResponse`
+   bridges when Browse/Detail/Home UI speak `KyroMediaItem` / `KyroHomeRow`
+   natively; shrink cold `APIv2Catalog*` (and cold `APIv2Client+Collections`
+   when tests retarget). Box-set Search `BrowseItem` path can fall with Browse.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 11 — remaining SiloAPI.swift facades onto Kyro gate
 
 ### Inventory (measured at HEAD `ba38f553`)
