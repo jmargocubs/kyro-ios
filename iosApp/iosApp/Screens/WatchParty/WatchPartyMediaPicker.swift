@@ -32,7 +32,7 @@ private struct WatchPartyMediaChoice: Hashable {
     private var runtimeMinutes: Int?
     /// The series to browse from here. Nil when the choice came from the
     /// series' own episode list, where Back already returns to it.
-    private(set) var seriesLink: BrowseItem?
+    private(set) var seriesLink: KyroMediaItem?
     /// Opens the series page on this episode's season.
     private(set) var seasonNumber: Int?
 
@@ -47,9 +47,9 @@ private struct WatchPartyMediaChoice: Hashable {
                                episodeWatchState: episodeWatchState)
     }
 
-    init(item: BrowseItem) {
+    init(item: KyroMediaItem) {
         contentId = item.contentId
-        type = item.type
+        type = item.mediaTypeKey
         title = item.title
         subtitle = nil
         shownSubtitle = nil
@@ -57,16 +57,16 @@ private struct WatchPartyMediaChoice: Hashable {
         posterIsEpisodeStill = item.posterIsEpisodeStill
         posterThumbhash = item.posterThumbhash
         backdropURL = item.backdropUrl
-        backdropIsEpisodeStill = item.backdropIsEpisodeStill
-        episodeWatchState = item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil
+        backdropIsEpisodeStill = nil
+        episodeWatchState = item.isEpisodeItem ? EpisodeWatchState(kyro: item) : nil
         backdropThumbhash = item.backdropThumbhash
         overview = item.overview
         facts = item.watchPartyFacts
         year = item.year
-        runtimeMinutes = item.runtime
+        runtimeMinutes = item.runtimeMinutes
     }
 
-    init(series: BrowseItem, episode: EpisodeListItem) {
+    init(series: KyroMediaItem, episode: EpisodeListItem) {
         contentId = episode.contentId
         type = "episode"
         title = series.title
@@ -88,7 +88,7 @@ private struct WatchPartyMediaChoice: Hashable {
 
     /// A resume-row episode. Home rows carry the series poster and the
     /// episode's backdrop, so the confirmation keeps portrait art.
-    init(episode item: SectionItem) {
+    init(episode item: KyroMediaItem) {
         contentId = item.contentId
         type = "episode"
         title = item.seriesTitle ?? item.title
@@ -105,31 +105,34 @@ private struct WatchPartyMediaChoice: Hashable {
         backdropURL = item.backdropUrl
         backdropThumbhash = item.backdropThumbhash
         overview = item.overview
-        backdropIsEpisodeStill = item.backdropIsEpisodeStill
-        episodeWatchState = EpisodeWatchState(sectionItem: item)
-        if let runtime = MediaTextFormatting.runtime(minutes: item.runtime) { facts = [runtime] }
+        backdropIsEpisodeStill = nil
+        episodeWatchState = EpisodeWatchState(kyro: item)
+        if let runtime = MediaTextFormatting.runtime(minutes: item.runtimeMinutes) { facts = [runtime] }
         lobbyTitle = item.title
         seasonNumber = item.seasonNumber
-        if let seriesId = item.seriesId, !seriesId.isEmpty {
+        if let seriesId = item.seriesID?.rawValue, !seriesId.isEmpty {
             // The series page and its episodes reuse this artwork, so leave
             // out anything the server marks as this episode's still.
             let posterIsStill = item.posterIsEpisodeStill == true
-            let backdropIsStill = item.backdropIsEpisodeStill == true
-            seriesLink = BrowseItem(seriesId: seriesId, title: item.seriesTitle ?? item.title,
-                                    posterUrl: posterIsStill ? nil : item.posterUrl,
-                                    posterThumbhash: posterIsStill ? nil : item.posterThumbhash,
-                                    backdropUrl: backdropIsStill ? nil : item.backdropUrl,
-                                    backdropThumbhash: backdropIsStill ? nil : item.backdropThumbhash)
+            seriesLink = KyroMediaItem(
+                id: KyroItemID(rawValue: seriesId),
+                kind: .series,
+                title: item.seriesTitle ?? item.title,
+                posterURL: posterIsStill ? nil : item.posterURL,
+                backdropURL: item.backdropURL,
+                posterThumbhash: posterIsStill ? nil : item.posterThumbhash,
+                backdropThumbhash: item.backdropThumbhash
+            )
         }
         if let seriesTitle = item.seriesTitle, let season = item.seasonNumber, let episode = item.episodeNumber {
             lobbySubtitle = Self.lobbyLine(series: seriesTitle, season: season, episode: episode)
         } else {
             lobbySubtitle = item.seriesTitle
         }
-        runtimeMinutes = item.runtime
+        runtimeMinutes = item.runtimeMinutes
     }
 
-    init(series: BrowseItem, nextUp: WatchPartyPickerNextUp) {
+    init(series: KyroMediaItem, nextUp: WatchPartyPickerNextUp) {
         contentId = nextUp.contentId
         type = "episode"
         title = series.title
@@ -158,85 +161,20 @@ private struct WatchPartyMediaChoice: Hashable {
     }
 }
 
-private extension BrowseItem {
-    /// A series row built from what an episode card already carries, enough
-    /// for the episode picker, which loads the seasons itself.
-    init(seriesId: String, title: String, posterUrl: String?, posterThumbhash: String?,
-         backdropUrl: String?, backdropThumbhash: String?) {
-        self.init(
-            contentId: seriesId, type: "series", title: title,
-            seriesId: nil, seriesTitle: nil, seasonNumber: nil, episodeNumber: nil,
-            itemSource: nil, positionSeconds: nil, durationSeconds: nil, progressUpdatedAt: nil,
-            year: nil, genres: nil, contentRating: nil,
-            advisoryAge: nil, advisorySource: nil, status: nil,
-            ratingImdb: nil, ratingTmdb: nil, ratingRtCritic: nil, ratingRtAudience: nil,
-            runtime: nil, originalLanguage: nil, studios: nil, networks: nil,
-            showStatus: nil, overview: nil,
-            posterUrl: posterUrl, posterThumbhash: posterThumbhash,
-            backdropUrl: backdropUrl, backdropThumbhash: backdropThumbhash,
-            addedAt: nil, releaseDate: nil, lastAirDate: nil,
-            userState: nil, overlaySummary: nil
-        )
-    }
-
-    /// Watch Party confirmation still speaks `BrowseItem`. Title search returns
-    /// `KyroMediaItem`; lift only at this picker boundary (not SiloDomainMapping).
-    init(kyroSearchResult item: KyroMediaItem) {
-        self.init(
-            contentId: item.id.rawValue,
-            type: item.mediaTypeKey,
-            title: item.title,
-            seriesId: nil,
-            seriesTitle: item.kind == .episode ? item.subtitle : nil,
-            seasonNumber: nil,
-            episodeNumber: nil,
-            itemSource: nil,
-            positionSeconds: nil,
-            durationSeconds: nil,
-            progressUpdatedAt: nil,
-            year: item.year,
-            genres: item.genres.isEmpty ? nil : item.genres,
-            contentRating: item.contentRating,
-            advisoryAge: nil,
-            advisorySource: nil,
-            status: nil,
-            ratingImdb: item.ratingImdb,
-            ratingTmdb: item.ratingTmdb,
-            ratingRtCritic: item.ratingRtCritic,
-            ratingRtAudience: item.ratingRtAudience,
-            runtime: item.runtimeMinutes,
-            originalLanguage: nil,
-            studios: nil,
-            networks: nil,
-            showStatus: nil,
-            overview: item.overview,
-            posterUrl: item.posterURL?.absoluteString,
-            posterThumbhash: item.posterThumbhash,
-            backdropUrl: item.backdropURL?.absoluteString,
-            backdropThumbhash: nil,
-            addedAt: nil,
-            releaseDate: nil,
-            lastAirDate: nil,
-            userState: item.userState,
-            overlaySummary: nil
-        )
-    }
-}
-
 private enum WatchPartyPickerDestination: Hashable {
-    case series(BrowseItem)
+    case series(KyroMediaItem)
     case choice(WatchPartyMediaChoice)
     case search
 }
 
-private extension BrowseItem {
+private extension KyroMediaItem {
     /// "2021 · 2h 35m · PG-13" for the picker hero.
     var watchPartyFacts: [String] {
         var facts: [String] = []
         if let year, year > 0 { facts.append(LocaleFormat.integer(year)) }
-        if let runtimeText = MediaTextFormatting.runtime(minutes: runtime) { facts.append(runtimeText) }
+        if let runtimeText = MediaTextFormatting.runtime(minutes: runtimeMinutes) { facts.append(runtimeText) }
         if let contentRating, !contentRating.isEmpty { facts.append(contentRating) }
-        if let genres, let first = genres.first { facts.append(first) }
+        if let first = genres.first { facts.append(first) }
         return facts
     }
 }
@@ -248,17 +186,17 @@ struct WatchPartyMediaPicker: View {
     /// The app language, so a switch re-renders the title.
     @Environment(\.locale) private var locale
     /// Recently added movies.
-    @State private var items: [BrowseItem] = []
+    @State private var items: [KyroMediaItem] = []
     @State private var continuation: KyroCatalogContinuation?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var loadID = UUID()
     @State private var destination: WatchPartyPickerDestination?
     /// Watchlist fallback for servers without the picker capability.
-    @State private var watchlistItems: [BrowseItem] = []
+    @State private var watchlistItems: [KyroMediaItem] = []
     /// Discovery rows borrowed from Home (trending, curated…), personal rows removed.
     @State private var homeSections: [KyroHomeRow] = []
-    @State private var recentSeries: [BrowseItem] = []
+    @State private var recentSeries: [KyroMediaItem] = []
     #if os(tvOS)
     private enum ChromeFocus: Hashable { case search, close }
     /// Chrome-icon geometry copied from the top bar so the strip reads as
@@ -289,7 +227,7 @@ struct WatchPartyMediaPicker: View {
                     WatchPartyMediaChoiceView(session: session, purpose: purpose, choice: choice, onComplete: { dismiss() })
                 case .search:
                     #if os(tvOS)
-                    WatchPartySearchPage(purpose: purpose) { open(BrowseItem(kyroSearchResult: $0)) }
+                    WatchPartySearchPage(purpose: purpose) { open($0) }
                     #else
                     EmptyView()
                     #endif
@@ -356,14 +294,14 @@ struct WatchPartyMediaPicker: View {
             }
         } else if !watchlistItems.isEmpty {
             sections.append(section(Self.watchlistSectionID, type: "watch_party_watchlist", title: AppLanguage.string(.watchPartyPickerWatchlists),
-                                    items: watchlistItems.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }))
+                                    items: watchlistItems.filter(isPlayable)))
         }
         sections.append(contentsOf: homeSections)
-        let movies = items.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }
+        let movies = items.filter(isPlayable)
         if !movies.isEmpty {
             sections.append(section(Self.recentMoviesSectionID, type: "watch_party_recent_movies", title: AppLanguage.string(.watchPartyPickerRecentMovies), items: movies))
         }
-        let series = recentSeries.filter(isPlayable).map { SiloDomainMapping.item(from: $0) }
+        let series = recentSeries.filter(isPlayable)
         if !series.isEmpty {
             sections.append(section(Self.recentSeriesSectionID, type: "watch_party_recent_series", title: AppLanguage.string(.watchPartyPickerRecentSeries), items: series))
         }
@@ -374,35 +312,19 @@ struct WatchPartyMediaPicker: View {
         KyroHomeRow(id: id, title: title, sectionType: type, featured: false, totalCount: items.count, items: items)
     }
 
-    private func isPlayable(_ item: BrowseItem) -> Bool {
-        SiloMediaType.isMovieLibrary(item.type) || SiloMediaType.isSeries(item.type) || item.type == "episode"
-    }
-
     private func isPlayable(_ item: KyroMediaItem) -> Bool {
         item.kind == .movie || item.kind == .series || item.kind == .episode
     }
 
-    private func open(_ item: KyroMediaItem) {
-        open(BrowseItem(kyroSearchResult: item))
-    }
-
-    private func browseItem(for contentId: String) -> BrowseItem? {
-        if let hit = items.first(where: { $0.contentId == contentId }) { return hit }
-        if let hit = recentSeries.first(where: { $0.contentId == contentId }) { return hit }
-        if let hit = watchlistItems.first(where: { $0.contentId == contentId }) { return hit }
-        return session.picker?.continueTogether.first { $0.item.contentId == contentId }?.item
-            ?? session.picker?.watchlistUnion.first { $0.item.contentId == contentId }?.item
+    private func isPlayable(_ item: BrowseItem) -> Bool {
+        SiloMediaType.isMovieLibrary(item.type) || SiloMediaType.isSeries(item.type) || item.type == "episode"
     }
 
     /// Opens confirmation / series browse for a shelf card. Episode resume
-    /// cards go straight to confirmation; other titles reuse a catalog
-    /// `BrowseItem` when one is already loaded.
+    /// cards go straight to confirmation.
     private func openSection(_ item: KyroMediaItem) {
         if item.kind == .episode {
-            // Confirmation still takes transitional SectionItem at this edge.
-            destination = .choice(WatchPartyMediaChoice(episode: SectionItem(kyro: item)))
-        } else if let browse = browseItem(for: item.contentId) {
-            open(browse)
+            destination = .choice(WatchPartyMediaChoice(episode: item))
         } else {
             open(item)
         }
@@ -665,8 +587,8 @@ struct WatchPartyMediaPicker: View {
 
     /// Select on a "continue together" series goes straight to the group's
     /// next episode; other series open the season browser.
-    private func open(_ item: BrowseItem) {
-        if SiloMediaType.isSeries(item.type) {
+    private func open(_ item: KyroMediaItem) {
+        if item.kind == .series {
             if let nextUp = entry(for: item.contentId)?.nextUp {
                 destination = .choice(WatchPartyMediaChoice(series: item, nextUp: nextUp))
             } else {
@@ -715,11 +637,10 @@ struct WatchPartyMediaPicker: View {
                 page = try await MediaServerGate.catalogList(await Self.recentQuery(type: "movie"))
             }
             guard !Task.isCancelled, roomId == session.room?.roomId, loadID == requestID else { return }
-            let browseItems = page.items.map { BrowseItem(kyroSearchResult: $0) }
-            if reset { items = browseItems }
+            if reset { items = page.items }
             else {
                 let existing = Set(items.map(\.contentId))
-                items.append(contentsOf: browseItems.filter { !existing.contains($0.contentId) })
+                items.append(contentsOf: page.items.filter { !existing.contains($0.contentId) })
             }
             continuation = page.continuation
         } catch {
@@ -743,7 +664,7 @@ struct WatchPartyMediaPicker: View {
         do {
             let page = try await MediaServerGate.catalogList(await Self.recentQuery(type: "series"))
             guard !Task.isCancelled, roomId == session.room?.roomId else { return }
-            recentSeries = page.items.map { BrowseItem(kyroSearchResult: $0) }
+            recentSeries = page.items
         } catch {
             // The movies shelf still renders on its own.
         }
@@ -797,7 +718,7 @@ struct WatchPartyMediaPicker: View {
             catalogQuery.artwork = await MediaServerGate.artworkQuery(.shelves, slotWidthsOnly: true)
             let page = try await MediaServerGate.catalogList(catalogQuery)
             guard !Task.isCancelled, roomId == session.room?.roomId else { return }
-            watchlistItems = page.items.map { BrowseItem(kyroSearchResult: $0) }
+            watchlistItems = page.items
         } catch {
             // The recent shelf still renders; the watchlist shelf is simply absent.
         }
@@ -909,7 +830,7 @@ private struct WatchPartySearchPage: View {
 private struct WatchPartyEpisodePicker: View {
     let session: WatchPartySession
     let purpose: WatchPartyPickerPurpose
-    let series: BrowseItem
+    let series: KyroMediaItem
     var initialSeasonNumber: Int? = nil
     /// The episode the viewer came from, when they browse its series.
     var initialEpisodeId: String? = nil
@@ -1224,7 +1145,7 @@ private struct WatchPartyMediaChoiceView: View {
     let purpose: WatchPartyPickerPurpose
     let choice: WatchPartyMediaChoice
     let onComplete: () -> Void
-    @State private var browsedSeries: BrowseItem?
+    @State private var browsedSeries: KyroMediaItem?
     /// The app language, so a switch re-renders the resolved labels.
     @Environment(\.locale) private var locale
     #if os(tvOS)
