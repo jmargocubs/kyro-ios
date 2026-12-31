@@ -145,6 +145,13 @@ enum StartupContentPrefetcher {
         }
     }
 
+    /// Home VM boundary: reuses single-flight `fetchHomeSections()` and maps
+    /// to Kyro rows. Cache write stays `SectionsResponse` for other consumers.
+    static func fetchHomeRows() async throws -> [KyroHomeRow] {
+        let response = try await fetchHomeSections()
+        return response.sections.map(SiloDomainMapping.homeRow(from:))
+    }
+
     private static func fetchHomeSections(profileGeneration: Int, homeGeneration: Int) async throws -> SectionsResponse {
         let requestProfileID = AuthService.shared.profileId
         #if os(iOS) || os(tvOS)
@@ -381,6 +388,13 @@ enum StartupContentPrefetcher {
             #endif
             throw error
         }
+    }
+
+    /// For You VM boundary: reuses single-flight `fetchRecommendations()` and
+    /// maps to Kyro rows. Cache write stays `SectionsResponse` this round.
+    static func fetchRecommendationsRows() async throws -> [KyroHomeRow] {
+        let response = try await fetchRecommendations()
+        return response.sections.map(SiloDomainMapping.homeRow(from:))
     }
 
     /// The libraries the active profile browses: every library it can open,

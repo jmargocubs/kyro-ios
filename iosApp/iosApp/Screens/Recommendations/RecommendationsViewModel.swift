@@ -13,9 +13,9 @@ class RecommendationsViewModel {
     /// server's order.
     private static let forYouTitle = "for you"
 
-    /// Transport/cache still speak `SectionsResponse`; rows are mapped to Kyro
-    /// at hydrate and after each fetch (same pattern as Home).
-    typealias FetchRecommendations = () async throws -> SectionsResponse
+    /// Live fetch returns Kyro rows; cache hydrate still maps from
+    /// `SectionsResponse` this round (prefetcher cache write unchanged).
+    typealias FetchRecommendations = () async throws -> [KyroHomeRow]
     private let fetchRecommendations: FetchRecommendations
     /// Loads now running, and the titles marked Not interested while any of
     /// them ran. A response the server built before the mark can still hold
@@ -35,8 +35,9 @@ class RecommendationsViewModel {
         #endif
     }
 
-    init(fetchRecommendations: @escaping FetchRecommendations = StartupContentPrefetcher.fetchRecommendations) {
+    init(fetchRecommendations: @escaping FetchRecommendations = StartupContentPrefetcher.fetchRecommendationsRows) {
         self.fetchRecommendations = fetchRecommendations
+        // Transitional: cache still stores SectionsResponse this round.
         if let cached: SectionsResponse = ResponseCache.shared.get(CacheKey.recommendations) {
             sections = sortedNonEmptySections(
                 from: cached.sections.map(SiloDomainMapping.homeRow(from:))
@@ -106,8 +107,7 @@ class RecommendationsViewModel {
             loadsInFlight -= 1
             if loadsInFlight == 0 { markedDuringLoad.removeAll() }
         }
-        let response = try await fetchRecommendations()
-        let rows = response.sections.map(SiloDomainMapping.homeRow(from:))
+        let rows = try await fetchRecommendations()
         let unmarked = markedDuringLoad.reduce(rows) { sections, contentId in
             HomeSectionsMutation.removingNotInterestedFromRecommendations(contentId: contentId, from: sections)
         }

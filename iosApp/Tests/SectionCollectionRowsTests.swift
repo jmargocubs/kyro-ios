@@ -217,7 +217,7 @@ final class SectionCollectionRowsTests: XCTestCase {
             section(id: "nothing-visible", type: ResolvedSection.collectionPostersType),
             section(id: "trending", type: "trending", items: [heat]),
         ])
-        let viewModel = HomeViewModel(fetchHomeSections: { response })
+        let viewModel = HomeViewModel(fetchHomeRows: { response.sections.map(SiloDomainMapping.homeRow(from:)) })
 
         await viewModel.loadSections()
 
@@ -240,14 +240,14 @@ final class SectionCollectionRowsTests: XCTestCase {
             dismissContinueWatching: { _, _ in },
             setWatched: { _, _ in },
             // Keep the local update: reconciliation cannot be fetched.
-            fetchHomeSections: { throw TestError.failed }
+            fetchHomeRows: { throw TestError.failed }
         )
 
-        await viewModel.dismissContinueWatchingItem(dismissed)
+        await viewModel.dismissContinueWatchingItem(SiloDomainMapping.item(from: dismissed))
         XCTAssertEqual(viewModel.sections.map(\.id), ["continue", "franchises"])
         XCTAssertEqual(viewModel.sections[1].collections, cards)
 
-        let succeeded = await viewModel.setWatched(finished, played: true)
+        let succeeded = await viewModel.setWatched(SiloDomainMapping.item(from: finished), played: true)
         XCTAssertTrue(succeeded)
         // The emptied Continue Watching row goes; the collections stay.
         XCTAssertEqual(viewModel.sections.map(\.id), ["franchises"])
@@ -266,7 +266,7 @@ final class SectionCollectionRowsTests: XCTestCase {
             section(id: "recommended", type: "recommended_for_you", items: [marked]),
             section(id: "franchises", type: ResolvedSection.collectionPostersType, collections: cards),
         ])
-        let viewModel = HomeViewModel(fetchHomeSections: { response })
+        let viewModel = HomeViewModel(fetchHomeRows: { response.sections.map(SiloDomainMapping.homeRow(from:)) })
         await viewModel.loadSections()
 
         viewModel.removeNotInterested(contentId: marked.contentId)
