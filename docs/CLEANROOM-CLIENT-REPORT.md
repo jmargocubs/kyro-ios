@@ -19,6 +19,86 @@ Silo-derived.
 
 ---
 
+## Round 20 — Catalog list paging + library sections → Kyro
+
+### Inventory (measured at HEAD `ea28f1c4`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 19) |
+| Total lines | **382,266** |
+| **silo_derived** | **927 files / 300,926 lines (78.7%)** |
+| **jon_original** | **206 files / 81,340 lines (21.3%)** |
+| Round 20 HEAD | `ea28f1c4` (after `39f0236c` / `ccb2e582` / `ea28f1c4`) |
+| `Networking/` still Silo-derived | **120 files / 32,123 lines** (wire `CatalogListPage` DTO / `ItemDetail` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **71** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+| `CatalogListPage` app references | **3 files** — `SiloAdapter/*` + `Networking/APIv2/APIv2CatalogModels.swift` only |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 20 does **not** claim license-free or “not a
+fork.” Path-based derived % is flat: Browse / History / Section / Collection /
+Person / Prefetcher screens remain classified `silo_derived` even though they
+now speak `KyroCatalogPage` / `KyroLibrarySectionsDocument` at the gate
+boundary. Wire `CatalogListPage` and `APIv2LibrarySectionsRead` stay inside
+the Silo adapter. Branding (**Kyro X**) is **not** counted as clean-room
+ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Models | `KyroCatalogContinuation` / `KyroRequestOwner`; expanded `KyroCatalogPage`; `KyroCatalogCacheDocument`; `KyroLibrarySectionsDocument` |
+| Gate / client | `catalogList` / `nextCatalogList` → `KyroCatalogPage`; `librarySections` → `KyroLibrarySectionsDocument`; deleted gate `CatalogListPage` / `APIv2LibrarySectionsRead` returns |
+| Adapter | Maps wire `CatalogListPage` / library sections once into Kyro; opaque continuation/owner boxes |
+| Browse / TV grid | View models + first-page cache hydrate on `KyroCatalogPage` / `KyroCatalogCacheDocument` |
+| History / Section / Collection / Person | Paging on `KyroCatalogContinuation`; Person + library collection store `[KyroMediaItem]` |
+| Prefetcher | `SharedFetch<KyroCatalogPage>` browse; `SharedFetch<KyroLibrarySectionsDocument>` library sections |
+| Snapshots | browse / tvlibrary launch snapshots decode `KyroCatalogCacheDocument` |
+| Left transitional | Wire `CatalogListPage` inside `SiloCatalogTransport`; `APIv2CatalogQuery` still built by screens/`CatalogQueryBuilder`; personal `CollectionDetailView` still `BrowseItem`; `ItemDetail` bridges; cold `APIv2Client*` |
+
+**Note on rewrite order:** Round 20 took rewrite-order **#1** (CatalogListPage
+retirement at the UI/gate boundary + library-sections SharedFetch → Kyro).
+Next: shrink/delete cold `APIv2Catalog*` / wire `CatalogListPage` when
+transport-only callers allow; Kyro-ize personal collection detail; continue
+shrinking `ItemDetail` bridges (Control / Downloads / ResponseCache); start
+clean-room catalog *query* types so screens stop building `APIv2CatalogQuery`.
+Auth (`TokenStore` / `HTTPClient`) stays #2 among central slices.
+
+### Build evidence (Round 20)
+
+| Check | Result |
+| --- | --- |
+| Disk before build | **12 GiB** free on `/System/Volumes/Data` (≥12 floor) |
+| Local `xcodebuild` | **PASS** — unsigned `Kyro` generic iOS, `-derivedDataPath /tmp/kyro-ios-dd`, `-jobs 2` → `** BUILD SUCCEEDED **` (~11 min); `/tmp/kyro-ios-dd` deleted after |
+| Disk after DD cleanup | **11 GiB** free |
+| Push / cloud build | Attempt `git push` of `grok/standalone-client-experiment` (Actions may fail on missing AetherEngine — expected; ignore) |
+| Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
+| Simulator / IPA / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Delete cold wire `CatalogListPage` / unused `APIv2Catalog*` surfaces when
+   transport can keep them private; Kyro-ize personal `CollectionDetailView`;
+   continue shrinking `ItemDetail` bridges (Control / Downloads /
+   ResponseCache); introduce clean-room catalog query types to retire
+   `APIv2CatalogQuery` at screen boundaries.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 19 — Prefetcher / Player / LibraryVideoScope off `SectionsResponse`
 
 ### Inventory (measured at HEAD `127a999f`)
