@@ -36,7 +36,7 @@ Classification unchanged (path / lineage based):
 | Total lines | **383,079** |
 | **silo_derived** | **927 files / 300,790 lines (78.5%)** |
 | **jon_original** | **207 files / 82,289 lines (21.5%)** |
-| Round 26 HEAD | `c1565303` (code `20686b7e` + docs) |
+| Round 26 HEAD | `cb3e6cf7` (code `20686b7e` + docs) |
 | `Networking/` still Silo-derived | **120 files / 31,953 lines** (deleted wire `SignInOptions` / `SignInDiscovery`; `TokenStore` / `HTTPClient` kept) |
 | Files with `MediaServerGate.silo` | **27** |
 | Literal `MediaServerGate.silo.` call sites | **66** |
@@ -77,7 +77,7 @@ tap remains tvOS lane. Then playback #3, Live TV #4, `SiloControl*` #5.
 | Check | Result |
 | --- | --- |
 | Local `xcodebuild` | **Deferred** — GitHub Actions authoritative (Jon 2026-12-30); Mac free disk ~11 GiB (<12 GiB fallback floor) |
-| Push / cloud build | **Pushed** tip `c1565303` to `grok/standalone-client-experiment`. Round 25 Actions run `52895263486` was still in progress at write time — check that run and the Round 26 Actions run for compile errors next round |
+| Push / cloud build | **Pushed** tip `cb3e6cf7` to `grok/standalone-client-experiment`. Round 25 Actions run `52895263486` was still in progress at write time — check that run and the Round 26 Actions run for compile errors next round |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
