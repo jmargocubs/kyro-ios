@@ -5,7 +5,7 @@ import SwiftUI
 /// sits among the title rails, so it takes `HomeFeedRow`'s header, rail and
 /// poster width, but has no full page: no See all and no Explore all card.
 struct HomeCollectionsRow: View {
-    let section: ResolvedSection
+    let section: KyroHomeRow
     @Environment(AppRouter.self) private var router
     /// The app language, so a switch re-renders the title and bylines.
     @Environment(\.locale) private var locale

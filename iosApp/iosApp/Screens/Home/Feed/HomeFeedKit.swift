@@ -65,6 +65,12 @@ enum HomeFeedMetrics {
 enum HomeFeed {
     /// Resume rows get 16:9 stills rather than posters — showing where you
     /// are inside a runtime is the row's entire job.
+    static func isResume(_ section: KyroHomeRow) -> Bool {
+        let type = section.sectionType.lowercased()
+        return type == "continue_watching" || type == "in_progress"
+    }
+
+    /// Transitional overload for callers still on `ResolvedSection`.
     static func isResume(_ section: ResolvedSection) -> Bool {
         let type = section.sectionType.lowercased()
         return type == "continue_watching" || type == "in_progress"
@@ -83,7 +89,7 @@ enum HomeFeedMeta {
         }
     }
 
-    static func progress(for item: SectionItem) -> Double? {
+    static func progress(for item: KyroMediaItem) -> Double? {
         guard let position = item.positionSeconds,
               let duration = item.durationSeconds,
               duration > 0, position > 0 else { return nil }
@@ -93,7 +99,7 @@ enum HomeFeedMeta {
     /// Secondary caption line under a card title: "S01E02 · Pilot" for
     /// episodes, otherwise the year, or the years a series ran. One line, so
     /// every card in a row keeps the same height.
-    static func cardSecondLine(for item: SectionItem, locale: Locale) -> String? {
+    static func cardSecondLine(for item: KyroMediaItem, locale: Locale) -> String? {
         EpisodeCardCaption.line(for: item, locale: locale) ?? CardYears.caption(for: item, locale: locale)
     }
 
@@ -104,7 +110,7 @@ enum HomeFeedMeta {
     /// one — ragged, and it read like missing data. Percentage is a weaker
     /// answer than time remaining but it is still true, and it keeps every
     /// resume card the same height.
-    static func resumeCaption(for item: SectionItem, locale: Locale) -> String? {
+    static func resumeCaption(for item: KyroMediaItem, locale: Locale) -> String? {
         let progressText: String?
         if let remainingText = remaining(
             position: item.positionSeconds, duration: item.durationSeconds, locale: locale
@@ -123,7 +129,7 @@ enum HomeFeedMeta {
 
     /// The title a card should be captioned with. Episodes caption with the
     /// series name — the bare episode title is frequently "TBA".
-    static func cardTitle(for item: SectionItem) -> String {
+    static func cardTitle(for item: KyroMediaItem) -> String {
         item.type.lowercased() == "episode" ? (item.seriesTitle ?? item.title) : item.title
     }
 
@@ -135,10 +141,10 @@ enum HomeFeedMeta {
 private struct HomeCardTap<Label: View>: View {
     let contentId: String
     let accessibilityLabel: String
-    var continueWatchingItem: SectionItem? = nil
+    var continueWatchingItem: KyroMediaItem? = nil
     /// The card's item, offered to the page a tap opens to draw from until
     /// its own detail loads.
-    var seedItem: SectionItem? = nil
+    var seedItem: KyroMediaItem? = nil
     /// Secondary action surfaced to VoiceOver. The card collapses its
     /// children into one element, so a nested play button would otherwise
     /// vanish from the accessibility tree.
@@ -161,7 +167,7 @@ private struct HomeCardTap<Label: View>: View {
                     zoomSourceID: zoomSourceID
                 )
             } else {
-                DetailSeedStore.offer(seedItem.map(DetailSeedSource.section), opening: contentId)
+                DetailSeedStore.offer(seedItem.map(DetailSeedSource.kyro), opening: contentId)
                 router.presentItemDetail(
                     contentId: contentId,
                     libraryId: browseLibraryId,
@@ -200,7 +206,7 @@ private struct OptionalAccessibilityAction: ViewModifier {
 /// Same action set and ordering as `MediaCard`: watched toggle, personal
 /// lists, then the destructive removal.
 struct HomeCardMenu: ViewModifier {
-    let item: SectionItem
+    let item: KyroMediaItem
     let onRemoveFromContinueWatching: (() -> Void)?
     let onSetWatched: ((Bool) async -> Bool)?
 
@@ -213,9 +219,8 @@ struct HomeCardMenu: ViewModifier {
     private var isFavorite: Bool { personalState.isFavorite(item.userState) }
     private var inWatchlist: Bool { personalState.inWatchlist(item.userState) }
 
-    /// Only cards backed by server user state get the personal-list entries,
-    /// matching `MediaCard`.
-    private var hasPersonalActions: Bool { item.userState != nil }
+    /// Clean-room cards always expose personal-list state (same as CatalogGrid).
+    private var hasPersonalActions: Bool { true }
 
     private var hasAnyAction: Bool {
         hasPersonalActions || onSetWatched != nil || onRemoveFromContinueWatching != nil
@@ -262,7 +267,7 @@ struct HomeCardMenu: ViewModifier {
 
     private func toggleWatched() {
         let write: MediaCardPersonalState.WatchedWrite = onSetWatched.map { .host($0) }
-            ?? .catalog(contentId: item.contentId, seriesId: item.seriesId)
+            ?? .catalog(contentId: item.contentId, seriesId: item.seriesID?.rawValue)
         personalState.toggleWatched(from: item.userState, via: write)
     }
 
@@ -305,7 +310,7 @@ private struct HomeWatchedCheck: View {
 /// a single-line title and the year folded onto the caption line instead of
 /// occupying its own. Card overlays remain shared with the rest of the app.
 struct HomePosterCard: View {
-    let item: SectionItem
+    let item: KyroMediaItem
     var width: CGFloat = HomeFeedMetrics.posterWidth
     /// Draws the resume rail across the bottom of the artwork.
     var showsProgress: Bool = false
@@ -382,8 +387,8 @@ struct HomePosterCard: View {
             placeholderSymbol: ArtworkPlaceholderSymbol.forMediaType(item.type)
         )
         .frame(width: width, height: height)
-        .episodeSpoilerBlur(item.isEpisodeItem && EpisodeSpoilerPreferences.shared.settings.hidesImage(
-            for: EpisodeWatchState(sectionItem: item, playedOverride: isPlayed), isEpisodeStill: item.posterIsEpisodeStill
+        .episodeSpoilerBlur(EpisodeSpoilerPreferences.shared.settings.hidesImage(
+            for: item, playedOverride: isPlayed
         ))
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: HomeFeedMetrics.posterRadius, style: .continuous))
@@ -400,7 +405,7 @@ struct HomePosterCard: View {
             // corner.
             if overlayStore.enabled {
                 CardOverlays(
-                    data: OverlayData.from(item),
+                    data: item.cardOverlayData,
                     prefs: overlayStore.prefs,
                     variant: .poster,
                     images: overlayStore.images,
@@ -477,7 +482,7 @@ struct HomePosterCard: View {
 /// a video, not a poster — the still plus an inline progress rail says
 /// "you're 40 minutes into this" at a glance, which a 2:3 poster cannot.
 struct HomeStillCard: View {
-    let item: SectionItem
+    let item: KyroMediaItem
     var width: CGFloat = HomeFeedMetrics.stillWidth
     var opensResumeContext = false
     var onRemoveFromContinueWatching: (() -> Void)? = nil
@@ -505,7 +510,7 @@ struct HomeStillCard: View {
     /// than omitting the field — otherwise the poster, with the thumbhash
     /// kept in lockstep so the blur placeholder previews the image that
     /// will actually load.
-    static func art(for item: SectionItem) -> (url: String, thumbhash: String?) {
+    static func art(for item: KyroMediaItem) -> (url: String, thumbhash: String?) {
         if let backdrop = item.backdropUrl, !backdrop.isEmpty {
             return (backdrop, item.backdropThumbhash)
         }
@@ -571,7 +576,7 @@ struct HomeStillCard: View {
 
             if overlayStore.enabled {
                 CardOverlays(
-                    data: OverlayData.from(item),
+                    data: item.cardOverlayData,
                     prefs: overlayStore.prefs,
                     variant: .wide,
                     images: overlayStore.images
@@ -638,7 +643,7 @@ struct HomeStillCard: View {
         }
     }
 
-    private var isDirectlyPlayable: Bool { SiloMediaType.isDirectlyPlayable(item.type) }
+    private var isDirectlyPlayable: Bool { item.isDirectlyPlayable }
 
     private var playActionName: LocalizedStringResource {
         (item.positionSeconds ?? 0) > 0 ? .cardMenuResume : .cardMenuPlay
@@ -652,7 +657,7 @@ struct HomeStillCard: View {
             prefersLastUsedVersion: opensResumeContext,
             posterURL: item.posterUrl,
             backdropURL: item.backdropUrl,
-            cinematic: .forSectionItem(item)
+            cinematic: .forKyroItem(item)
         )
     }
 

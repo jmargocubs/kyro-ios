@@ -1686,7 +1686,7 @@ struct PlayerNextUpScreen: View {
     private var onDeckSection: some View {
         MediaRow(
             title: AppLanguage.string(.upNextOnDeck, locale: locale),
-            items: viewModel.nextUpCarouselItems.map(\.sectionItem),
+            items: viewModel.nextUpCarouselItems.map { SiloDomainMapping.item(from: $0.sectionItem) },
             onItemTap: playOnDeckItem(contentId:),
             showProgress: true,
             icon: "play.circle.fill",

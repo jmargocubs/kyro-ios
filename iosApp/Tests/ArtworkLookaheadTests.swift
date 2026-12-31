@@ -51,7 +51,7 @@ final class ArtworkLookaheadTests: XCTestCase {
         ))
 
         ArtworkLookahead.warmCards(after: 1, in: items) {
-            MediaRow.cardArtwork(for: $0, layout: .poster, cardWidth: cardWidth)
+            MediaRow.cardArtwork(for: SiloDomainMapping.item(from: $0), layout: .poster, cardWidth: cardWidth)
         }
 
         let warmed = items.indices.filter { index in
@@ -76,10 +76,10 @@ final class ArtworkLookaheadTests: XCTestCase {
     func testWarmingPastTheLastCardDoesNothing() throws {
         let items = try [item("end-0"), item("end-1", poster: false)]
         ArtworkLookahead.warmCards(after: 1, in: items) {
-            MediaRow.cardArtwork(for: $0, layout: .poster, cardWidth: nil)
+            MediaRow.cardArtwork(for: SiloDomainMapping.item(from: $0), layout: .poster, cardWidth: nil)
         }
         ArtworkLookahead.warmCards(after: 0, in: items) {
-            MediaRow.cardArtwork(for: $0, layout: .poster, cardWidth: nil)
+            MediaRow.cardArtwork(for: SiloDomainMapping.item(from: $0), layout: .poster, cardWidth: nil)
         }
         XCTAssertTrue(ArtworkVariants.shared.sizes(for: URL(string: items[0].posterUrl!)!).isEmpty)
     }

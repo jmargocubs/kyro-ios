@@ -23,11 +23,11 @@ struct MediaRow: View {
     @Environment(\.browseLibraryId) private var browseLibraryId
     #endif
     let title: String
-    let items: [SectionItem]
+    let items: [KyroMediaItem]
     let onItemTap: (String) -> Void
     /// tvOS-only direct-play action for focused leaf items. Container items
     /// intentionally receive no Play/Pause command and retain normal focus.
-    var onItemPlay: ((SectionItem) -> Void)? = nil
+    var onItemPlay: ((KyroMediaItem) -> Void)? = nil
     /// Opens the row's full page: a trailing Explore all card on every
     /// platform, and the title on touch platforms.
     var onExploreAll: (() -> Void)? = nil
@@ -67,11 +67,11 @@ struct MediaRow: View {
     /// Monotonic token emitted when a card-pushed detail route pops. The row
     /// that still owns restoration reclaims its exact last-focused card.
     var detailReturnFocusRequest: Int = 0
-    var onRemoveFromContinueWatching: ((SectionItem) -> Void)? = nil
+    var onRemoveFromContinueWatching: ((KyroMediaItem) -> Void)? = nil
     /// Optional tvOS context-menu route used by Continue Watching. Select can
     /// remain a direct resume action while long press still exposes the parent
     /// Series or Movie detail page.
-    var onOpenContextDetail: ((SectionItem) -> Void)? = nil
+    var onOpenContextDetail: ((KyroMediaItem) -> Void)? = nil
     /// Continue Watching exposes Resume/Play in the long-press menu while
     /// Select opens detail. Other rows keep Play/Pause as a remote shortcut
     /// only, avoiding a redundant menu entry on ordinary discovery cards.
@@ -79,13 +79,13 @@ struct MediaRow: View {
     /// tvOS thumbnail cards show the version saved with their progress. Only
     /// Home's Continue Watching row asks for it; see `EpisodeThumbCard`.
     var showsSavedPlaybackMetadata = false
-    var onSetWatched: ((SectionItem, Bool) async -> Bool)? = nil
+    var onSetWatched: ((KyroMediaItem, Bool) async -> Bool)? = nil
     var onMoveUp: (() -> Void)? = nil
     /// tvOS-only: reports which of the row's items holds card focus —
     /// the Skyline focus marquee mirrors it. Fires on focus gain only;
     /// focus leaving the row (nil) is deliberately not reported so the
     /// marquee retains the last previewed item while focus is in chrome.
-    var onItemFocus: ((SectionItem) -> Void)? = nil
+    var onItemFocus: ((KyroMediaItem) -> Void)? = nil
     /// tvOS-only: the trailing Explore all card took focus.
     var onExploreAllFocus: (() -> Void)? = nil
     /// Optional width for poster/square cards — Skyline's dense landing
@@ -211,7 +211,7 @@ struct MediaRow: View {
     /// reflects actual focus, so a rejected write reads back as a different
     /// value. Restoration ownership cancels retries when focus leaves the row.
     private func claimRequestedItemFocus(
-        _ targetItem: SectionItem,
+        _ targetItem: KyroMediaItem,
         generation: Int,
         attempt: Int = 0
     ) {
@@ -534,7 +534,7 @@ struct MediaRow: View {
 
     /// The artwork a card in a row of `layout` draws, and its size.
     static func cardArtwork(
-        for item: SectionItem,
+        for item: KyroMediaItem,
         layout: MediaRowLayout,
         cardWidth: CGFloat?,
         thumbnailCardWidth: CGFloat? = nil
@@ -547,19 +547,22 @@ struct MediaRow: View {
                 pointSize: MediaCard.artworkSize(cardWidthOverride: cardWidth, aspect: layout == .square ? .square : .poster)
             )
         case .thumbnail:
-            return CardArtwork(url: EpisodeThumbCard.imageURL(for: item), pointSize: EpisodeThumbCard.artworkSize(baseWidth: thumbnailCardWidth))
+            return CardArtwork(
+                url: EpisodeThumbCard.imageURL(for: SectionItem(kyro: item)),
+                pointSize: EpisodeThumbCard.artworkSize(baseWidth: thumbnailCardWidth)
+            )
         }
     }
 
     @ViewBuilder
-    private func mediaCard(for item: SectionItem) -> some View {
+    private func mediaCard(for item: KyroMediaItem) -> some View {
         switch layout {
         case .poster, .square:
             MediaCard(
                 title: posterTitle(for: item),
                 posterUrl: item.posterUrl ?? "",
                 thumbhash: item.posterThumbhash,
-                episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(sectionItem: item) : nil,
+                episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(kyro: item) : nil,
                 imageIsEpisodeStill: item.posterIsEpisodeStill,
                 mediaType: item.type,
                 year: item.year,
@@ -567,12 +570,12 @@ struct MediaRow: View {
                     ?? CardYears.caption(for: item, locale: locale),
                 progress: progressValue(for: item),
                 userState: item.userState,
-                overlayData: OverlayData.from(item),
+                overlayData: item.cardOverlayData,
                 action: { onItemTap(item.contentId) },
                 playAction: playAction(for: item),
                 focusedItemId: rowFocusBinding,
                 contentId: item.contentId,
-                detailSeedSource: .section(item),
+                detailSeedSource: .kyro(item),
                 contextPlayTitle: contextPlayTitle(for: item),
                 contextDetailTitle: contextDetailTitle(for: item),
                 onOpenContextDetail: contextDetailAction(for: item),
@@ -584,7 +587,7 @@ struct MediaRow: View {
             )
         case .thumbnail:
             EpisodeThumbCard(
-                item: item,
+                item: SectionItem(kyro: item),
                 showProgress: showProgress,
                 action: { onItemTap(item.contentId) },
                 usesProvidedTapAction: usesProvidedThumbnailTapAction,
@@ -622,7 +625,7 @@ struct MediaRow: View {
         #endif
     }
 
-    private func progressValue(for item: SectionItem) -> Double? {
+    private func progressValue(for item: KyroMediaItem) -> Double? {
         // Watched items store position 0 server-side (the watched latch and
         // the resume point are independent), so a nonzero position is always
         // a live resume point — including a rewatch of a played item.
@@ -633,7 +636,7 @@ struct MediaRow: View {
         return pos / dur
     }
 
-    private func playAction(for item: SectionItem) -> (() -> Void)? {
+    private func playAction(for item: KyroMediaItem) -> (() -> Void)? {
         #if os(tvOS)
         guard SiloMediaType.isDirectlyPlayable(item.type), let onItemPlay else { return nil }
         return { onItemPlay(item) }
@@ -642,7 +645,7 @@ struct MediaRow: View {
         #endif
     }
 
-    private func continueWatchingRemovalAction(for item: SectionItem) -> (() -> Void)? {
+    private func continueWatchingRemovalAction(for item: KyroMediaItem) -> (() -> Void)? {
         guard let onRemoveFromContinueWatching, HomeDismissal(item) != nil else { return nil }
         return {
             #if os(tvOS)
@@ -652,19 +655,19 @@ struct MediaRow: View {
         }
     }
 
-    private func contextPlayTitle(for item: SectionItem) -> String? {
+    private func contextPlayTitle(for item: KyroMediaItem) -> String? {
         guard showsPlayInContextMenu,
               SiloMediaType.isDirectlyPlayable(item.type),
               onItemPlay != nil else { return nil }
         return (item.positionSeconds ?? 0) > 0 ? "Resume" : "Play"
     }
 
-    private func contextDetailAction(for item: SectionItem) -> (() -> Void)? {
+    private func contextDetailAction(for item: KyroMediaItem) -> (() -> Void)? {
         guard let onOpenContextDetail else { return nil }
         return { onOpenContextDetail(item) }
     }
 
-    private func contextDetailTitle(for item: SectionItem) -> String? {
+    private func contextDetailTitle(for item: KyroMediaItem) -> String? {
         guard onOpenContextDetail != nil else { return nil }
         let type = item.type.lowercased()
         if SiloMediaType.isSeries(type) || type == "episode" || type == "season" {
@@ -676,7 +679,7 @@ struct MediaRow: View {
         return "Go to Details"
     }
 
-    private func watchedToggleAction(for item: SectionItem) -> ((Bool) async -> Bool)? {
+    private func watchedToggleAction(for item: KyroMediaItem) -> ((Bool) async -> Bool)? {
         guard let onSetWatched else { return nil }
         return { played in
             #if os(tvOS)
@@ -694,7 +697,7 @@ struct MediaRow: View {
     /// the same card through the dismissal window. If the mutation removes it,
     /// `restoreFocusAfterItemRemoval` increments the shared generation and
     /// takes over with the neighboring card at the same visual index.
-    private func preserveFocusForContextMutation(on item: SectionItem) {
+    private func preserveFocusForContextMutation(on item: KyroMediaItem) {
         guard focusRestorationOwner?.wrappedValue == true
                 || lastFocusedItemId == item.contentId else { return }
 
@@ -739,13 +742,13 @@ struct MediaRow: View {
 
     /// Caption for a poster card. Episodes are captioned with the series name;
     /// see `EpisodeCardCaption.cardTitle(for:)`.
-    private func posterTitle(for item: SectionItem) -> String {
+    private func posterTitle(for item: KyroMediaItem) -> String {
         EpisodeCardCaption.cardTitle(for: item)
     }
 
     /// Episode context for accessibility when a poster is captioned with its
     /// series title.
-    private func episodeAccessibilityLabel(for item: SectionItem) -> String? {
+    private func episodeAccessibilityLabel(for item: KyroMediaItem) -> String? {
         EpisodeCardCaption.accessibilityLabel(for: item, locale: locale)
     }
 

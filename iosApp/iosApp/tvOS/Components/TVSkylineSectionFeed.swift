@@ -194,11 +194,17 @@ struct TVSkylineSectionFeed: View {
     private func featuredRow(_ section: ResolvedSection, index: Int) -> some View {
         let isFirstRow = index == 0
         SectionRow(
-            section: section,
-            onItemTap: onItemTap,
+            section: SiloDomainMapping.homeRow(from: section),
+            onItemTap: { destinationContentId, item in
+                onItemTap(destinationContentId, SectionItem(kyro: item))
+            },
             onExploreAll: onExploreAll.map { open in { open(section) } },
-            onRemoveFromContinueWatching: onRemoveFromContinueWatching,
-            onSetWatched: onSetWatched,
+            onRemoveFromContinueWatching: onRemoveFromContinueWatching.map { action in
+                { item in action(SectionItem(kyro: item)) }
+            },
+            onSetWatched: onSetWatched.map { action in
+                { item, played in await action(SectionItem(kyro: item), played) }
+            },
             // Cold entry: let the engine's *initial* focus resolution land on
             // the first card so it renders already focused instead of growing
             // a few frames after the page paints. `.automatic` keeps d-pad
@@ -220,7 +226,7 @@ struct TVSkylineSectionFeed: View {
             onMoveUp: isFirstRow ? onTopMenuFocusRequest : nil,
             onItemFocus: { item in
                 focusRestorationOwnerSectionId = section.id
-                previewFocusedItem(item, in: section)
+                previewFocusedItem(SectionItem(kyro: item), in: section)
             },
             // The marquee keeps the last card it previewed.
             onExploreAllFocus: { focusRestorationOwnerSectionId = section.id },
@@ -252,7 +258,7 @@ struct TVSkylineSectionFeed: View {
         let titles = ArtworkLookahead.warmRows(next, items: \.items) { section, item in
             let layout = SectionRow.layout(for: section)
             return MediaRow.cardArtwork(
-                for: item,
+                for: SiloDomainMapping.item(from: item),
                 layout: layout,
                 cardWidth: KyroLayout.Skyline.denseCardWidth(for: layout)
             )

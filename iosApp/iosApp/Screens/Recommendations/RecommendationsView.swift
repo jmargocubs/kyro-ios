@@ -378,12 +378,12 @@ struct RecommendationsView: View {
 
     private func recommendationRow(_ section: ResolvedSection) -> some View {
         SectionRow(
-            section: section,
+            section: SiloDomainMapping.homeRow(from: section),
             onItemTap: { destinationContentId, item in
                 router.navigate(
                     to: .itemDetail(
                         destinationContentId: destinationContentId,
-                        sectionItem: item
+                        sectionItem: SectionItem(kyro: item)
                     )
                 )
             }

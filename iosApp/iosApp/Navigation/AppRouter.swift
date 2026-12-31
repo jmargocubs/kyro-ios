@@ -999,6 +999,21 @@ final class AppRouter {
         presentItemDetail(contentId: item.contentId, libraryId: libraryId, zoomSourceID: zoomSourceID)
     }
 
+    func presentContinueWatchingDetail(for item: KyroMediaItem, libraryId: Int? = nil, zoomSourceID: UUID? = nil) {
+        if let context = SeriesDetailContext(kyro: item) {
+            DetailSeedStore.offer(.kyro(item), opening: context.seriesContentId)
+            presentItemDetail(
+                contentId: context.seriesContentId,
+                libraryId: libraryId,
+                resumeContext: context,
+                zoomSourceID: zoomSourceID
+            )
+            return
+        }
+        DetailSeedStore.offer(.kyro(item), opening: item.contentId)
+        presentItemDetail(contentId: item.contentId, libraryId: libraryId, zoomSourceID: zoomSourceID)
+    }
+
     /// Opens a title picked from another title's "More like this" rail.
     /// The first hop from a title pushes, so Back returns to that title. A
     /// hop from a page such a rail opened replaces that page, so however

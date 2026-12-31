@@ -28,9 +28,25 @@ struct DetailPrewarmTarget: Hashable, Sendable {
         return rowCard(item, libraryId: libraryId)
     }
 
+    static func homeCard(_ item: KyroMediaItem, opensResumeContext: Bool, libraryId: Int?) -> Self? {
+        if opensResumeContext, let context = SeriesDetailContext(kyro: item) {
+            return Self(
+                contentId: context.seriesContentId,
+                libraryId: libraryId,
+                resumeSeasonNumber: context.seasonNumber
+            )
+        }
+        return rowCard(item, libraryId: libraryId)
+    }
+
     /// A `MediaRow` card, which on iOS and macOS opens its own page
     /// (`MediaCard`, `EpisodeThumbCard`).
     static func rowCard(_ item: SectionItem, libraryId: Int?) -> Self? {
+        guard !item.contentId.isEmpty else { return nil }
+        return Self(contentId: item.contentId, libraryId: libraryId)
+    }
+
+    static func rowCard(_ item: KyroMediaItem, libraryId: Int?) -> Self? {
         guard !item.contentId.isEmpty else { return nil }
         return Self(contentId: item.contentId, libraryId: libraryId)
     }

@@ -766,16 +766,18 @@ enum StartupContentPrefetcher {
     /// The artwork a card in `section`'s row draws, by the rules that row
     /// uses: Skyline rows on tvOS, Home's rows or `SectionRow` elsewhere.
     private static func rowCardArtwork(for item: SectionItem, in section: ResolvedSection, onHome: Bool) -> CardArtwork? {
+        let kyroItem = SiloDomainMapping.item(from: item)
+        let kyroSection = SiloDomainMapping.homeRow(from: section)
         #if os(tvOS)
-        let layout = SectionRow.layout(for: section)
-        return MediaRow.cardArtwork(for: item, layout: layout, cardWidth: KyroLayout.Skyline.denseCardWidth(for: layout))
+        let layout = SectionRow.layout(for: kyroSection)
+        return MediaRow.cardArtwork(for: kyroItem, layout: layout, cardWidth: KyroLayout.Skyline.denseCardWidth(for: layout))
         #else
-        if onHome || section.isContinueWatchingSection {
-            return HomeFeedRow.cardArtwork(for: item, in: section)
+        if onHome || kyroSection.isContinueWatchingSection {
+            return HomeFeedRow.cardArtwork(for: kyroItem, in: kyroSection)
         }
         return MediaRow.cardArtwork(
-            for: item,
-            layout: SectionRow.layout(for: section),
+            for: kyroItem,
+            layout: SectionRow.layout(for: kyroSection),
             cardWidth: nil,
             thumbnailCardWidth: SectionRow.thumbnailCardWidth
         )

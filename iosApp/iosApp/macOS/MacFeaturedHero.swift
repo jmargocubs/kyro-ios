@@ -10,7 +10,7 @@ import SwiftUI
 /// over the hero. The hero advances on its own and pauses under the pointer
 /// or from its pause button.
 struct MacFeaturedHero: View {
-    let section: ResolvedSection
+    let section: KyroHomeRow
 
     @Environment(AppRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,7 +32,7 @@ struct MacFeaturedHero: View {
         let mode: MetadataAIStatus.OnViewMode
     }
 
-    private var item: SectionItem? {
+    private var item: KyroMediaItem? {
         guard !section.items.isEmpty else { return nil }
         return section.items[min(index, section.items.count - 1)]
     }
@@ -104,7 +104,7 @@ struct MacFeaturedHero: View {
 
     /// The current title's artwork. A new title cross-fades in over the old
     /// one, as on web; the text beside it changes at once.
-    private func backdrop(for item: SectionItem) -> some View {
+    private func backdrop(for item: KyroMediaItem) -> some View {
         ZStack {
             Color.kyroSurfaceElevated
             artwork(for: item)
@@ -120,12 +120,8 @@ struct MacFeaturedHero: View {
     }
 
     @ViewBuilder
-    private func artwork(for item: SectionItem) -> some View {
-        if let seriesBackdrop = item.episodeSeriesBackdrop {
-            // An episode's own backdrop is usually a small still; its series
-            // backdrop fills the hero and is never a spoiler.
-            AsyncImageView(url: seriesBackdrop.url, thumbhash: seriesBackdrop.thumbhash, contentMode: .fill)
-        } else if let url = item.backdropUrl?.nonEmpty ?? item.posterUrl?.nonEmpty {
+    private func artwork(for item: KyroMediaItem) -> some View {
+        if let url = item.backdropUrl?.nonEmpty ?? item.posterUrl?.nonEmpty {
             // An empty URL is no artwork: fall back as for a missing one.
             let backdropURL = item.backdropUrl?.nonEmpty
             AsyncImageView(
@@ -169,7 +165,7 @@ struct MacFeaturedHero: View {
         .accessibilityHidden(true)
     }
 
-    private func details(for item: SectionItem) -> some View {
+    private func details(for item: KyroMediaItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             eyebrow
                 .padding(.bottom, KyroLayout.padding)
@@ -222,7 +218,7 @@ struct MacFeaturedHero: View {
     /// The synopsis, with its on-view translation status and, in the
     /// server's `button` mode, a Translate chip.
     @ViewBuilder
-    private func overview(for item: SectionItem) -> some View {
+    private func overview(for item: KyroMediaItem) -> some View {
         if let presentation = translatablePresentation(for: item),
            let overview = presentation.overview, !overview.isEmpty {
             let offersTranslation = translation.offersTranslation(
@@ -271,7 +267,7 @@ struct MacFeaturedHero: View {
     /// The slide's description and its translation state, or nil while
     /// spoiler protection hides an unwatched episode's description: a
     /// translation must neither show it nor start for it.
-    private func translatablePresentation(for item: SectionItem) -> CardDescriptionTranslation.Presentation? {
+    private func translatablePresentation(for item: KyroMediaItem) -> CardDescriptionTranslation.Presentation? {
         guard !EpisodeSpoilerPreferences.shared.settings.hidesOverview(for: item) else { return nil }
         return translation.presentation(for: item)
     }
@@ -279,7 +275,7 @@ struct MacFeaturedHero: View {
     /// The title's logo artwork where the server has one and the profile shows
     /// title art, otherwise its name.
     @ViewBuilder
-    private func title(for item: SectionItem) -> some View {
+    private func title(for item: KyroMediaItem) -> some View {
         let name = Text(item.title)
             .font(.system(size: KyroLayout.macHeroTitleSize, weight: .heavy))
             .tracking(-1.5)
@@ -288,24 +284,8 @@ struct MacFeaturedHero: View {
             .minimumScaleFactor(0.6)
             .shadow(color: .black.opacity(0.45), radius: 25, y: 18)
 
-        // A profile that turned title art off (`ui.title_art`) gets the name.
-        if TitleArtPreferences.shared.showsTitleArt,
-           let logoURL = item.logoUrl, !logoURL.isEmpty {
-            let isLoaded = loadedLogoURL == logoURL
-            ZStack(alignment: .bottomLeading) {
-                name.opacity(isLoaded ? 0 : 1)
-                MacTitleLogo(url: logoURL, size: Self.logoSize) {
-                    loadedLogoURL = logoURL
-                }
-                .opacity(isLoaded ? 1 : 0)
-                .id(logoURL)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(item.title)
-            .accessibilityAddTraits(.isHeader)
-        } else {
-            name.accessibilityAddTraits(.isHeader)
-        }
+        // Kyro home cards do not yet carry logo URLs; always show the title.
+        name.accessibilityAddTraits(.isHeader)
     }
 
     private static var logoSize: CGSize {
@@ -430,7 +410,7 @@ struct MacFeaturedHero: View {
         clock.restart(at: .now, running: !isPaused)
     }
 
-    private func play(_ item: SectionItem) {
+    private func play(_ item: KyroMediaItem) {
         router.presentPlayer(
             contentId: item.contentId,
             resumePosition: item.positionSeconds,
@@ -474,10 +454,10 @@ struct MacFeaturedHero: View {
         }
     }
 
-    private func openDetail(_ item: SectionItem) {
-        let route = Route.itemDetail(destinationContentId: item.contentId, sectionItem: item)
+    private func openDetail(_ item: KyroMediaItem) {
+        let route = Route.itemDetail(kyroItem: item)
         if case .itemDetail(let contentId, _, _, _) = route {
-            DetailSeedStore.offer(.section(item), opening: contentId)
+            DetailSeedStore.offer(.kyro(item), opening: contentId)
         }
         router.navigate(to: route)
     }
@@ -498,14 +478,14 @@ struct MacFeaturedHero: View {
 
     /// The facts line's parts, skipping whatever the item does not carry.
     /// Episodes show no rating.
-    private static func metadata(for item: SectionItem) -> Metadata? {
+    private static func metadata(for item: KyroMediaItem) -> Metadata? {
         var lead: [String] = []
         if let year = item.year { lead.append(LocaleFormat.integer(year)) }
-        if let runtime = MediaTextFormatting.runtime(minutes: item.runtime) { lead.append(runtime) }
+        if let runtime = MediaTextFormatting.runtime(minutes: item.runtimeMinutes) { lead.append(runtime) }
         let rating = item.isEpisodeItem
             ? nil
             : DisplayRating.primaryCard(imdb: item.ratingImdb, tmdb: item.ratingTmdb)
-        var trailing = Array((item.genres ?? []).prefix(2))
+        var trailing = Array(item.genres.prefix(2))
         if let contentRating = item.contentRating, !contentRating.isEmpty {
             trailing.append(contentRating.uppercased())
         }

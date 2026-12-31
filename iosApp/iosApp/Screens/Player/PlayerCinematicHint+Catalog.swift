@@ -46,4 +46,14 @@ extension PlayerCinematicHint {
                     backdropURL: item.backdropIsEpisodeStill == true && isEpisode ? nil : item.backdropUrl,
                     seriesBackdropURL: nil, seriesId: item.seriesId)
     }
+
+    /// A clean-room Home / catalog card played directly.
+    static func forKyroItem(_ item: KyroMediaItem) -> PlayerCinematicHint? {
+        let isEpisode = item.isEpisode
+        return make(contentId: item.contentId, isEpisode: isEpisode, title: item.title,
+                    seriesTitle: item.seriesTitle, seasonNumber: item.seasonNumber,
+                    episodeNumber: item.episodeNumber, logoURL: nil,
+                    backdropURL: item.backdropUrl,
+                    seriesBackdropURL: nil, seriesId: item.seriesID?.rawValue)
+    }
 }

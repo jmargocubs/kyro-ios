@@ -6,15 +6,16 @@ import SwiftUI
 /// arranges them. Everything here comes from data the app already loads.
 struct KyroWatchLanding: View {
     @State private var libraries: [Library] = Self.cachedLibraries
-    @State private var resume: ResolvedSection? = Self.cachedResume
+    @State private var resume: KyroHomeRow? = Self.cachedResume
     @Environment(AppRouter.self) private var router
 
     private static var cachedLibraries: [Library] {
         (ResponseCache.shared.get(CacheKey.userLibraries) as LibrariesResponse?)?.libraries ?? []
     }
 
-    private static var cachedResume: ResolvedSection? {
+    private static var cachedResume: KyroHomeRow? {
         (ResponseCache.shared.get(CacheKey.homeSections) as SectionsResponse?)?.sections
+            .map(SiloDomainMapping.homeRow(from:))
             .first { HomeFeed.isResume($0) && $0.hasCards }
     }
 
