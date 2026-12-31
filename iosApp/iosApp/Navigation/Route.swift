@@ -147,6 +147,13 @@ extension SectionCatalogTarget {
             titleKey: section.titleKey, titleArgs: section.titleArgs
         )
     }
+
+    init(_ row: KyroHomeRow, scope: Scope, mediaScope: LibraryVideoScope? = nil) {
+        self.init(
+            scope: scope, sectionId: row.id, title: row.title, mediaScope: mediaScope,
+            titleKey: row.titleKey, titleArgs: row.titleArgs
+        )
+    }
 }
 
 /// Card metadata that lets tvOS paint a branded detail frame before the

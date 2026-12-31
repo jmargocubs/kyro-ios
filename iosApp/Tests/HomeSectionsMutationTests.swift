@@ -193,7 +193,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             fetchHomeSections: { throw TestError.failed }
         )
 
-        await viewModel.dismissContinueWatchingItem(target)
+        await viewModel.dismissContinueWatchingItem(kyro(target))
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertEqual(receivedContentId, "target")
@@ -232,7 +232,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             fetchHomeSections: { throw TestError.failed }
         )
 
-        await viewModel.dismissContinueWatchingItem(target)
+        await viewModel.dismissContinueWatchingItem(kyro(target))
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertEqual(continueWatchingCalls, 0)
@@ -270,7 +270,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             fetchHomeSections: { throw TestError.failed }
         )
 
-        await viewModel.dismissContinueWatchingItem(nextUp)
+        await viewModel.dismissContinueWatchingItem(kyro(nextUp))
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         let expected = [["movie"], ["s2e2"], ["series-1"]]
@@ -324,7 +324,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             }
         )
 
-        await viewModel.dismissContinueWatchingItem(dismissed)
+        await viewModel.dismissContinueWatchingItem(kyro(dismissed))
 
         XCTAssertEqual(viewModel.sections.map { $0.items.map(\.contentId) }, [["s2e2", "s3e2"]])
     }
@@ -355,7 +355,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             dismissNextUp: { _, _ in XCTFail("unexpected next_up dismissal") }
         )
 
-        await viewModel.dismissContinueWatchingItem(target)
+        await viewModel.dismissContinueWatchingItem(kyro(target))
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertEqual(viewModel.sections[0].items.map(\.contentId), ["target"])
@@ -378,7 +378,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             }
         )
 
-        await viewModel.dismissContinueWatchingItem(target)
+        await viewModel.dismissContinueWatchingItem(kyro(target))
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertEqual(viewModel.sections[0].items.map(\.contentId), ["target"])
@@ -412,7 +412,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             }
         )
 
-        let succeeded = await viewModel.setWatched(target, played: true)
+        let succeeded = await viewModel.setWatched(kyro(target), played: true)
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertTrue(succeeded)
@@ -442,7 +442,7 @@ final class HomeSectionsMutationTests: XCTestCase {
             }
         )
 
-        let succeeded = await viewModel.setWatched(target, played: true)
+        let succeeded = await viewModel.setWatched(kyro(target), played: true)
 
         let cached: SectionsResponse? = ResponseCache.shared.get(CacheKey.homeSections)
         XCTAssertFalse(succeeded)
@@ -684,6 +684,10 @@ final class HomeSectionsMutationTests: XCTestCase {
         XCTAssertNil(viewModel.error)
         XCTAssertFalse(viewModel.isLoading)
         XCTAssertEqual(viewModel.sections.map(\.id), ["continue"])
+    }
+
+    private func kyro(_ item: SectionItem) -> KyroMediaItem {
+        SiloDomainMapping.item(from: item)
     }
 
     private func makeItem(
