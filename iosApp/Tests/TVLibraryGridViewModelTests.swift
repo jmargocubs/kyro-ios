@@ -36,7 +36,13 @@ final class TVLibraryGridViewModelTests: XCTestCase {
         let key = CacheKey.tvLibrary(libraryId: libraryId, filterKey: filter.cacheKeyFragment)
         cacheKeys.append(key)
         ResponseCache.shared.set(
-            CatalogResponse(items: items, total: items.count, totalExact: true, hasMore: hasMore), for: key
+            KyroCatalogCacheDocument(
+                items: items.map(SiloDomainMapping.item(from:)),
+                total: items.count,
+                totalExact: true,
+                hasMore: hasMore
+            ),
+            for: key
         )
         let model = TVLibraryGridViewModel(libraryId: libraryId, libraryType: "movies", initialFilter: filter)
         XCTAssertEqual(model.items.map(\.contentId), ids, "the cached page shows before any request")

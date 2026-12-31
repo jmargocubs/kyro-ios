@@ -25,9 +25,18 @@ final class BrowseViewModelTests: XCTestCase {
         defer {
             for key in [movieKey, seriesKey, combinedKey] { ResponseCache.shared.remove(key) }
         }
-        ResponseCache.shared.set(CatalogResponse(items: [film, show], total: 2, totalExact: true, hasMore: false), for: combinedKey)
-        ResponseCache.shared.set(CatalogResponse(items: [film], total: 1, totalExact: true, hasMore: true), for: movieKey)
-        ResponseCache.shared.set(CatalogResponse(items: [show], total: 1, totalExact: true, hasMore: false), for: seriesKey)
+        ResponseCache.shared.set(
+            KyroCatalogCacheDocument(items: [film, show].map(SiloDomainMapping.item(from:)), total: 2, totalExact: true, hasMore: false),
+            for: combinedKey
+        )
+        ResponseCache.shared.set(
+            KyroCatalogCacheDocument(items: [film].map(SiloDomainMapping.item(from:)), total: 1, totalExact: true, hasMore: true),
+            for: movieKey
+        )
+        ResponseCache.shared.set(
+            KyroCatalogCacheDocument(items: [show].map(SiloDomainMapping.item(from:)), total: 1, totalExact: true, hasMore: false),
+            for: seriesKey
+        )
         let viewModel = BrowseViewModel()
         await viewModel.configure(libraryId: 809, libraryType: "mixed", mediaScope: .movie)
         XCTAssertEqual(viewModel.items.map(\.contentId), ["film"])
@@ -333,13 +342,13 @@ final class BrowseViewModelTests: XCTestCase {
         return (api, tokens, catalog)
     }
 
-    private func catalogPage(_ api: SiloAPI, tokens: TokenStore, _ query: APIv2CatalogQuery) async throws -> CatalogListPage {
+    private func catalogPage(_ api: SiloAPI, tokens: TokenStore, _ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
         var query = query
         if query.artwork.isEmpty { query.artwork = [:] }
         guard let auth = await tokens.captureOrdinaryRequestAuth() else { throw HTTPError.requestIdentityChanged }
-        return CatalogListPage(try await api.apiV2Client.catalogPage(
+        return SiloDomainMapping.catalogPage(from: CatalogListPage(try await api.apiV2Client.catalogPage(
             query: query, operation: query.preferredOperation, auth: auth
-        ))
+        )))
     }
 
     private static func page(_ ids: [String], nextCursor: String? = nil, total: Int? = nil, exact: Bool = true) -> String {

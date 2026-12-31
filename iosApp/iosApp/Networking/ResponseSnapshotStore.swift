@@ -21,7 +21,7 @@ enum ResponseSnapshotStore {
             // A letter's page is a jump made during a visit, never a screen
             // the app opens on. Saving one per letter would push the first
             // screens out of the snapshots kept per scope.
-            return CatalogFilterState.isLetterPage(cacheKey: key) ? nil : CatalogResponse.self
+            return CatalogFilterState.isLetterPage(cacheKey: key) ? nil : KyroCatalogCacheDocument.self
         }
         return nil
     }

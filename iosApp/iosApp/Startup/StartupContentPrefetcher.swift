@@ -30,8 +30,8 @@ enum StartupContentPrefetcher {
     /// Most screens read the library list as they appear; reuse a result this
     /// fresh instead of repeating the request at launch.
     private static let userLibraries = SharedFetch<LibrariesResponse>(reuseWindow: .seconds(15))
-    private static var librarySections: [Int: SharedFetch<APIv2LibrarySectionsRead>] = [:]
-    private static var browseFirstPages: [String: SharedFetch<CatalogListPage>] = [:]
+    private static var librarySections: [Int: SharedFetch<KyroLibrarySectionsDocument>] = [:]
+    private static var browseFirstPages: [String: SharedFetch<KyroCatalogPage>] = [:]
     #if os(tvOS)
     /// One bounded cold-start warmup for the Series library the top-level tab
     /// will actually open: its landing payload plus the first Series hero, so
@@ -468,8 +468,7 @@ enum StartupContentPrefetcher {
                 }
             }
 
-            guard let rows = try? await fetchLibrarySections(libraryId: libraryId)
-                    .sections.map(SiloDomainMapping.homeRow(from:)),
+            guard let rows = try? await fetchLibrarySections(libraryId: libraryId).rows,
                   !Task.isCancelled,
                   profileScopedGeneration == generation,
                   let item = firstSeriesItem(in: rows) else { return }
@@ -501,15 +500,15 @@ enum StartupContentPrefetcher {
         )
         let writeToken = ResponseCache.shared.writeToken
         Task {
-            guard let page = try? await MediaServerGate.catalogPage(query),
+            guard let page = try? await MediaServerGate.catalogList(query),
                   profileScopedGeneration == generation else { return }
             ResponseCache.shared.set(
-                page.response,
+                KyroCatalogCacheDocument(page),
                 for: CacheKey.tvLibrary(libraryId: library.id, filterKey: filter.cacheKeyFragment),
                 fetchedAt: writeToken
             )
             PosterImageCache.prefetchArtworkData(
-                uniqueURLs(page.response.items.map(\.posterUrl), limit: maxGridArtworkURLs)
+                uniqueURLs(page.items.map(\.posterUrl), limit: maxGridArtworkURLs)
             )
         }
     }
@@ -524,17 +523,11 @@ enum StartupContentPrefetcher {
     }
     #endif
 
-    /// Transitional: still returns wire `SectionsResponse` for callers that
-    /// need `APIv2LibrarySectionsRead.auth` via ``fetchLibrarySectionsRead``.
-    static func fetchLibrarySections(libraryId: Int) async throws -> SectionsResponse {
-        try await fetchLibrarySectionsRead(libraryId: libraryId).response
-    }
-
-    /// Share the in-flight fetch while retaining its owner for follow-up section paging.
-    static func fetchLibrarySectionsRead(libraryId: Int) async throws -> APIv2LibrarySectionsRead {
+    /// Library shelf rows as a clean-room document (owner retained for refill).
+    static func fetchLibrarySections(libraryId: Int) async throws -> KyroLibrarySectionsDocument {
         let generation = profileScopedGeneration
         let flight = librarySections[libraryId] ?? {
-            let flight = SharedFetch<APIv2LibrarySectionsRead>()
+            let flight = SharedFetch<KyroLibrarySectionsDocument>()
             librarySections[libraryId] = flight
             return flight
         }()
@@ -551,24 +544,23 @@ enum StartupContentPrefetcher {
         let task = flight.join { try await MediaServerGate.librarySections(libraryId: libraryId) }
         let writeToken = flight.writeToken
         do {
-            let read = try await task.value
+            let document = try await task.value
             // Sections belong to the profile they were fetched for. Never
             // cache or show them once the session acts as someone else.
-            let isCurrentOwner = await MediaServerGate.isCurrentOwner(read.auth)
+            let isCurrentOwner = await MediaServerGate.isCurrentOwner(document.owner)
             try validateProfileScopedGeneration(generation)
             guard isCurrentOwner else { throw HTTPError.requestIdentityChanged }
             flight.finish(task, value: nil)
             #if os(iOS) || os(tvOS)
             probe.finish(error: nil)
             #endif
-            let rows = read.response.sections.map(SiloDomainMapping.homeRow(from:))
             ResponseCache.shared.set(
-                KyroHomeDocument(rows: rows),
+                document.asHomeDocument,
                 for: CacheKey.librarySections(libraryId),
                 fetchedAt: writeToken
             )
-            prefetchSectionArtwork(for: rows, maxCount: maxSectionArtworkURLs)
-            return read
+            prefetchSectionArtwork(for: document.rows, maxCount: maxSectionArtworkURLs)
+            return document
         } catch {
             flight.finish(task, value: nil)
             #if os(iOS) || os(tvOS)
@@ -590,11 +582,11 @@ enum StartupContentPrefetcher {
         libraryId: Int?,
         state: CatalogFilterState = .none,
         mediaScope: LibraryVideoScope? = nil
-    ) async throws -> CatalogListPage {
+    ) async throws -> KyroCatalogPage {
         let generation = profileScopedGeneration
         let key = CacheKey.browse(libraryId: libraryId, filterKey: state.cacheKeyFragment, mediaScope: mediaScope?.rawValue)
         let flight = browseFirstPages[key] ?? {
-            let flight = SharedFetch<CatalogListPage>()
+            let flight = SharedFetch<KyroCatalogPage>()
             browseFirstPages[key] = flight
             return flight
         }()
@@ -620,7 +612,7 @@ enum StartupContentPrefetcher {
                 includeType: false,
                 enforcedScope: mediaScope
             )
-            return try await MediaServerGate.catalogPage(query)
+            return try await MediaServerGate.catalogList(query)
         }
         let writeToken = flight.writeToken
         do {
@@ -630,8 +622,8 @@ enum StartupContentPrefetcher {
             #if os(iOS) || os(tvOS)
             probe.finish(error: nil)
             #endif
-            ResponseCache.shared.set(page.response, for: key, fetchedAt: writeToken)
-            prefetchBrowseArtwork(for: page.response)
+            ResponseCache.shared.set(KyroCatalogCacheDocument(page), for: key, fetchedAt: writeToken)
+            prefetchBrowseArtwork(for: page.items)
             return page
         } catch {
             flight.finish(task, value: nil)
@@ -821,9 +813,9 @@ enum StartupContentPrefetcher {
     #endif
 
     /// `CatalogGrid` draws audiobook covers square.
-    private static func prefetchBrowseArtwork(for response: CatalogResponse) {
+    private static func prefetchBrowseArtwork(for items: [KyroMediaItem]) {
         var seen = Set<String>()
-        let cards = response.items.compactMap { item -> CardArtwork? in
+        let cards = items.compactMap { item -> CardArtwork? in
             guard let url = item.posterUrl, !url.isEmpty, seen.insert(url).inserted else { return nil }
             return CardArtwork(
                 url: url,
