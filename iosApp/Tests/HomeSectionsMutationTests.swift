@@ -140,7 +140,7 @@ final class HomeSectionsMutationTests: XCTestCase {
         viewModel.sections = [
             makeSection(id: "discover_0_top_picks", type: "top_picks", totalCount: 2, items: [target, other]),
             makeSection(id: "discover_1_because", type: "because_you_watched", totalCount: 1, items: [target]),
-        ]
+        ].map(SiloDomainMapping.homeRow(from:))
 
         viewModel.removeNotInterested(contentId: target.contentId)
 

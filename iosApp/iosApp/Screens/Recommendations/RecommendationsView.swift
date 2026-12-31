@@ -177,8 +177,9 @@ struct RecommendationsView: View {
     @ViewBuilder
     private var tvOSPageContent: some View {
         if !viewModel.sections.isEmpty {
+            // Skyline feed still takes ResolvedSection (tvOS rewrite later).
             TVSkylineSectionFeed(
-                sections: viewModel.sections,
+                sections: viewModel.sections.map(SiloDomainMapping.resolvedSection(from:)),
                 focusRequest: focusRequest,
                 detailReturnFocusRequest: detailReturnFocusRequest,
                 isTopMenuFocused: isTopMenuFocused,
@@ -233,7 +234,7 @@ struct RecommendationsView: View {
 
     private var initialMarqueeItems: [SectionItem] {
         viewModel.sections.prefix(2).flatMap { section in
-            Array(section.items.prefix(8))
+            Array(section.items.prefix(8)).map { SectionItem(kyro: $0) }
         }
     }
 
@@ -376,9 +377,9 @@ struct RecommendationsView: View {
         .reportsPageChromeScroll()
     }
 
-    private func recommendationRow(_ section: ResolvedSection) -> some View {
+    private func recommendationRow(_ section: KyroHomeRow) -> some View {
         SectionRow(
-            section: SiloDomainMapping.homeRow(from: section),
+            section: section,
             onItemTap: { destinationContentId, item in
                 router.navigate(
                     to: .itemDetail(

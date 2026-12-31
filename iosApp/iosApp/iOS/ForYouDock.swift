@@ -264,11 +264,11 @@ struct ForYouDockedView: View {
 
     /// The recommendation rows narrowed to the dock's type; a row left
     /// with nothing is dropped.
-    private var visibleSections: [ResolvedSection] {
+    private var visibleSections: [KyroHomeRow] {
         let filter = dock.activeFilter
         guard filter != .all else { return viewModel.sections }
         return viewModel.sections.compactMap { section in
-            let kept = section.items.filter { filter.includes(type: $0.type) }
+            let kept = section.items.filter { filter.includes($0) }
             return kept.isEmpty ? nil : section.replacingItems(kept)
         }
     }
@@ -281,7 +281,7 @@ struct ForYouDockedView: View {
                 LazyVStack(spacing: KyroLayout.largePadding) {
                     ForEach(sections) { section in
                         SectionRow(
-                            section: SiloDomainMapping.homeRow(from: section),
+                            section: section,
                             onItemTap: { destinationContentId, item in
                                 router.navigate(
                                     to: .itemDetail(
