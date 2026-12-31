@@ -386,7 +386,7 @@ class BrowseViewModel {
         guard let letterIndex, let position = letterIndex.position(of: letter) else { return nil }
         let loadedEnd = pagesByPosition ? windowEnd : items.count
         if position >= windowStart, position < loadedEnd, items.indices.contains(position - windowStart) {
-            return items[position - windowStart].id
+            return items[position - windowStart].contentId
         }
         let columns = max(columns, 1)
         let rowStart = position - position % columns
