@@ -3,7 +3,7 @@ import Foundation
 /// Build 163: cinematic hints from catalog values a screen already holds. No requests.
 extension PlayerCinematicHint {
     /// The detail page's own item, or one of its series' loaded episodes.
-    static func forDetail(_ detail: ItemDetail?, playing contentId: String,
+    static func forDetail(_ detail: KyroItemDetail?, playing contentId: String,
                           episodes: [EpisodeListItem]) -> PlayerCinematicHint? {
         guard let detail else { return nil }
         if detail.contentId == contentId {
@@ -25,11 +25,9 @@ extension PlayerCinematicHint {
                     seriesId: detail.contentId, logoKnownAbsent: true)
     }
 
-    /// Detail VM/UI stores `KyroItemDetail`; player hints still read the
-    /// transitional catalog document fields via bridge.
-    static func forDetail(_ detail: KyroItemDetail?, playing contentId: String,
+    static func forDetail(_ detail: ItemDetail?, playing contentId: String,
                           episodes: [EpisodeListItem]) -> PlayerCinematicHint? {
-        forDetail(detail.map { ItemDetail(kyro: $0) }, playing: contentId, episodes: episodes)
+        forDetail(detail.map(SiloDomainMapping.itemDetail(from:)), playing: contentId, episodes: episodes)
     }
 
     /// A Home card played directly (Continue Watching). Cards may omit logos, so a missing one is

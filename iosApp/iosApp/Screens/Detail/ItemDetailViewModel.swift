@@ -395,13 +395,9 @@ class ItemDetailViewModel {
             if let fetchDetail {
                 item = try await fetchDetail(contentId)
             } else if coalescesMetadataRequests {
-                item = SiloDomainMapping.itemDetail(
-                    from: try await MetadataRequestPool.shared.itemDetail(contentId: contentId, libraryId: libraryId)
-                )
+                item = try await MetadataRequestPool.shared.itemDetail(contentId: contentId, libraryId: libraryId)
             } else {
-                item = SiloDomainMapping.itemDetail(
-                    from: try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
-                )
+                item = try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
             }
             // The v2 detail carries the viewer's flags, so favorite and
             // watchlist need no extra round trips. Independent of the detail
@@ -567,7 +563,7 @@ class ItemDetailViewModel {
         _ = beginDetailWrite()
         detail = item
         ResponseCache.shared.set(
-            SiloDomainMapping.itemDetailDocument(from: item),
+            item,
             for: CacheKey.itemDetail(contentId, libraryId: libraryId)
         )
     }
@@ -590,7 +586,7 @@ class ItemDetailViewModel {
         // Non-blocking: the movie cast portraits join the already-installed
         // shared image pipeline as soon as the existing catalog payload lands.
         // No metadata request or navigation gate is added here.
-        PosterImageCache.prefetchVisibleMovieCast(for: ItemDetail(kyro: item))
+        PosterImageCache.prefetchVisibleMovieCast(for: item)
         #endif
 
         let item = carryingPageRating(item)
@@ -609,7 +605,7 @@ class ItemDetailViewModel {
         DetailLoadTrace.mark(.detailNetwork)
         #endif
         ResponseCache.shared.set(
-            SiloDomainMapping.itemDetailDocument(from: initial),
+            initial,
             for: CacheKey.itemDetail(contentId, libraryId: libraryId)
         )
         // The fetched detail supersedes the card's, which may be older.
@@ -634,7 +630,7 @@ class ItemDetailViewModel {
             DetailLoadTrace.mark(.playbackMetadata)
             #endif
             ResponseCache.shared.set(
-                SiloDomainMapping.itemDetailDocument(from: enriched),
+                enriched,
                 for: CacheKey.itemDetail(contentId, libraryId: libraryId)
             )
             self.playbackEnrichmentTask = nil
@@ -740,12 +736,11 @@ class ItemDetailViewModel {
         DetailPrewarmer.shared.noteOpened(contentId: contentId)
         #endif
         if detail == nil,
-           let cachedDocument: ItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId)) {
-            let cached = SiloDomainMapping.itemDetail(from: cachedDocument)
+           let cached: KyroItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId)) {
             #if os(tvOS)
             // Start a disk/memory-cache promotion before the cached detail is
             // published into the first body evaluation.
-            PosterImageCache.prefetchVisibleMovieCast(for: cachedDocument)
+            PosterImageCache.prefetchVisibleMovieCast(for: cached)
             #endif
             detail = cached
             #if DEBUG
@@ -880,9 +875,7 @@ class ItemDetailViewModel {
             fetchDetail: { [weak self, libraryId] in
                 let contentId = try self?.pinnedTrailerFetchContentId()
                 guard let contentId else { throw ItemDetailViewModelError.noItemLoaded }
-                return SiloDomainMapping.itemDetail(
-                    from: try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
-                )
+                return try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
             }
         )
         trailerFetchStorage = coordinator
@@ -1805,7 +1798,7 @@ class ItemDetailViewModel {
     /// Keeps the cached detail in step with the page, so reopening it inside
     /// the cache window shows the same rating before the server answers.
     private func writeBackRating(_ score: Int?, contentId: String) {
-        ResponseCache.shared.update(CacheKey.itemDetail(contentId, libraryId: libraryId), as: ItemDetail.self) {
+        ResponseCache.shared.update(CacheKey.itemDetail(contentId, libraryId: libraryId), as: KyroItemDetail.self) {
             $0.userRating = score
         }
     }

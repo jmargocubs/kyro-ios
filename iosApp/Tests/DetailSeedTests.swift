@@ -157,7 +157,7 @@ final class DetailSeedTests: XCTestCase {
         XCTAssertTrue(model.isDetailProvisional)
         XCTAssertTrue(model.isFavorite)
         XCTAssertTrue(model.inWatchlist)
-        let cached: ItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
+        let cached: KyroItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
         XCTAssertNil(cached)
     }
 
@@ -177,7 +177,7 @@ final class DetailSeedTests: XCTestCase {
         XCTAssertEqual(model.detail?.title, "Severance (2022)")
         XCTAssertFalse(model.isDetailProvisional)
         XCTAssertNil(model.error)
-        let cached: ItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
+        let cached: KyroItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
         XCTAssertEqual(cached?.title, "Severance (2022)")
         // The seed is spent once the fetched detail is on screen.
         XCTAssertNil(DetailSeedStore.seed(for: seriesId))
@@ -197,7 +197,7 @@ final class DetailSeedTests: XCTestCase {
 
         XCTAssertNotNil(model.error)
         XCTAssertTrue(model.isDetailProvisional)
-        let cached: ItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
+        let cached: KyroItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(seriesId))
         XCTAssertNil(cached)
     }
 

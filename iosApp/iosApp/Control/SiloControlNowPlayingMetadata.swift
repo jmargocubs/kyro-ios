@@ -11,11 +11,19 @@ struct SiloControlNowPlayingMetadata: Equatable, Sendable {
     /// 2:3 artwork: an episode's own poster is its 16:9 still, which spoiler
     /// protection may hide, so episodes send only the series poster. The
     /// synopsis falls back to the series when the episode has none.
-    init(item: ItemDetail, series: ItemDetail?) {
+    init(item: KyroItemDetail, series: KyroItemDetail?) {
         posterUrl = SiloMediaType.isEpisode(item.type)
             ? Self.nonEmpty(series?.posterUrl)
             : Self.nonEmpty(item.posterUrl)
         overview = Self.nonEmpty(item.overview) ?? Self.nonEmpty(series?.overview)
+    }
+
+    /// Tests and leftover Control fixtures that still build wire `ItemDetail`.
+    init(item: ItemDetail, series: ItemDetail?) {
+        self.init(
+            item: SiloDomainMapping.itemDetail(from: item),
+            series: series.map(SiloDomainMapping.itemDetail(from:))
+        )
     }
 
     init(posterUrl: String?, overview: String?) {
@@ -158,7 +166,7 @@ final class SiloControlNowPlayingMetadataResolver {
     /// cached copy is missing or its poster URL is close to expiring.
     static func loadFromCatalog(contentId: String, allowCached: Bool) async -> SiloControlNowPlayingMetadata? {
         guard let item = await itemDetail(contentId, allowCached: allowCached) else { return nil }
-        var series: ItemDetail?
+        var series: KyroItemDetail?
         if SiloMediaType.isEpisode(item.type), let seriesId = item.seriesId, !seriesId.isEmpty {
             // A failed series lookup counts as a failed load, so the resolver
             // retries it (or keeps the last result) instead of settling for
@@ -169,9 +177,9 @@ final class SiloControlNowPlayingMetadataResolver {
         return SiloControlNowPlayingMetadata(item: item, series: series)
     }
 
-    private static func itemDetail(_ contentId: String, allowCached: Bool) async -> ItemDetail? {
+    private static func itemDetail(_ contentId: String, allowCached: Bool) async -> KyroItemDetail? {
         let key = CacheKey.itemDetail(contentId)
-        if allowCached, let cached: ItemDetail = ResponseCache.shared.get(key),
+        if allowCached, let cached: KyroItemDetail = ResponseCache.shared.get(key),
            SiloControlArtworkExpiry.isFresh(cached.posterUrl) {
             return cached
         }

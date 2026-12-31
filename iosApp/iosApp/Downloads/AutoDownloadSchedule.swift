@@ -145,7 +145,7 @@ final class AutoDownloadSchedule {
         }))
         for start in stride(from: 0, to: missing.count, by: Self.seriesInfoConcurrency) {
             let batch = missing[start..<min(start + Self.seriesInfoConcurrency, missing.count)]
-            await withTaskGroup(of: (String, ItemDetail?).self) { group in
+            await withTaskGroup(of: (String, KyroItemDetail?).self) { group in
                 for seriesId in batch {
                     group.addTask { (seriesId, try? await MediaServerGate.itemDetail(contentId: seriesId)) }
                 }

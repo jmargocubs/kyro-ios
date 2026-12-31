@@ -474,7 +474,7 @@ enum StartupContentPrefetcher {
                   let item = firstSeriesItem(in: rows) else { return }
 
             let key = CacheKey.itemDetail(item.contentId)
-            if let _: ItemDetail = ResponseCache.shared.get(key) { return }
+            if let _: KyroItemDetail = ResponseCache.shared.get(key) { return }
 
             guard let detail = try? await MetadataRequestPool.shared.itemDetail(
                 contentId: item.contentId

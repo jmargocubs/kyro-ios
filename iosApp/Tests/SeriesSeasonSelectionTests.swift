@@ -118,9 +118,9 @@ final class SeriesSeasonSelectionTests: XCTestCase {
 
     func testOldHierarchyFailureDoesNotClearNewerEpisodeLoading() async throws {
         let model = ItemDetailViewModel()
-        let detail = try JSONDecoder().decode(ItemDetail.self, from: Data(
+        let detail = SiloDomainMapping.itemDetail(from: try JSONDecoder().decode(ItemDetail.self, from: Data(
             "{\"contentId\":\"superseded-hierarchy\",\"type\":\"series\",\"title\":\"Synthetic series\"}".utf8
-        ))
+        )))
         ResponseCache.shared.set(detail, for: CacheKey.itemDetail(detail.contentId))
         defer { ResponseCache.shared.removeAll(withPrefix: "item:superseded-hierarchy") }
         model.hydrateFromCache(contentId: detail.contentId)

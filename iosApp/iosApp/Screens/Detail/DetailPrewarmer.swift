@@ -55,13 +55,13 @@ struct DetailPrewarmTarget: Hashable, Sendable {
 /// What `DetailPrewarmer` reads and fetches through. `live` is the app's;
 /// tests inject their own.
 struct DetailPrewarmEnvironment {
-    var fetchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> ItemDetail
+    var fetchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> KyroItemDetail
     var fetchSeasons: @Sendable (_ seriesId: String, _ libraryId: Int?) async throws -> SeasonsResponse
     var fetchEpisodes: @Sendable (_ seriesId: String, _ season: Int, _ libraryId: Int?) async throws -> EpisodesResponse
     var fetchWatchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> WatchDetail
     /// Who requests go out as. Nil when signed out.
     var captureOwner: @Sendable () async -> CapturedOrdinaryRequestAuth?
-    var warmArtwork: @MainActor (ItemDetail) async -> DetailPrewarmArtwork.Result
+    var warmArtwork: @MainActor (KyroItemDetail) async -> DetailPrewarmArtwork.Result
     /// Drop decodes `warmArtwork` put in memory.
     var releaseArtwork: @MainActor ([ImageRequest]) -> Void
     /// A connection that costs data, including Low Data Mode.
@@ -76,7 +76,7 @@ struct DetailPrewarmEnvironment {
     var fresh: Fresh?
 
     struct Fresh {
-        var fetchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> ItemDetail
+        var fetchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> KyroItemDetail
         var fetchSeasons: @Sendable (_ seriesId: String, _ libraryId: Int?) async throws -> SeasonsResponse
         var fetchEpisodes: @Sendable (_ seriesId: String, _ season: Int, _ libraryId: Int?) async throws -> EpisodesResponse
         var fetchWatchDetail: @Sendable (_ contentId: String, _ libraryId: Int?) async throws -> WatchDetail
@@ -438,7 +438,7 @@ final class DetailPrewarmer {
     }
 
     private func isCached(_ target: DetailPrewarmTarget) -> Bool {
-        let cached: ItemDetail? = ResponseCache.shared.get(
+        let cached: KyroItemDetail? = ResponseCache.shared.get(
             CacheKey.itemDetail(target.contentId, libraryId: target.libraryId)
         )
         return cached != nil
@@ -477,7 +477,7 @@ final class DetailPrewarmer {
         defer { stats.jsonRequests += requests }
 
         requests += 1
-        let fetched: ItemDetail
+        let fetched: KyroItemDetail
         do {
             fetched = try await fetchDetail(id, libraryId)
         } catch {
@@ -673,7 +673,7 @@ enum DetailPrewarmArtwork {
     /// memory at the size the compact hero draws them, about 9 MB for the
     /// backdrop, so the hero paints full size on the first frame; on other
     /// layouts the size is not known ahead, so only the bytes are fetched.
-    static func warm(_ detail: ItemDetail) async -> Result {
+    static func warm(_ detail: KyroItemDetail) async -> Result {
         var result = Result()
         let sizes = compactHeroSizes()
         var artwork: [(URL, CGSize?)] = []
@@ -711,18 +711,13 @@ enum DetailPrewarmArtwork {
 
     /// As `PhoneDetailHero` resolves its artwork: the backdrop, else the
     /// poster.
-    private static func heroURL(for detail: ItemDetail) -> URL? {
-        url(detail.backdropUrl) ?? url(detail.posterUrl)
+    private static func heroURL(for detail: KyroItemDetail) -> URL? {
+        detail.backdropURL ?? detail.posterURL
     }
 
-    private static func logoURL(for detail: ItemDetail) -> URL? {
+    private static func logoURL(for detail: KyroItemDetail) -> URL? {
         guard TitleArtPreferences.shared.showsTitleArt else { return nil }
-        return url(detail.logoUrl)
-    }
-
-    private static func url(_ value: String?) -> URL? {
-        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return URL(string: value)
+        return detail.logoURL
     }
 
     /// The point sizes the compact hero draws its artwork and logo at in the

@@ -620,9 +620,9 @@ final class EpisodeSpoilerMarqueeTests: XCTestCase {
     }
 
     func testEnrichmentPrefersTheDetailsSeriesBackdrop() throws {
-        let detail = try HTTPClient.makeJSONDecoder().decode(ItemDetail.self, from: Data("""
+        let detail = SiloDomainMapping.itemDetail(from: try HTTPClient.makeJSONDecoder().decode(ItemDetail.self, from: Data("""
             {"content_id":"e1","type":"episode","title":"Pilot","backdrop_url":"https://img.example/still.jpg","backdrop_is_episode_still":true,"series_backdrop_url":"https://img.example/series-bg.jpg","series_backdrop_thumbhash":"BG"}
-            """.utf8))
+            """.utf8)))
         let enrichment = TVMarqueeEnrichment(detail: detail)
         XCTAssertEqual(enrichment.backdropUrl, "https://img.example/series-bg.jpg")
         XCTAssertEqual(enrichment.backdropThumbhash, "BG")
@@ -636,7 +636,7 @@ final class EpisodeSpoilerMarqueeTests: XCTestCase {
             let backdrop = "https://img.example/enriched.jpg"
             var fields: [String: Any] = ["contentId": contentId, "type": "episode", "title": "Pilot", "backdropUrl": backdrop]
             if let provenance { fields["backdropIsEpisodeStill"] = provenance }
-            let detail = try JSONDecoder().decode(ItemDetail.self, from: JSONSerialization.data(withJSONObject: fields))
+            let detail = SiloDomainMapping.itemDetail(from: try JSONDecoder().decode(ItemDetail.self, from: JSONSerialization.data(withJSONObject: fields)))
             let key = CacheKey.itemDetail(contentId)
             ResponseCache.shared.set(detail, for: key)
             let model = TVFocusMarqueeModel()
@@ -675,9 +675,9 @@ final class EpisodeSpoilerMarqueeTests: XCTestCase {
     func testLateSpoilerSettingsPreservePendingBackdropRest() async throws {
         let contentId = "spoiler-rest-\(UUID().uuidString)"
         let backdrop = "https://img.example/series.jpg"
-        let detail = try JSONDecoder().decode(ItemDetail.self, from: Data("""
+        let detail = SiloDomainMapping.itemDetail(from: try JSONDecoder().decode(ItemDetail.self, from: Data("""
             {"contentId":"\(contentId)","type":"episode","title":"Pilot","backdropUrl":"\(backdrop)","backdropIsEpisodeStill":false}
-            """.utf8))
+            """.utf8)))
         let cacheKey = CacheKey.itemDetail(contentId)
         ResponseCache.shared.set(detail, for: cacheKey)
         let model = TVFocusMarqueeModel()

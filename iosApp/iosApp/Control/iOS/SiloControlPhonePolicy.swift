@@ -68,6 +68,11 @@ enum SiloControlOfferTitle {
         return blank(title) ? nil : title
     }
 
+    static func make(for detail: KyroItemDetail) -> String? {
+        make(type: detail.type, title: detail.title, seriesTitle: detail.seriesTitle,
+             seasonNumber: detail.seasonNumber, episodeNumber: detail.episodeNumber)
+    }
+
     static func make(for detail: ItemDetail) -> String? {
         make(type: detail.type, title: detail.title, seriesTitle: detail.seriesTitle,
              seasonNumber: detail.seasonNumber, episodeNumber: detail.episodeNumber)

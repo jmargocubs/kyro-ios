@@ -507,12 +507,6 @@ enum SiloDomainMapping {
         )
     }
 
-    /// Reverse bridge for ResponseCache writes and leftover Detail→Control
-    /// / Downloads handoffs that still require `ItemDetail`.
-    static func itemDetailDocument(from detail: KyroItemDetail) -> ItemDetail {
-        ItemDetail(kyro: detail)
-    }
-
     private static func url(_ string: String?) -> URL? {
         string.flatMap(URL.init(string:))
     }

@@ -74,10 +74,10 @@ enum MediaServerGate {
         try await client.item(id: id)
     }
 
-    /// Transitional item detail (`ItemDetail`) via clean-room transport.
+    /// Catalog item detail as clean-room `KyroItemDetail` (wire map once in adapter).
     @MainActor
-    static func itemDetail(contentId: String, libraryId: Int? = nil) async throws -> ItemDetail {
-        try await client.itemDetailDocument(contentId: contentId, libraryId: libraryId)
+    static func itemDetail(contentId: String, libraryId: Int? = nil) async throws -> KyroItemDetail {
+        try await client.itemDetail(contentId: contentId, libraryId: libraryId)
     }
 
     @MainActor

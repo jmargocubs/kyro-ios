@@ -243,7 +243,7 @@ struct RecommendationsView: View {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard rating?.isEmpty != false else { return nil }
             let key = CacheKey.itemDetail(item.contentId)
-            let cached: ItemDetail? = ResponseCache.shared.get(key)
+            let cached: KyroItemDetail? = ResponseCache.shared.get(key)
             return cached == nil ? item.contentId : nil
         }
 
@@ -252,7 +252,7 @@ struct RecommendationsView: View {
             guard !Task.isCancelled else { return }
             let batchEnd = min(batchStart + maxConcurrent, contentIds.count)
             let batch = Array(contentIds[batchStart..<batchEnd])
-            let details = await withTaskGroup(of: (String, ItemDetail?).self) { group in
+            let details = await withTaskGroup(of: (String, KyroItemDetail?).self) { group in
                 for contentId in batch {
                     group.addTask {
                         let detail = try? await MediaServerGate.itemDetail(
@@ -262,7 +262,7 @@ struct RecommendationsView: View {
                     }
                 }
 
-                var results: [(String, ItemDetail)] = []
+                var results: [(String, KyroItemDetail)] = []
                 for await (contentId, detail) in group {
                     if let detail { results.append((contentId, detail)) }
                 }

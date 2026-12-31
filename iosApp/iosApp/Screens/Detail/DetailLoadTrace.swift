@@ -101,7 +101,7 @@ enum DetailLoadTrace {
         reachedBeforeCommit = []
         observeCommits()
         #endif
-        let cached: ItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId))
+        let cached: KyroItemDetail? = ResponseCache.shared.get(CacheKey.itemDetail(contentId, libraryId: libraryId))
         writeLine("DLTX \(contentId) detail_cached_at_tap \(cached != nil)")
     }
 

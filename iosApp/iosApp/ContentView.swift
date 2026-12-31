@@ -1491,7 +1491,7 @@ struct ContentView: View {
         identity: DeepLinkIdentity
     ) async {
         // Build 164: the detail read here also gives the loading screen its title, logo and art.
-        var resolvedDetail: ItemDetail?
+        var resolvedDetail: KyroItemDetail?
         do {
             let detail = try await MediaServerGate.itemDetail(contentId: contentId)
             guard canCompletePlayDeepLink(revision: revision, identity: identity) else {

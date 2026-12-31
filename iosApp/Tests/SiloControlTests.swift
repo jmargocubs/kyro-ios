@@ -555,7 +555,7 @@ final class SiloControlRokuTargetTests: XCTestCase {
             pinsVersion: true)
         var scopeChanged = false
         var reads = 0
-        let fetch: (String) async -> ItemDetail? = { _ in
+        let fetch: (String) async -> KyroItemDetail? = { _ in
             reads += 1
             scopeChanged = true
             return nil

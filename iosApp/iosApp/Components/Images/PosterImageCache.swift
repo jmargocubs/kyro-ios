@@ -381,7 +381,7 @@ enum PosterImageCache {
     /// first screenful of portraits at the size `TVDetailCastRail` draws them.
     /// Series cast sits further down its page and loads lazily.
     @MainActor
-    static func prefetchVisibleMovieCast(for detail: ItemDetail) {
+    static func prefetchVisibleMovieCast(for detail: KyroItemDetail) {
         guard detail.type == "movie", let cast = detail.cast else { return }
 
         var urls: [URL] = []
@@ -396,6 +396,11 @@ enum PosterImageCache {
         }
 
         prefetchArtwork(urls, pointSize: TVDetailCastRail.photoSize)
+    }
+
+    @MainActor
+    static func prefetchVisibleMovieCast(for detail: ItemDetail) {
+        prefetchVisibleMovieCast(for: SiloDomainMapping.itemDetail(from: detail))
     }
 
     /// The request `TVRootHeroBackdrop` issues for a hero backdrop, so a warm

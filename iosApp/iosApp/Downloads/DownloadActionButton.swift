@@ -55,9 +55,9 @@ struct DownloadActionButton: View {
     @State private var startFeedbackCount = 0
     @State private var failFeedbackCount = 0
 
-    /// Detail action-row button, driven by the screen's `ItemDetail`.
+    /// Detail action-row button, driven by the screen's `KyroItemDetail`.
     init(
-        detail: ItemDetail,
+        detail: KyroItemDetail,
         versions: [FileVersion],
         selectedVersionFileId: Int?,
         selectedEditionId: String?,
@@ -88,7 +88,7 @@ struct DownloadActionButton: View {
 
     /// Audiobook action-row button for a book stored as one file, `part`.
     /// `title` is the page's cleaned title and `author` the row subtitle.
-    init(audiobook detail: ItemDetail, part: FileVersion, title: String, author: String?) {
+    init(audiobook detail: KyroItemDetail, part: FileVersion, title: String, author: String?) {
         contentId = detail.contentId
         kind = .audiobook(
             fileId: part.fileId,
@@ -112,17 +112,15 @@ struct DownloadActionButton: View {
         _showOptions = .constant(false)
     }
 
-    /// Detail VM/UI stores `KyroItemDetail`; downloads still key off the
-    /// transitional catalog document.
     init(
-        detail: KyroItemDetail,
+        detail: ItemDetail,
         versions: [FileVersion],
         selectedVersionFileId: Int?,
         selectedEditionId: String?,
         showOptions: Binding<Bool>
     ) {
         self.init(
-            detail: ItemDetail(kyro: detail),
+            detail: SiloDomainMapping.itemDetail(from: detail),
             versions: versions,
             selectedVersionFileId: selectedVersionFileId,
             selectedEditionId: selectedEditionId,
@@ -130,8 +128,8 @@ struct DownloadActionButton: View {
         )
     }
 
-    init(audiobook detail: KyroItemDetail, part: FileVersion, title: String, author: String?) {
-        self.init(audiobook: ItemDetail(kyro: detail), part: part, title: title, author: author)
+    init(audiobook detail: ItemDetail, part: FileVersion, title: String, author: String?) {
+        self.init(audiobook: SiloDomainMapping.itemDetail(from: detail), part: part, title: title, author: author)
     }
 
     /// A book has nothing to choose: one file, saved as it is.

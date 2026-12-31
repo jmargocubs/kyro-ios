@@ -24,8 +24,8 @@ final class SiloControlArtworkResolver {
         }
         guard contentId != resolvedContentId else { return }
 
-        let detail: ItemDetail
-        if let cached: ItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId)) {
+        let detail: KyroItemDetail
+        if let cached: KyroItemDetail = ResponseCache.shared.get(CacheKey.itemDetail(contentId)) {
             detail = cached
         } else {
             // Drop the previous title's artwork while this one loads.
@@ -53,13 +53,13 @@ final class SiloControlArtworkResolver {
         resolvedContentId = contentId
     }
 
-    private func seriesPosterURL(for detail: ItemDetail) async -> String? {
+    private func seriesPosterURL(for detail: KyroItemDetail) async -> String? {
         guard SiloMediaType.isEpisode(detail.type) else { return nil }
         if let poster = detail.seriesPosterUrl, !poster.isEmpty { return poster }
         guard let seriesId = detail.seriesId, !seriesId.isEmpty else { return nil }
         let key = CacheKey.itemDetail(seriesId)
-        let series: ItemDetail
-        if let cached: ItemDetail = ResponseCache.shared.get(key) {
+        let series: KyroItemDetail
+        if let cached: KyroItemDetail = ResponseCache.shared.get(key) {
             series = cached
         } else {
             let writeToken = ResponseCache.shared.writeToken

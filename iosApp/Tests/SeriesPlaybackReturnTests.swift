@@ -300,9 +300,9 @@ final class SeriesPlaybackReturnTests: XCTestCase {
 
     /// A Series page showing `season`. Regular seasons have two episodes each.
     private func seriesModel(showing season: Int, seasons: [Int] = [1, 2]) throws -> ItemDetailViewModel {
-        let detail = try JSONDecoder().decode(ItemDetail.self, from: Data(
+        let detail = SiloDomainMapping.itemDetail(from: try JSONDecoder().decode(ItemDetail.self, from: Data(
             "{\"contentId\":\"\(seriesId)\",\"type\":\"series\",\"title\":\"Synthetic series\"}".utf8
-        ))
+        )))
         ResponseCache.shared.set(detail, for: CacheKey.itemDetail(seriesId))
         let model = ItemDetailViewModel()
         model.hydrateFromCache(contentId: seriesId)

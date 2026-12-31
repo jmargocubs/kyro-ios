@@ -45,7 +45,7 @@ struct AudiobookPlaybackContext {
     let tracks: [AudioPlaybackTrack]
     let chapters: [AudioPlaybackChapter]
 
-    init?(detail: ItemDetail) {
+    init?(detail: KyroItemDetail) {
         let parts = Self.audioParts(of: detail)
         guard !parts.isEmpty else { return nil }
 
@@ -93,6 +93,10 @@ struct AudiobookPlaybackContext {
         )
         self.tracks = tracks
         self.chapters = chapters.sorted { $0.startSeconds < $1.startSeconds }
+    }
+
+    init?(detail: ItemDetail) {
+        self.init(detail: SiloDomainMapping.itemDetail(from: detail))
     }
 
     /// A downloaded single-file book, opened from its record and stored
@@ -149,7 +153,7 @@ struct AudiobookPlaybackContext {
     /// The playable audio parts of an audiobook detail, in book order.
     /// Shared with the detail screen so the "Parts"/"Chapters" lists there
     /// match the player's timeline exactly.
-    static func audioParts(of detail: ItemDetail) -> [FileVersion] {
+    static func audioParts(of detail: KyroItemDetail) -> [FileVersion] {
         (detail.versions ?? [])
             .filter { version in
                 if version.presentationKind == "audiobook_part" { return true }
@@ -163,12 +167,8 @@ struct AudiobookPlaybackContext {
             }
     }
 
-    init?(detail: KyroItemDetail) {
-        self.init(detail: ItemDetail(kyro: detail))
-    }
-
-    static func audioParts(of detail: KyroItemDetail) -> [FileVersion] {
-        audioParts(of: ItemDetail(kyro: detail))
+    static func audioParts(of detail: ItemDetail) -> [FileVersion] {
+        audioParts(of: SiloDomainMapping.itemDetail(from: detail))
     }
 
     /// Probe duration when present, otherwise the furthest chapter edge —

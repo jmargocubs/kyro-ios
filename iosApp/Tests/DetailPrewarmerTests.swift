@@ -545,7 +545,7 @@ final class DetailPrewarmerTests: XCTestCase {
         CacheKey.itemDetail(target.contentId, libraryId: target.libraryId)
     }
 
-    private func cachedDetail(_ target: DetailPrewarmTarget) -> ItemDetail? {
+    private func cachedDetail(_ target: DetailPrewarmTarget) -> KyroItemDetail? {
         ResponseCache.shared.get(detailKey(target))
     }
 
@@ -585,16 +585,20 @@ private enum PrewarmFixtures {
         try JSONDecoder().decode(SectionItem.self, from: Data(json.utf8))
     }
 
-    static func movie(_ id: String) throws -> ItemDetail {
+    static func movie(_ id: String) throws -> KyroItemDetail {
         let json = #"{"contentId":"\#(id)","type":"movie","title":"Fetched \#(id)","#
             + #""userState":{"played":false,"isFavorite":true,"inWatchlist":false}}"#
-        return try JSONDecoder().decode(ItemDetail.self, from: Data(json.utf8))
+        return SiloDomainMapping.itemDetail(
+            from: try JSONDecoder().decode(ItemDetail.self, from: Data(json.utf8))
+        )
     }
 
-    static func series(_ id: String) throws -> ItemDetail {
-        try JSONDecoder().decode(ItemDetail.self, from: Data(
-            #"{"contentId":"\#(id)","type":"series","title":"Fetched \#(id)"}"#.utf8
-        ))
+    static func series(_ id: String) throws -> KyroItemDetail {
+        SiloDomainMapping.itemDetail(
+            from: try JSONDecoder().decode(ItemDetail.self, from: Data(
+                #"{"contentId":"\#(id)","type":"series","title":"Fetched \#(id)"}"#.utf8
+            ))
+        )
     }
 
     static func seasons(_ numbers: [Int]) throws -> SeasonsResponse {

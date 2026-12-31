@@ -24,7 +24,7 @@ struct SeriesDetailContext: Hashable {
         self.init(seriesContentId: seriesId, episodeContentId: item.contentId, seasonNumber: item.seasonNumber)
     }
 
-    init?(detail: ItemDetail) {
+    init?(detail: KyroItemDetail) {
         guard detail.type == "episode" || detail.type == "season",
               let seriesId = Self.parentID(detail.seriesId, childID: detail.contentId) else { return nil }
         self.init(
@@ -34,8 +34,8 @@ struct SeriesDetailContext: Hashable {
         )
     }
 
-    init?(detail: KyroItemDetail) {
-        self.init(detail: ItemDetail(kyro: detail))
+    init?(detail: ItemDetail) {
+        self.init(detail: SiloDomainMapping.itemDetail(from: detail))
     }
 
     private static func parentID(_ value: String?, childID: String) -> String? {

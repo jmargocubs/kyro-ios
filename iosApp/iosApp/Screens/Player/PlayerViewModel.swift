@@ -5865,7 +5865,7 @@ class PlayerViewModel {
             return
         }
         Task { [weak self, libraryId] in
-            let detail: ItemDetail
+            let detail: KyroItemDetail
             do {
                 detail = try await MediaServerGate.itemDetail(contentId: contentId, libraryId: libraryId)
             } catch {
