@@ -52,7 +52,9 @@ final class BrowseEmptyReasonTests: XCTestCase {
     }
 
     func testLibraryProbeAsksForOneUnfilteredItem() throws {
-        let parameters = try CatalogQueryBuilder.libraryProbe(libraryId: 2).getParameters()
+        let parameters = try SiloDomainMapping.siloCatalogQuery(
+            from: CatalogQueryBuilder.libraryProbe(libraryId: 2)
+        ).getParameters()
 
         XCTAssertEqual(parameters["library_id"], "2")
         XCTAssertEqual(parameters["limit"], "1")

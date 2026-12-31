@@ -91,7 +91,7 @@ final class TVLibraryGridViewModel {
 
     /// Page 1 for `filter`. The startup prefetch sends this same query and
     /// caches the result under the key the grid hydrates from.
-    static func firstPageQuery(libraryId: Int, libraryType: String, filter: CatalogFilterState) -> APIv2CatalogQuery {
+    static func firstPageQuery(libraryId: Int, libraryType: String, filter: CatalogFilterState) -> KyroCatalogQuery {
         CatalogQueryBuilder.build(
             filter,
             libraryId: libraryId,

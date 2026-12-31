@@ -81,7 +81,7 @@ final class LibraryCollectionDetailViewModel {
             if let nextPage {
                 page = try await MediaServerGate.nextCatalogList(nextPage)
             } else {
-                var query = APIv2CatalogQuery.collectionItems(
+                var query = KyroCatalogQuery.collectionItems(
                     kind: kind, collectionId: collectionId, limit: 60
                 )
                 query.type = mediaScope?.rawValue

@@ -125,9 +125,13 @@ final class LibraryVideoScopeTests: XCTestCase {
         filters.mediaScope = "movie"
         filters.matchAll = false
         filters.genres = ["Drama"]
-        let query = try CatalogQueryBuilder.build(filters, libraryId: 7, mediaType: .mixed,
-                                                  limit: 60, includeType: false,
-                                                  enforcedScope: .series).getParameters()
+        let query = try SiloDomainMapping.siloCatalogQuery(
+            from: CatalogQueryBuilder.build(
+                filters, libraryId: 7, mediaType: .mixed,
+                limit: 60, includeType: false,
+                enforcedScope: .series
+            )
+        ).getParameters()
         XCTAssertEqual(query["type"], "series")
         XCTAssertEqual(query["library_id"], "7")
         XCTAssertEqual(query["match"], "any")

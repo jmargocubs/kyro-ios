@@ -158,7 +158,7 @@ struct TVLibraryBrowseView: View {
                     let page: KyroCatalogPage
                     if let cursor { page = try await MediaServerGate.nextCatalogList(cursor) }
                     else {
-                        var query = APIv2CatalogQuery()
+                        var query = KyroCatalogQuery()
                         query.source = "section"; query.scope = "library"
                         query.libraryId = String(libraryID); query.sectionId = row.id; query.limit = 100
                         page = try await MediaServerGate.catalogList(query)

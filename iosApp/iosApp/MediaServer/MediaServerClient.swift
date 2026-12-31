@@ -50,7 +50,7 @@ protocol MediaServerClient: Actor {
     /// Transitional episodes document for screens still on `EpisodesResponse`.
     func episodesDocument(seriesId: String, seasonNumber: Int, libraryId: Int?) async throws -> EpisodesResponse
     /// Clean-room first / next catalog list page (browse, history, person, …).
-    func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage
+    func catalogList(_ query: KyroCatalogQuery) async throws -> KyroCatalogPage
     func nextCatalogList(_ continuation: KyroCatalogContinuation) async throws -> KyroCatalogPage
     /// Library shelf rows mapped to Kyro, with opaque owner for follow-up paging.
     func librarySections(_ libraryId: Int) async throws -> KyroLibrarySectionsDocument
@@ -58,8 +58,8 @@ protocol MediaServerClient: Actor {
     func libraryCollectionsDocument(libraryId: Int) async throws -> LibraryCollectionsResponse
     /// Personal collections list document.
     func personalCollectionsDocument() async throws -> CollectionsResponse
-    /// All cards in a personal collection (paged catalog reads).
-    func collectionItemsDocument(collectionId: String) async throws -> CatalogResponse
+    /// All cards in a personal collection, mapped to Kyro.
+    func collectionItemsDocument(collectionId: String) async throws -> KyroCatalogCacheDocument
     /// Personal collection store capabilities (`GET /api/v2/collections/capabilities`).
     func collectionCapabilities() async throws -> APIv2CollectionCapabilities
     func createCollection(name: String) async throws -> UserCollection
@@ -109,7 +109,7 @@ protocol MediaServerClient: Actor {
 
     // MARK: Catalog letters / filters / people / search / ratings
 
-    func catalogLetters(_ query: APIv2CatalogQuery) async throws -> APIv2CatalogLetters?
+    func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters?
     func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> APIv2CatalogFilters
     func searchPeople(query: String, mediaScope: String?, limit: Int) async throws -> [Person]
     func catalogSearchFeatures() async throws -> CatalogSearchFeatures
@@ -306,7 +306,7 @@ actor UnsupportedMediaServerClient: MediaServerClient {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
+    func catalogList(_ query: KyroCatalogQuery) async throws -> KyroCatalogPage {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
@@ -326,7 +326,7 @@ actor UnsupportedMediaServerClient: MediaServerClient {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func collectionItemsDocument(collectionId: String) async throws -> CatalogResponse {
+    func collectionItemsDocument(collectionId: String) async throws -> KyroCatalogCacheDocument {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
@@ -440,7 +440,7 @@ actor UnsupportedMediaServerClient: MediaServerClient {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func catalogLetters(_ query: APIv2CatalogQuery) async throws -> APIv2CatalogLetters? {
+    func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters? {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 

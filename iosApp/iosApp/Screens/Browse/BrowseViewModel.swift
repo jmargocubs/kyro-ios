@@ -82,8 +82,8 @@ class BrowseViewModel {
     typealias FirstPageRead = @MainActor (
         _ libraryId: Int?, _ state: CatalogFilterState, _ mediaScope: LibraryVideoScope?
     ) async throws -> KyroCatalogPage
-    typealias PageRead = @MainActor (_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage
-    typealias LettersRead = @MainActor (_ query: APIv2CatalogQuery) async throws -> APIv2CatalogLetters?
+    typealias PageRead = @MainActor (_ query: KyroCatalogQuery) async throws -> KyroCatalogPage
+    typealias LettersRead = @MainActor (_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters?
 
     /// Reads page 1 of the grid. The app shares the startup prefetch's
     /// request; tests read from a stubbed server.
@@ -463,7 +463,7 @@ class BrowseViewModel {
         return items.filter { seen.insert($0.id).inserted }
     }
 
-    private func titleQuery(limit: Int) -> APIv2CatalogQuery {
+    private func titleQuery(limit: Int) -> KyroCatalogQuery {
         CatalogQueryBuilder.build(
             filterState, libraryId: libraryId, mediaType: .movie, limit: limit,
             includeType: false, enforcedScope: mediaScope

@@ -1,13 +1,13 @@
 import Foundation
 
-/// Builds the v2 catalog query for a `CatalogFilterState`.
+/// Builds a clean-room ``KyroCatalogQuery`` for a `CatalogFilterState`.
 ///
 /// Multi-value facets become one structured group per facet (`match=any`
 /// inside, one rule per value); the top-level `match` controls AND/OR across
 /// facets. Rule values carry their JSON type: the server compares booleans
 /// (`watched`, `hdr`, …) and year ranges as JSON booleans and numbers, not
-/// strings. `SiloAPI.catalogPage` sends the groups as the `groups` JSON
-/// parameter, or in a `POST /catalog/query` body when they are too long.
+/// strings. The Silo adapter maps groups onto the OpenAPI `groups` parameter
+/// (GET) or `POST /catalog/query` body when they are too long.
 enum CatalogQueryBuilder {
     static func build(
         _ state: CatalogFilterState,
@@ -20,10 +20,10 @@ enum CatalogQueryBuilder {
         /// filter every item out. tvOS sends it (it knows the library type).
         includeType: Bool = true,
         enforcedScope: LibraryVideoScope? = nil
-    ) -> APIv2CatalogQuery {
+    ) -> KyroCatalogQuery {
         var state = state
         if enforcedScope != nil { state.mediaScope = nil }
-        var q = APIv2CatalogQuery()
+        var q = KyroCatalogQuery()
         q.limit = limit
         q.sort = state.sort.field
         q.order = state.effectiveOrder.rawValue
@@ -68,8 +68,8 @@ enum CatalogQueryBuilder {
     /// scope, and skips the total count. The catalog applies the active
     /// profile's rating limits, so a library whose titles are all hidden from
     /// the profile reads as empty.
-    static func libraryProbe(libraryId: Int?) -> APIv2CatalogQuery {
-        var q = APIv2CatalogQuery()
+    static func libraryProbe(libraryId: Int?) -> KyroCatalogQuery {
+        var q = KyroCatalogQuery()
         q.libraryId = libraryId.map(String.init)
         q.limit = 1
         q.skipTotal = true
@@ -129,10 +129,10 @@ private struct GroupAccumulator {
 
     /// Year bounds are numbers and flag fields are booleans; every other
     /// facet compares a single string.
-    func encoded() -> [APIv2CatalogGroup] {
+    func encoded() -> [KyroCatalogGroup] {
         groups.map { group in
-            APIv2CatalogGroup(match: group.match, rules: group.rules.map { rule in
-                let value: APIv2CatalogRuleValue
+            KyroCatalogGroup(match: group.match, rules: group.rules.map { rule in
+                let value: KyroCatalogRuleValue
                 if rule.field == "year" {
                     value = .numbers(rule.values.compactMap(Double.init))
                 } else if Self.booleanFields.contains(rule.field) {
@@ -140,7 +140,7 @@ private struct GroupAccumulator {
                 } else {
                     value = .string(rule.values[0])
                 }
-                return APIv2CatalogRule(field: rule.field, op: rule.op, value: value)
+                return KyroCatalogRule(field: rule.field, op: rule.op, value: value)
             })
         }
     }

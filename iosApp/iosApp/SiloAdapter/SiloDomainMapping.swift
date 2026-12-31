@@ -283,6 +283,59 @@ enum SiloDomainMapping {
         )
     }
 
+    /// Clean-room catalog query → OpenAPI `/api/v2/catalog` wire query.
+    static func siloCatalogQuery(from kyro: KyroCatalogQuery) -> APIv2CatalogQuery {
+        var wire = APIv2CatalogQuery()
+        wire.source = kyro.source
+        wire.scope = kyro.scope
+        wire.sectionId = kyro.sectionId
+        wire.collectionId = kyro.collectionId
+        wire.personId = kyro.personId
+        wire.libraryId = kyro.libraryId
+        wire.q = kyro.q
+        wire.type = kyro.type
+        wire.namePrefix = kyro.namePrefix
+        wire.groups = kyro.groups.map(siloCatalogGroup(from:))
+        wire.match = kyro.match
+        wire.sort = kyro.sort
+        wire.order = kyro.order
+        wire.group = kyro.group
+        wire.limit = kyro.limit
+        wire.skipTotal = kyro.skipTotal
+        wire.seek = kyro.seek
+        wire.artwork = kyro.artwork
+        return wire
+    }
+
+    static func siloCatalogGroup(from kyro: KyroCatalogGroup) -> APIv2CatalogGroup {
+        APIv2CatalogGroup(
+            match: kyro.match,
+            rules: kyro.rules.map { rule in
+                APIv2CatalogRule(field: rule.field, op: rule.op, value: siloCatalogRuleValue(from: rule.value))
+            }
+        )
+    }
+
+    static func siloCatalogRuleValue(from kyro: KyroCatalogRuleValue) -> APIv2CatalogRuleValue {
+        switch kyro {
+        case .string(let value): return .string(value)
+        case .strings(let values): return .strings(values)
+        case .number(let value): return .number(value)
+        case .numbers(let values): return .numbers(values)
+        case .bool(let value): return .bool(value)
+        }
+    }
+
+    /// Personal collection cards (`CatalogResponse`) → Kyro cache document.
+    static func catalogCacheDocument(from response: CatalogResponse) -> KyroCatalogCacheDocument {
+        KyroCatalogCacheDocument(
+            items: response.items.map(item(from:)),
+            total: response.total,
+            totalExact: response.totalExact,
+            hasMore: response.hasMore
+        )
+    }
+
     /// Unwrap an opaque catalog continuation produced by ``catalogPage(from:)``.
     static func siloCatalogContinuation(from kyro: KyroCatalogContinuation) throws -> APIv2CatalogContinuation {
         guard let wire = kyro.storage as? APIv2CatalogContinuation else {

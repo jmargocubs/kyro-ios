@@ -11,8 +11,12 @@ final class CatalogQueryBuilderTests: XCTestCase {
                        libraryId: Int? = 1,
                        mediaType: BrowseMediaType = .movie,
                        includeType: Bool = false) throws -> [String: String] {
-        try CatalogQueryBuilder.build(state, libraryId: libraryId, mediaType: mediaType,
-                                      limit: 60, includeType: includeType).getParameters()
+        try SiloDomainMapping.siloCatalogQuery(
+            from: CatalogQueryBuilder.build(
+                state, libraryId: libraryId, mediaType: mediaType,
+                limit: 60, includeType: includeType
+            )
+        ).getParameters()
     }
 
     /// The `groups` parameter decoded back into JSON objects.
@@ -186,12 +190,17 @@ final class CatalogQueryBuilderTests: XCTestCase {
         XCTAssertEqual(try build(s)["match"], "any")
     }
 
-    func testOversizedFiltersSwitchToThePOSTQuery() {
+    func testOversizedFiltersSwitchToThePOSTQuery() throws {
         var s = CatalogFilterState()
-        XCTAssertEqual(CatalogQueryBuilder.build(s, libraryId: 1, mediaType: .movie, limit: 60).preferredOperation, .get)
+        let small = SiloDomainMapping.siloCatalogQuery(
+            from: CatalogQueryBuilder.build(s, libraryId: 1, mediaType: .movie, limit: 60)
+        )
+        XCTAssertEqual(small.preferredOperation, .get)
         // Thousands of selected studios exceed the GET `groups` limit.
         s.studios = Set((0..<2000).map { "Studio number \($0)" })
-        let query = CatalogQueryBuilder.build(s, libraryId: 1, mediaType: .movie, limit: 60)
+        let query = SiloDomainMapping.siloCatalogQuery(
+            from: CatalogQueryBuilder.build(s, libraryId: 1, mediaType: .movie, limit: 60)
+        )
         XCTAssertGreaterThan(try XCTUnwrap(try query.getParameters()["groups"]).utf8.count,
                              APIv2CatalogQuery.maxGetGroupsLength)
         XCTAssertEqual(query.preferredOperation, .query)

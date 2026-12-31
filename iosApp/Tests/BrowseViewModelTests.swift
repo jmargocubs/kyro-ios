@@ -72,7 +72,7 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters($0) }
+            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
         )
         await viewModel.configure(libraryId: 811, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -130,7 +130,7 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters($0) }
+            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -174,7 +174,7 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters($0) }
+            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -224,7 +224,7 @@ final class BrowseViewModelTests: XCTestCase {
                 if parking { await withCheckedContinuation { parked = $0 } }
                 return try await catalogPage(api, tokens: tokens, query)
             },
-            readLetters: { try await catalog.catalogLetters($0) }
+            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
         )
         await viewModel.configure(libraryId: 813, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -342,12 +342,12 @@ final class BrowseViewModelTests: XCTestCase {
         return (api, tokens, catalog)
     }
 
-    private func catalogPage(_ api: SiloAPI, tokens: TokenStore, _ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
-        var query = query
-        if query.artwork.isEmpty { query.artwork = [:] }
+    private func catalogPage(_ api: SiloAPI, tokens: TokenStore, _ query: KyroCatalogQuery) async throws -> KyroCatalogPage {
+        var wire = SiloDomainMapping.siloCatalogQuery(from: query)
+        if wire.artwork.isEmpty { wire.artwork = [:] }
         guard let auth = await tokens.captureOrdinaryRequestAuth() else { throw HTTPError.requestIdentityChanged }
         return SiloDomainMapping.catalogPage(from: CatalogListPage(try await api.apiV2Client.catalogPage(
-            query: query, operation: query.preferredOperation, auth: auth
+            query: wire, operation: wire.preferredOperation, auth: auth
         )))
     }
 

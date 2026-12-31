@@ -144,7 +144,7 @@ enum MediaServerGate {
     }
 
     @MainActor
-    static func catalogList(_ query: APIv2CatalogQuery) async throws -> KyroCatalogPage {
+    static func catalogList(_ query: KyroCatalogQuery) async throws -> KyroCatalogPage {
         try await client.catalogList(query)
     }
 
@@ -170,9 +170,9 @@ enum MediaServerGate {
         try await client.personalCollectionsDocument()
     }
 
-    /// Transitional personal collection cards via clean-room transport.
+    /// Personal collection cards mapped to Kyro.
     @MainActor
-    static func collectionItems(collectionId: String) async throws -> CatalogResponse {
+    static func collectionItems(collectionId: String) async throws -> KyroCatalogCacheDocument {
         try await client.collectionItemsDocument(collectionId: collectionId)
     }
 
@@ -336,7 +336,7 @@ enum MediaServerGate {
     // MARK: Catalog letters / filters / people / search / ratings
 
     @MainActor
-    static func catalogLetters(_ query: APIv2CatalogQuery) async throws -> APIv2CatalogLetters? {
+    static func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters? {
         try await client.catalogLetters(query)
     }
 

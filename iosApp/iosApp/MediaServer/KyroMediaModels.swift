@@ -786,6 +786,106 @@ struct KyroAuthSession: Hashable, Sendable, Codable {
     var accessTokenPresent: Bool
 }
 
+/// Typed filter rule value for catalog queries (string / number / bool).
+enum KyroCatalogRuleValue: Hashable, Sendable {
+    case string(String)
+    case strings([String])
+    case number(Double)
+    case numbers([Double])
+    case bool(Bool)
+}
+
+struct KyroCatalogRule: Hashable, Sendable {
+    let field: String
+    let op: String
+    let value: KyroCatalogRuleValue
+}
+
+struct KyroCatalogGroup: Hashable, Sendable {
+    let match: String
+    let rules: [KyroCatalogRule]
+}
+
+/// Clean-room catalog list query. Screens and `CatalogQueryBuilder` speak
+/// this type; Silo adapters map it onto the OpenAPI `/api/v2/catalog` wire.
+struct KyroCatalogQuery: Hashable, Sendable {
+    var source = "query"
+    var scope: String?
+    var sectionId: String?
+    var collectionId: String?
+    var personId: String?
+    var libraryId: String?
+    var q: String?
+    var type: String?
+    var namePrefix: String?
+    var groups: [KyroCatalogGroup] = []
+    var match = "all"
+    /// Unsigned field name; adapters apply ascending/descending via `order`.
+    var sort: String?
+    var order = "asc"
+    var group: String?
+    var limit = 50
+    var skipTotal = false
+    /// Zero-based list position for a one-shot page (no continuation reuse).
+    var seek: Int?
+    /// Artwork size query entries; adapters may fill defaults when empty.
+    var artwork: [String: String] = [:]
+
+    /// Watch history, most recent first.
+    static func history(limit: Int) -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
+        query.source = "history"
+        query.limit = limit
+        return query
+    }
+
+    /// A person's credits, newest first, optionally narrowed to one media type.
+    static func personCredits(personId: String, type: String?, limit: Int) -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
+        query.source = "person"
+        query.personId = personId
+        query.type = type
+        query.sort = "year"
+        query.order = "desc"
+        query.limit = limit
+        return query
+    }
+
+    /// Items of a curated library collection or a personal collection.
+    static func collectionItems(kind: LibraryCollectionKind, collectionId: String, limit: Int) -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
+        query.source = kind.catalogSource
+        query.collectionId = collectionId
+        query.limit = limit
+        return query
+    }
+
+    /// Cards of one Home or library row, in the row's order.
+    static func sectionItems(_ target: SectionCatalogTarget, limit: Int) -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
+        query.source = "section"
+        query.sectionId = target.sectionId
+        switch target.scope {
+        case .home:
+            query.scope = "home"
+        case .library(let libraryId):
+            query.scope = "library"
+            query.libraryId = String(libraryId)
+        }
+        query.limit = limit
+        return query
+    }
+
+    /// Free-text search across the catalog, optionally narrowed to one media type.
+    static func search(_ text: String, type: String?, limit: Int) -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
+        query.q = text
+        query.type = type
+        query.limit = limit
+        return query
+    }
+}
+
 struct KyroPlaybackRequest: Hashable, Sendable, Codable {
     var itemID: KyroItemID
     var startPositionSeconds: Double?

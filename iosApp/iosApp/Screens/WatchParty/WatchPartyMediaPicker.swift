@@ -249,7 +249,7 @@ struct WatchPartyMediaPicker: View {
     @Environment(\.locale) private var locale
     /// Recently added movies.
     @State private var items: [BrowseItem] = []
-    @State private var continuation: APIv2CatalogContinuation?
+    @State private var continuation: KyroCatalogContinuation?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var loadID = UUID()
@@ -708,20 +708,20 @@ struct WatchPartyMediaPicker: View {
             guard !Task.isCancelled, roomId == session.room?.roomId, loadID == requestID else { return }
         }
         do {
-            let auth = try await session.catalogAuth()
-            let result: APIv2CatalogResult
+            let page: KyroCatalogPage
             if !reset, let continuation {
-                result = try await MediaServerGate.silo.apiV2Client.nextCatalogPage(continuation)
+                page = try await MediaServerGate.nextCatalogList(continuation)
             } else {
-                result = try await MediaServerGate.silo.apiV2Client.catalogPage(query: await Self.recentQuery(type: "movie"), auth: auth)
+                page = try await MediaServerGate.catalogList(await Self.recentQuery(type: "movie"))
             }
             guard !Task.isCancelled, roomId == session.room?.roomId, loadID == requestID else { return }
-            if reset { items = result.value.items }
+            let browseItems = page.items.map { BrowseItem(kyroSearchResult: $0) }
+            if reset { items = browseItems }
             else {
                 let existing = Set(items.map(\.contentId))
-                items.append(contentsOf: result.value.items.filter { !existing.contains($0.contentId) })
+                items.append(contentsOf: browseItems.filter { !existing.contains($0.contentId) })
             }
-            continuation = result.continuation
+            continuation = page.continuation
         } catch {
             guard !Task.isCancelled, roomId == session.room?.roomId, loadID == requestID else { return }
             errorMessage = error.localizedDescription
@@ -729,8 +729,8 @@ struct WatchPartyMediaPicker: View {
     }
 
     /// The picker draws these as shelves, beneath the hero on tvOS.
-    private static func recentQuery(type: String) async -> APIv2CatalogQuery {
-        var query = APIv2CatalogQuery()
+    private static func recentQuery(type: String) async -> KyroCatalogQuery {
+        var query = KyroCatalogQuery()
         query.type = type
         query.limit = 24
         query.sort = CatalogSortKey.addedAt.field
@@ -741,10 +741,9 @@ struct WatchPartyMediaPicker: View {
 
     private func loadRecentSeries(roomId: String?) async {
         do {
-            let auth = try await session.catalogAuth()
-            let result = try await MediaServerGate.silo.apiV2Client.catalogPage(query: await Self.recentQuery(type: "series"), auth: auth)
+            let page = try await MediaServerGate.catalogList(await Self.recentQuery(type: "series"))
             guard !Task.isCancelled, roomId == session.room?.roomId else { return }
-            recentSeries = result.value.items
+            recentSeries = page.items.map { BrowseItem(kyroSearchResult: $0) }
         } catch {
             // The movies shelf still renders on its own.
         }
@@ -791,15 +790,14 @@ struct WatchPartyMediaPicker: View {
 
     private func loadWatchlistFallback(roomId: String?) async {
         do {
-            let auth = try await session.catalogAuth()
-            var catalogQuery = APIv2CatalogQuery()
+            var catalogQuery = KyroCatalogQuery()
             catalogQuery.type = "video"
             catalogQuery.limit = 40
             catalogQuery.source = "watchlist"
             catalogQuery.artwork = await MediaServerGate.artworkQuery(.shelves, slotWidthsOnly: true)
-            let result = try await MediaServerGate.silo.apiV2Client.catalogPage(query: catalogQuery, auth: auth)
+            let page = try await MediaServerGate.catalogList(catalogQuery)
             guard !Task.isCancelled, roomId == session.room?.roomId else { return }
-            watchlistItems = result.value.items
+            watchlistItems = page.items.map { BrowseItem(kyroSearchResult: $0) }
         } catch {
             // The recent shelf still renders; the watchlist shelf is simply absent.
         }

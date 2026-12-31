@@ -646,7 +646,7 @@ private class LibraryRecommendedViewModel {
                     if let cursor {
                         page = try await MediaServerGate.nextCatalogList(cursor)
                     } else {
-                        var query = APIv2CatalogQuery()
+                        var query = KyroCatalogQuery()
                         query.source = "section"
                         query.scope = "library"
                         query.libraryId = String(libraryId)
