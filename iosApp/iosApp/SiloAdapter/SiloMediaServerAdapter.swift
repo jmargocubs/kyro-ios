@@ -51,12 +51,10 @@ actor SiloMediaServerAdapter: MediaServerClient {
     }
 
     func homeRows() async throws -> [KyroHomeRow] {
-        let sections = try await catalog.homeSections()
-        return sections.map(SiloDomainMapping.homeRow(from:))
-    }
-
-    func homeSectionsDocument() async throws -> SectionsResponse {
-        try await catalog.homeSectionsDocument()
+        // Prefer the full OpenAPI home document (artwork sizing + row cap) over
+        // the lightweight wire section list.
+        let response = try await catalog.homeSectionsDocument()
+        return response.sections.map(SiloDomainMapping.homeRow(from:))
     }
 
     func libraries() async throws -> [KyroLibrary] {
@@ -259,10 +257,6 @@ actor SiloMediaServerAdapter: MediaServerClient {
 
     func themePlayback(ownerId: String, themeId: String) async throws -> ThemeMusicGrant {
         try await catalog.themePlayback(ownerId: ownerId, themeId: themeId)
-    }
-
-    func recommendationsDiscover() async throws -> SectionsResponse {
-        try await catalog.recommendationsDiscover()
     }
 
     func recommendationsDiscoverRows() async throws -> [KyroHomeRow] {

@@ -53,12 +53,6 @@ enum MediaServerGate {
         try await client.homeRows()
     }
 
-    /// Transitional Home document (`SectionsResponse`) via clean-room transport.
-    @MainActor
-    static func homeSections() async throws -> SectionsResponse {
-        try await client.homeSectionsDocument()
-    }
-
     @MainActor
     static func libraries() async throws -> [KyroLibrary] {
         try await client.libraries()
@@ -319,11 +313,6 @@ enum MediaServerGate {
     @MainActor
     static func themePlayback(ownerId: String, themeId: String) async throws -> ThemeMusicGrant {
         try await client.themePlayback(ownerId: ownerId, themeId: themeId)
-    }
-
-    @MainActor
-    static func recommendationsDiscover() async throws -> SectionsResponse {
-        try await client.recommendationsDiscover()
     }
 
     /// Clean-room For You rows (`KyroHomeRow`) via discover mapping.

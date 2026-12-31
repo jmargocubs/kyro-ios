@@ -66,7 +66,7 @@ actor SiloCatalogTransport {
     }
 
     /// Full Home document (OpenAPI `/api/v2/home/sections`) with artwork
-    /// sizing + row cap. Used by Home UI until rows are `KyroHomeRow`-native.
+    /// sizing + row cap. Mapped to `KyroHomeRow` at the adapter (`homeRows`).
     func homeSectionsDocument() async throws -> SectionsResponse {
         let wireSession = try await session(requiresProfile: true)
         var query = await ImageSizeCapability.shared.requestQueryForImageRequest(.home)
