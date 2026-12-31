@@ -72,7 +72,12 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
+            readLetters: {
+                guard let wire = try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) else {
+                    return nil
+                }
+                return SiloDomainMapping.catalogLetters(from: wire)
+            }
         )
         await viewModel.configure(libraryId: 811, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -130,7 +135,12 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
+            readLetters: {
+                guard let wire = try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) else {
+                    return nil
+                }
+                return SiloDomainMapping.catalogLetters(from: wire)
+            }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -174,7 +184,12 @@ final class BrowseViewModelTests: XCTestCase {
                 ))
             },
             readPage: { try await catalogPage(api, tokens: tokens, $0) },
-            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
+            readLetters: {
+                guard let wire = try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) else {
+                    return nil
+                }
+                return SiloDomainMapping.catalogLetters(from: wire)
+            }
         )
         await viewModel.configure(libraryId: 812, libraryType: "movies")
         await viewModel.loadItems(reset: true)
@@ -224,7 +239,12 @@ final class BrowseViewModelTests: XCTestCase {
                 if parking { await withCheckedContinuation { parked = $0 } }
                 return try await catalogPage(api, tokens: tokens, query)
             },
-            readLetters: { try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) }
+            readLetters: {
+                guard let wire = try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: $0)) else {
+                    return nil
+                }
+                return SiloDomainMapping.catalogLetters(from: wire)
+            }
         )
         await viewModel.configure(libraryId: 813, libraryType: "movies")
         await viewModel.loadItems(reset: true)

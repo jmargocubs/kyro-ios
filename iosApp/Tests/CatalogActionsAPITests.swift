@@ -90,7 +90,9 @@ final class CatalogActionsAPITests: XCTestCase {
                           as: UTF8.self)
         stub.reply(200, body)
 
-        let facets = CatalogFacets(try await catalog.catalogFilters(libraryId: 3))
+        let facets = CatalogFacets(
+            SiloDomainMapping.catalogFilters(from: try await catalog.catalogFilters(libraryId: 3))
+        )
 
         let request = try XCTUnwrap(stub.requests.first)
         XCTAssertEqual(request.path, "/api/v2/catalog/filters")
@@ -107,7 +109,11 @@ final class CatalogActionsAPITests: XCTestCase {
         let catalog = try await catalogClient().catalog
         stub.reply(200, #"{"genres":["Drama"],"studios":[],"networks":[],"countries":[],"content_ratings":[],"original_languages":[],"authors":[],"narrators":[],"series":[]}"#)
 
-        let facets = CatalogFacets(try await catalog.catalogFilters(libraryId: nil, includeTechnical: false))
+        let facets = CatalogFacets(
+            SiloDomainMapping.catalogFilters(
+                from: try await catalog.catalogFilters(libraryId: nil, includeTechnical: false)
+            )
+        )
 
         XCTAssertEqual(try XCTUnwrap(stub.requests.first).query, ["skip_technical": "true"])
         XCTAssertEqual(facets.genres, ["Drama"])

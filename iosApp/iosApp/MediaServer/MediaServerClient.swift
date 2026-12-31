@@ -109,8 +109,8 @@ protocol MediaServerClient: Actor {
 
     // MARK: Catalog letters / filters / people / search / ratings
 
-    func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters?
-    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> APIv2CatalogFilters
+    func catalogLetters(_ query: KyroCatalogQuery) async throws -> KyroCatalogLetters?
+    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> KyroCatalogFilters
     func searchPeople(query: String, mediaScope: String?, limit: Int) async throws -> [Person]
     func catalogSearchFeatures() async throws -> CatalogSearchFeatures
     func shownRatingSources() async throws -> Set<String>
@@ -440,11 +440,11 @@ actor UnsupportedMediaServerClient: MediaServerClient {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters? {
+    func catalogLetters(_ query: KyroCatalogQuery) async throws -> KyroCatalogLetters? {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 
-    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> APIv2CatalogFilters {
+    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> KyroCatalogFilters {
         throw MediaServerClientError.unsupportedServer(serverKind)
     }
 

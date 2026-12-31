@@ -336,7 +336,7 @@ enum MediaServerGate {
     // MARK: Catalog letters / filters / people / search / ratings
 
     @MainActor
-    static func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters? {
+    static func catalogLetters(_ query: KyroCatalogQuery) async throws -> KyroCatalogLetters? {
         try await client.catalogLetters(query)
     }
 
@@ -344,7 +344,7 @@ enum MediaServerGate {
     static func catalogFilters(
         libraryId: Int?,
         includeTechnical: Bool = true
-    ) async throws -> APIv2CatalogFilters {
+    ) async throws -> KyroCatalogFilters {
         try await client.catalogFilters(libraryId: libraryId, includeTechnical: includeTechnical)
     }
 

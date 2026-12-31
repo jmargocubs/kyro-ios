@@ -41,7 +41,7 @@ class BrowseViewModel {
     /// Where each letter starts in the grid while it is in title order, for
     /// the letter index. Nil in other orders, until it loads, and from a
     /// server without one.
-    private(set) var letterIndex: APIv2CatalogLetters?
+    private(set) var letterIndex: KyroCatalogLetters?
     /// False once the server has answered that it has no letter index.
     private(set) var offersLetterIndex = true
     /// Reads the whole title-ordered list by position, for the grid on
@@ -83,7 +83,7 @@ class BrowseViewModel {
         _ libraryId: Int?, _ state: CatalogFilterState, _ mediaScope: LibraryVideoScope?
     ) async throws -> KyroCatalogPage
     typealias PageRead = @MainActor (_ query: KyroCatalogQuery) async throws -> KyroCatalogPage
-    typealias LettersRead = @MainActor (_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters?
+    typealias LettersRead = @MainActor (_ query: KyroCatalogQuery) async throws -> KyroCatalogLetters?
 
     /// Reads page 1 of the grid. The app shares the startup prefetch's
     /// request; tests read from a stubbed server.
@@ -502,7 +502,7 @@ class BrowseViewModel {
     /// follows the load from the top replaces it.
     private func hydrateLetterIndexFromCache() {
         guard letterIndex == nil, filterState.sort == .title, offersLetterIndex,
-              let cached: APIv2CatalogLetters = ResponseCache.shared.get(lettersCacheKey) else { return }
+              let cached: KyroCatalogLetters = ResponseCache.shared.get(lettersCacheKey) else { return }
         letterIndex = cached
         syncPager(rereadsTitles: false)
     }

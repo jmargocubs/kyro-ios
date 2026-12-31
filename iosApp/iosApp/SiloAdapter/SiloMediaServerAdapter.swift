@@ -285,12 +285,17 @@ actor SiloMediaServerAdapter: MediaServerClient {
         )
     }
 
-    func catalogLetters(_ query: KyroCatalogQuery) async throws -> APIv2CatalogLetters? {
-        try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: query))
+    func catalogLetters(_ query: KyroCatalogQuery) async throws -> KyroCatalogLetters? {
+        guard let wire = try await catalog.catalogLetters(SiloDomainMapping.siloCatalogQuery(from: query)) else {
+            return nil
+        }
+        return SiloDomainMapping.catalogLetters(from: wire)
     }
 
-    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> APIv2CatalogFilters {
-        try await catalog.catalogFilters(libraryId: libraryId, includeTechnical: includeTechnical)
+    func catalogFilters(libraryId: Int?, includeTechnical: Bool) async throws -> KyroCatalogFilters {
+        SiloDomainMapping.catalogFilters(
+            from: try await catalog.catalogFilters(libraryId: libraryId, includeTechnical: includeTechnical)
+        )
     }
 
     func searchPeople(query: String, mediaScope: String?, limit: Int) async throws -> [Person] {

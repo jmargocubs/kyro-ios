@@ -72,11 +72,6 @@ enum SiloControlOfferTitle {
         make(type: detail.type, title: detail.title, seriesTitle: detail.seriesTitle,
              seasonNumber: detail.seasonNumber, episodeNumber: detail.episodeNumber)
     }
-
-    static func make(for detail: ItemDetail) -> String? {
-        make(type: detail.type, title: detail.title, seriesTitle: detail.seriesTitle,
-             seasonNumber: detail.seasonNumber, episodeNumber: detail.episodeNumber)
-    }
 }
 
 /// The track indexes a Roku takes in `launch` (silo-roku

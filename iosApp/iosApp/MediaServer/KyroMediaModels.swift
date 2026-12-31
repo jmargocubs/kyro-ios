@@ -806,6 +806,65 @@ struct KyroCatalogGroup: Hashable, Sendable {
     let rules: [KyroCatalogRule]
 }
 
+/// Title-ordered browse letter index for jumping in a library grid.
+/// Positions are zero-based and count in the browse's order.
+struct KyroCatalogLetters: Equatable, Sendable {
+    struct Letter: Equatable, Sendable {
+        /// A–Z, or `#` for titles that start with a digit, symbol, or non-Latin letter.
+        let letter: String
+        let count: Int
+        /// The letter's first title.
+        let position: Int
+    }
+
+    /// A block of consecutive titles under one letter.
+    struct Run: Equatable, Sendable {
+        let letter: String
+        let position: Int
+    }
+
+    let total: Int
+    /// Letters with at least one title, in list order.
+    let letters: [Letter]
+    /// Blocks covering the whole list, in list order.
+    let runs: [Run]
+
+    /// The letter whose titles the list shows at `position`.
+    func letter(at position: Int) -> String? {
+        var current: String?
+        for run in runs {
+            if run.position > position { break }
+            current = run.letter
+        }
+        return current
+    }
+
+    /// The first position of `letter`, or nil when no title files under it.
+    func position(of letter: String) -> Int? {
+        letters.first { $0.letter == letter }?.position
+    }
+}
+
+/// Per-library facet vocabulary from `/catalog/filters`.
+struct KyroCatalogFilters: Equatable, Sendable {
+    var genres: [String] = []
+    var studios: [String] = []
+    var networks: [String] = []
+    var countries: [String] = []
+    var contentRatings: [String] = []
+    var originalLanguages: [String] = []
+    var authors: [String] = []
+    var narrators: [String] = []
+    var series: [String] = []
+    var technical: KyroCatalogTechnicalFilters?
+}
+
+struct KyroCatalogTechnicalFilters: Equatable, Sendable {
+    var resolutions: [String] = []
+    var audioLanguages: [String] = []
+    var subtitleLanguages: [String] = []
+}
+
 /// Clean-room catalog list query. Screens and `CatalogQueryBuilder` speak
 /// this type; Silo adapters map it onto the OpenAPI `/api/v2/catalog` wire.
 struct KyroCatalogQuery: Hashable, Sendable {

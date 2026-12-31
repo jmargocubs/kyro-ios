@@ -112,26 +112,6 @@ struct DownloadActionButton: View {
         _showOptions = .constant(false)
     }
 
-    init(
-        detail: ItemDetail,
-        versions: [FileVersion],
-        selectedVersionFileId: Int?,
-        selectedEditionId: String?,
-        showOptions: Binding<Bool>
-    ) {
-        self.init(
-            detail: SiloDomainMapping.itemDetail(from: detail),
-            versions: versions,
-            selectedVersionFileId: selectedVersionFileId,
-            selectedEditionId: selectedEditionId,
-            showOptions: showOptions
-        )
-    }
-
-    init(audiobook detail: ItemDetail, part: FileVersion, title: String, author: String?) {
-        self.init(audiobook: SiloDomainMapping.itemDetail(from: detail), part: part, title: title, author: author)
-    }
-
     /// A book has nothing to choose: one file, saved as it is.
     private var offersOptions: Bool {
         if case .audiobook = kind { return false }

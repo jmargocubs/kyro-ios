@@ -270,6 +270,41 @@ enum SiloDomainMapping {
         )
     }
 
+    /// Wire letter index → clean-room browse letter index.
+    static func catalogLetters(from wire: APIv2CatalogLetters) -> KyroCatalogLetters {
+        KyroCatalogLetters(
+            total: wire.total,
+            letters: wire.letters.map {
+                KyroCatalogLetters.Letter(letter: $0.letter, count: $0.count, position: $0.position)
+            },
+            runs: wire.runs.map {
+                KyroCatalogLetters.Run(letter: $0.letter, position: $0.position)
+            }
+        )
+    }
+
+    /// Wire filter vocabulary → clean-room facet lists.
+    static func catalogFilters(from wire: APIv2CatalogFilters) -> KyroCatalogFilters {
+        KyroCatalogFilters(
+            genres: wire.genres,
+            studios: wire.studios,
+            networks: wire.networks,
+            countries: wire.countries,
+            contentRatings: wire.contentRatings,
+            originalLanguages: wire.originalLanguages,
+            authors: wire.authors,
+            narrators: wire.narrators,
+            series: wire.series,
+            technical: wire.technical.map {
+                KyroCatalogTechnicalFilters(
+                    resolutions: $0.resolutions,
+                    audioLanguages: $0.audioLanguages,
+                    subtitleLanguages: $0.subtitleLanguages
+                )
+            }
+        )
+    }
+
     /// Wire `CatalogListPage` → clean-room catalog page (items already Kyro).
     static func catalogPage(from page: CatalogListPage) -> KyroCatalogPage {
         KyroCatalogPage(

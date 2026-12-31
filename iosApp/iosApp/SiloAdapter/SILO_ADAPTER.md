@@ -29,9 +29,11 @@ title search, Browse/History/Section/Person/Collection catalog paging
 (`KyroCatalogPage`), ItemDetail, seasons/episodes, library sections
 (`KyroLibrarySectionsDocument`), watch detail, library Collections tab,
 personal collections list, personal collection items, personal collection
-mutations/capabilities, household profile list/verify/create/update, and
-catalog person reads call `MediaServerGate` (clean-room transport; wire
-`CatalogListPage` / `APIv2LibrarySectionsRead` stay inside the adapter).
+mutations/capabilities, household profile list/verify/create/update,
+catalog person reads, Browse letter index (`KyroCatalogLetters`), and
+catalog filters (`KyroCatalogFilters`) call `MediaServerGate` (clean-room
+transport; wire `CatalogListPage` / `APIv2CatalogLetters` /
+`APIv2CatalogFilters` / `APIv2LibrarySectionsRead` stay inside the adapter).
 Other transitional UI still reaches legacy Silo networking through
 `MediaServerGate.silo` → `SiloAPI.shared` (playback, Live TV, downloads,
 requests, …).

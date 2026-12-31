@@ -20,7 +20,7 @@ struct CatalogFacets {
 
     init() {}
 
-    init(_ f: APIv2CatalogFilters) {
+    init(_ f: KyroCatalogFilters) {
         genres = f.genres
         studios = f.studios
         networks = f.networks
@@ -93,11 +93,11 @@ struct CatalogFacets {
 final class FacetLoader {
     static let shared = FacetLoader()
 
-    private var inFlight: [String: Task<APIv2CatalogFilters, Error>] = [:]
+    private var inFlight: [String: Task<KyroCatalogFilters, Error>] = [:]
 
     func facets(libraryId: Int?, includeTechnical: Bool = true) async throws -> CatalogFacets {
         let key = CacheKey.catalogFilters(libraryId: libraryId, includeTechnical: includeTechnical)
-        if let cached: APIv2CatalogFilters = ResponseCache.shared.get(key) {
+        if let cached: KyroCatalogFilters = ResponseCache.shared.get(key) {
             return CatalogFacets(cached)
         }
         return CatalogFacets(try await fetch(libraryId: libraryId, includeTechnical: includeTechnical, key: key))
@@ -107,11 +107,11 @@ final class FacetLoader {
     /// sheet/panel open), else `nil`.
     func cachedFacets(libraryId: Int?, includeTechnical: Bool = true) -> CatalogFacets? {
         let key = CacheKey.catalogFilters(libraryId: libraryId, includeTechnical: includeTechnical)
-        guard let cached: APIv2CatalogFilters = ResponseCache.shared.get(key) else { return nil }
+        guard let cached: KyroCatalogFilters = ResponseCache.shared.get(key) else { return nil }
         return CatalogFacets(cached)
     }
 
-    private func fetch(libraryId: Int?, includeTechnical: Bool, key: String) async throws -> APIv2CatalogFilters {
+    private func fetch(libraryId: Int?, includeTechnical: Bool, key: String) async throws -> KyroCatalogFilters {
         if let existing = inFlight[key] { return try await existing.value }
         let task = Task {
             try await MediaServerGate.catalogFilters(

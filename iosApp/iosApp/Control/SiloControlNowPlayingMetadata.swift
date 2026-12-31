@@ -18,14 +18,6 @@ struct SiloControlNowPlayingMetadata: Equatable, Sendable {
         overview = Self.nonEmpty(item.overview) ?? Self.nonEmpty(series?.overview)
     }
 
-    /// Tests and leftover Control fixtures that still build wire `ItemDetail`.
-    init(item: ItemDetail, series: ItemDetail?) {
-        self.init(
-            item: SiloDomainMapping.itemDetail(from: item),
-            series: series.map(SiloDomainMapping.itemDetail(from:))
-        )
-    }
-
     init(posterUrl: String?, overview: String?) {
         self.posterUrl = posterUrl
         self.overview = overview
