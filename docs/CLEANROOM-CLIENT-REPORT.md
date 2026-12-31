@@ -80,7 +80,7 @@ Auth (`TokenStore` / `HTTPClient`) stays #2 among central slices.
 | Disk before build | **12 GiB** free on `/System/Volumes/Data` (≥12 floor) |
 | Local `xcodebuild` | **PASS** — unsigned `Kyro` generic iOS, `-derivedDataPath /tmp/kyro-ios-dd`, `-jobs 2` → `** BUILD SUCCEEDED **` (~11 min); `/tmp/kyro-ios-dd` deleted after |
 | Disk after DD cleanup | **11 GiB** free |
-| Push / cloud build | Attempt `git push` of `grok/standalone-client-experiment` (Actions may fail on missing AetherEngine — expected; ignore) |
+| Push / cloud build | **Blocked** — `git-push-guard` allowlist permits only `main` for `jmargocubs/kyro-ios` (blocks `grok/**`). Commits local through `ae31c46d`; cloud “Grok unsigned build” not triggered until push is allowed. Local Mac build is authoritative |
 | Branding (source) | `CFBundleDisplayName` / `AppBrand` **Kyro X**; `KyroXAppIcon` |
 | Simulator / IPA / main | **Not run / not done** |
 
