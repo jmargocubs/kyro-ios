@@ -169,6 +169,9 @@ struct KyroMediaItem: Identifiable, Hashable, Sendable, Codable {
         return kind.rawValue
     }
 
+    /// Shared by `EpisodeCaptionSource` / `CardYearsSource` card helpers.
+    var type: String { mediaTypeKey }
+
     var contentId: String { id.rawValue }
     var isAudiobook: Bool { kind == .audiobook }
     var isEpisode: Bool { kind == .episode }

@@ -35,12 +35,13 @@ final class CatalogPositionPagerTests: XCTestCase {
             held = []
         }
 
-        static func titles(_ positions: Range<Int>) -> [BrowseItem] {
+        static func titles(_ positions: Range<Int>) -> [KyroMediaItem] {
             let decoder = JSONDecoder()
             decoder.keyDecodingStrategy = .convertFromSnakeCase
             return positions.map { position in
                 let json = #"{"content_id":"movie:t\#(position)","type":"movie","title":"Title \#(position)"}"#
-                return try! decoder.decode(BrowseItem.self, from: Data(json.utf8))
+                let browse = try! decoder.decode(BrowseItem.self, from: Data(json.utf8))
+                return SiloDomainMapping.item(from: browse)
             }
         }
     }

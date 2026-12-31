@@ -10,7 +10,7 @@ import Foundation
 @MainActor
 final class CatalogPositionPager {
     /// Reads `limit` titles starting at list position `start`.
-    typealias Read = @MainActor (_ start: Int, _ limit: Int) async throws -> [BrowseItem]
+    typealias Read = @MainActor (_ start: Int, _ limit: Int) async throws -> [KyroMediaItem]
 
     /// The catalog's largest page.
     static let pageSize = 100
@@ -28,7 +28,7 @@ final class CatalogPositionPager {
 
     private let read: Read
     private let retryDelay: Duration
-    private var pages: [Int: [BrowseItem]] = [:]
+    private var pages: [Int: [KyroMediaItem]] = [:]
     private var reads: [Int: (id: Int, task: Task<Void, Never>)] = [:]
     /// Pages whose last read failed; skipped until the next retry.
     private var failed: Set<Int> = []
@@ -48,7 +48,7 @@ final class CatalogPositionPager {
     }
 
     /// The title at `position`, or nil while its page has not arrived.
-    func item(at position: Int) -> BrowseItem? {
+    func item(at position: Int) -> KyroMediaItem? {
         guard position >= 0, let page = pages[position / Self.pageSize] else { return nil }
         let offset = position % Self.pageSize
         return offset < page.count ? page[offset] : nil
@@ -62,7 +62,7 @@ final class CatalogPositionPager {
     /// Take the titles the grid already has from the start of the list, so
     /// their pages are not read again. A trailing part of a page is left to
     /// be read whole.
-    func seed(_ first: [BrowseItem]) {
+    func seed(_ first: [KyroMediaItem]) {
         var start = 0
         while start < first.count {
             let end = min(start + Self.pageSize, first.count)
@@ -76,7 +76,7 @@ final class CatalogPositionPager {
     /// Fresh titles from the top of the list: they replace the pages they
     /// cover. A page they cover only in part is dropped and read again, so
     /// no page keeps titles older than these.
-    func replaceFromTop(_ first: [BrowseItem]) {
+    func replaceFromTop(_ first: [KyroMediaItem]) {
         guard !first.isEmpty else { return }
         for page in pageNumbers(0..<min(first.count, total)) {
             pages[page] = nil

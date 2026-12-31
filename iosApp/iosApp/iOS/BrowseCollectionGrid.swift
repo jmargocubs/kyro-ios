@@ -14,7 +14,7 @@ import UIKit
 /// titles and asks for more near the end, as `CatalogGrid` does.
 struct BrowseCollectionGrid: View {
     /// Titles loaded from the top of the list.
-    let items: [BrowseItem]
+    let items: [KyroMediaItem]
     /// Reads the rest of a title-ordered list by position; nil when the
     /// grid only shows `items`.
     let pager: CatalogPositionPager?
@@ -28,7 +28,7 @@ struct BrowseCollectionGrid: View {
     let commands: BrowseGridCommands
     /// The controls that scroll with the grid, above its first row.
     let header: () -> AnyView
-    let onItemTap: (BrowseItem) -> Void
+    let onItemTap: (KyroMediaItem) -> Void
     let onLoadMore: () -> Void
     let onRefresh: () async -> Void
     /// Called when a finger starts scrolling the grid; jumps don't call it.
@@ -177,7 +177,7 @@ struct BrowseGridModel {
         grid.pager.map { max($0.total, grid.items.count) } ?? grid.items.count
     }
 
-    func item(at position: Int) -> BrowseItem? {
+    func item(at position: Int) -> KyroMediaItem? {
         grid.pager?.item(at: position) ?? (position < grid.items.count ? grid.items[position] : nil)
     }
 
@@ -659,7 +659,7 @@ private final class BrowseGridCollectionView: UICollectionView {
 
 private final class BrowseCardCell: UICollectionViewCell {
     enum Content: Equatable {
-        case card(BrowseItem, width: CGFloat, rowTitles: [String])
+        case card(KyroMediaItem, width: CGFloat, rowTitles: [String])
         case placeholder(width: CGFloat, aspect: MediaCardAspect)
     }
 

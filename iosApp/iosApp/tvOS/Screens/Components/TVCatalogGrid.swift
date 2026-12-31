@@ -16,10 +16,10 @@ import SwiftUI
 struct TVCatalogGrid: View {
     @Environment(\.locale) private var locale
     @Environment(\.tvCatalogGridAvailableWidth) private var availableWidth
-    let items: [BrowseItem]
+    let items: [KyroMediaItem]
     let isLoading: Bool
     let hasMore: Bool
-    let onItemTap: (BrowseItem) -> Void
+    let onItemTap: (KyroMediaItem) -> Void
     let onNearEnd: (Int) -> Void
     var columnCount: Int = 6
     /// Per-card width. Defaults to the theme poster size; shrink when a
@@ -86,7 +86,7 @@ struct TVCatalogGrid: View {
         .onAppear { applyFocusRequest(focusRequest) }
         .onChange(of: focusRequest) { _, request in applyFocusRequest(request) }
         // Only the first item matters: a pending request lands once it exists.
-        .onChange(of: items.first?.contentId) { _, _ in applyFocusRequest(focusRequest) }
+        .onChange(of: items.first?.id.rawValue) { _, _ in applyFocusRequest(focusRequest) }
 
         if isLoading {
             HStack {
@@ -116,15 +116,15 @@ struct TVCatalogGrid: View {
                     title: EpisodeCardCaption.cardTitle(for: item),
                     posterUrl: item.posterUrl ?? boxSet?.posterUrl ?? "",
                     posterThumbhash: item.posterThumbhash ?? boxSet?.posterThumbhash,
-                    episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(browseItem: item) : nil,
+                    episodeWatchState: item.isEpisodeItem ? EpisodeWatchState(kyro: item) : nil,
                     imageIsEpisodeStill: item.posterIsEpisodeStill,
-                    mediaType: boxSet == nil ? item.type : "movie",
+                    mediaType: boxSet == nil ? item.mediaTypeKey : "movie",
                     year: item.year,
                     subtitle: boxSet?.cardCaption
                         ?? EpisodeCardCaption.line(for: item, locale: locale)
                         ?? CardYears.caption(for: item, locale: locale),
                     userState: boxSet == nil ? item.userState : nil,
-                    overlayData: boxSet == nil ? OverlayData.from(item) : nil,
+                    overlayData: boxSet == nil ? item.cardOverlayData : nil,
                     action: { open(item) },
                     playAction: playAction(for: item),
                     cardWidth: cardWidth,
@@ -158,7 +158,7 @@ struct TVCatalogGrid: View {
         }
     }
 
-    private func rowItems(from rowStart: Int) -> [BrowseItem] {
+    private func rowItems(from rowStart: Int) -> [KyroMediaItem] {
         Array(items[rowStart..<min(rowStart + resolvedColumnCount, items.count)])
     }
 
@@ -170,7 +170,7 @@ struct TVCatalogGrid: View {
         }
     }
 
-    private func open(_ item: BrowseItem) {
+    private func open(_ item: KyroMediaItem) {
         if item.isBoxSet {
             if let boxSet = item.boxSet, let route = Route.boxSet(boxSet) { router.navigate(to: route) }
             return
@@ -178,8 +178,8 @@ struct TVCatalogGrid: View {
         onItemTap(item)
     }
 
-    private func playAction(for item: BrowseItem) -> (() -> Void)? {
-        guard allowsDirectPlayback, SiloMediaType.isDirectlyPlayable(item.type) else { return nil }
+    private func playAction(for item: KyroMediaItem) -> (() -> Void)? {
+        guard allowsDirectPlayback, item.isDirectlyPlayable else { return nil }
         return {
             router.presentPlayer(
                 contentId: item.contentId,

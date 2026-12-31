@@ -5,12 +5,13 @@ import XCTest
 #if os(iOS)
 @MainActor
 final class BrowseCollectionGridTests: XCTestCase {
-    private static func titles(_ positions: Range<Int>) -> [BrowseItem] {
+    private static func titles(_ positions: Range<Int>) -> [KyroMediaItem] {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return positions.map { position in
             let json = #"{"content_id":"movie:t\#(position)","type":"movie","title":"Title \#(position)","year":1999}"#
-            return try! decoder.decode(BrowseItem.self, from: Data(json.utf8))
+            let browse = try! decoder.decode(BrowseItem.self, from: Data(json.utf8))
+            return SiloDomainMapping.item(from: browse)
         }
     }
 
