@@ -14,8 +14,10 @@ enum ResponseSnapshotStore {
 
     /// Keys worth keeping, and the type each decodes as.
     static func snapshotType(forKey key: String) -> (any Codable.Type)? {
-        if key == CacheKey.homeSections || key == CacheKey.recommendations { return SectionsResponse.self }
+        if key == CacheKey.homeSections || key == CacheKey.recommendations { return KyroHomeDocument.self }
         if key == CacheKey.userLibraries { return LibrariesResponse.self }
+        // Library landings still cache transitional `SectionsResponse` this round
+        // (BrowseView / LibraryVideoScope.refillSections).
         if key.hasPrefix("library:"), key.hasSuffix(":sections") { return SectionsResponse.self }
         if key.hasPrefix("browse:") || key.hasPrefix("tvlibrary:") {
             // A letter's page is a jump made during a visit, never a screen

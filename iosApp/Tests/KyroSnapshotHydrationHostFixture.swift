@@ -51,6 +51,7 @@ struct HydrationPayload: Codable, Sendable {
     }
     let cards: [Card]
 }
+typealias KyroHomeDocument = HydrationPayload
 typealias SectionsResponse = HydrationPayload
 typealias CatalogResponse = HydrationPayload
 typealias LibrariesResponse = HydrationPayload
@@ -58,6 +59,7 @@ enum CacheKey {
     static let homeSections = "home:sections:v2"
     static let recommendations = "recommendations:discover"
     static let userLibraries = "libraries"
+    static func librarySections(_ id: Int) -> String { "library:\(id):sections" }
 }
 enum CatalogFilterState {
     static func isLetterPage(cacheKey: String) -> Bool { false }

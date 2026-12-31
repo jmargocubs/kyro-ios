@@ -251,24 +251,6 @@ enum SiloDomainMapping {
         )
     }
 
-    /// Reconstruct transitional cache rows from clean-room home rows.
-    static func resolvedSection(from row: KyroHomeRow) -> ResolvedSection {
-        ResolvedSection(
-            id: row.id,
-            sectionType: row.sectionType,
-            title: row.title,
-            featured: row.featured,
-            itemLimit: row.itemLimit,
-            totalCount: row.totalCount,
-            isCustom: row.isCustom,
-            customized: row.customized,
-            items: row.items.map { SectionItem(kyro: $0) },
-            titleKey: row.titleKey,
-            titleArgs: row.titleArgs,
-            collections: row.collections
-        )
-    }
-
     /// Search page mapped to Kyro items + optional continuation cursor.
     static func searchPage(from page: SiloWireCatalogSearchPage) -> (
         items: [KyroMediaItem],

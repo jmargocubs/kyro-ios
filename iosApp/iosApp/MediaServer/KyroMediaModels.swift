@@ -587,6 +587,12 @@ struct KyroWatchDetail: Hashable, Sendable, Codable {
     var mediaSourceID: String?
 }
 
+/// Clean-room Home / For You / library shelf document for ResponseCache + snapshots.
+struct KyroHomeDocument: Codable, Sendable, Equatable {
+    var rows: [KyroHomeRow]
+    init(rows: [KyroHomeRow]) { self.rows = rows }
+}
+
 struct KyroHomeRow: Identifiable, Hashable, Sendable, Codable {
     /// A row whose cards are collections rather than titles.
     static let collectionPostersType = "collection_posters"
