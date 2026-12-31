@@ -19,6 +19,82 @@ Silo-derived.
 
 ---
 
+## Round 17 — Skyline + Home/For You row fetches → KyroHomeRow (+ Kyro X branding verify)
+
+### Inventory (measured at HEAD `f106c3f0`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 16) |
+| Total lines | **382,174** |
+| **silo_derived** | **927 files / 300,918 lines (78.7%)** |
+| **jon_original** | **206 files / 81,256 lines (21.3%)** |
+| Round 17 HEAD | `f106c3f0` (after `2fb99ec1` / `d430b8f8` / VM+prefetcher row fetches) |
+| `Networking/` still Silo-derived | **120 files / 32,123 lines** (`SectionsResponse` cache / `CatalogListPage` / `ItemDetail` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **71** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 17 does **not** claim license-free or “not a
+fork.” Path-based derived % is flat: `tvOS/Components/TVSkyline*` and Home/For
+You screens remain classified `silo_derived` even though Skyline and VMs now
+speak `KyroHomeRow` end-to-end at the UI/fetch boundary. ResponseCache /
+prefetcher still write transitional `SectionsResponse`. `CatalogListPage` /
+`ItemDetail` bridges remain. Branding (**Kyro X**) is **not** counted as
+clean-room ownership progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Skyline | `TVSkylineSectionFeed.sections: [KyroHomeRow]`; `onExploreAll: ((KyroHomeRow) -> Void)?`; marquee source holds Kyro |
+| Collections row | `TVCollectionsRow.section: KyroHomeRow` |
+| Call sites | Home / For You / `TVLibraryBrowseView` pass Kyro rows directly (no `resolvedSection(from:)` wrap); WatchParty maps `homeRow(from:)` only at feed |
+| Prefetcher | `fetchHomeRows()` / `fetchRecommendationsRows()` wrap document single-flight + map |
+| Home VM | `FetchHomeRows` → `[KyroHomeRow]`; default `StartupContentPrefetcher.fetchHomeRows()` |
+| For You VM | fetch returns `[KyroHomeRow]` via `fetchRecommendationsRows()` |
+| Left transitional | `SectionsResponse` cache writes; WatchParty shelf builder still `ResolvedSection`; `CatalogListPage`; `ItemDetail` bridges; `resolvedSection(from:)` helper kept (0 callers) |
+| Branding (verify) | Built unsigned `Kyro.app`: `CFBundleDisplayName` **Kyro X**, icon **KyroXAppIcon**; `AppBrand` / wordmark already **Kyro X**; legacy `KyroAppIcon` unused |
+
+**Note on rewrite order:** Round 17 took rewrite-order **#1** Skyline + prefer
+row fetches. Next: migrate Home/For You/library **cache** off `SectionsResponse`
+(store Kyro); migrate WatchParty shelves; delete unused `CatalogListPage` /
+cold `APIv2Catalog*` when callers are gone; continue shrinking `ItemDetail`
+bridges (Control / Downloads / Player). Auth (`TokenStore` / `HTTPClient`)
+stays #2 among central slices.
+
+### Build evidence (Round 17)
+
+| Check | Result |
+| --- | --- |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` `-jobs 2` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r17-build.log`; HEAD `f106c3f0`) |
+| Unsigned tvOS (sequenced after iOS) | **PASS** — see tvOS worktree report |
+| Built branding | iOS `CFBundleDisplayName` **Kyro X** / `KyroXAppIcon`; tvOS **Kyro X** / `TVAppIcon` (“App Icon”) |
+| DerivedData cleanup | Targeted trash of Kyro Products/Intermediates after each sequenced build (~6.3 GiB free after; Trash purge of build products blocked by policy — entries remain in Trash) |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Migrate Home/For You/library ResponseCache off `SectionsResponse` onto Kyro
+   rows; migrate WatchParty shelves; delete unused `CatalogListPage` / cold
+   `APIv2Catalog*` when callers are gone; continue shrinking `ItemDetail`
+   bridges (Control / Downloads / Player).
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 16 — Recommendations / library shelves → KyroHomeRow (+ Kyro X branding verify)
 
 ### Inventory (measured at HEAD `4036cf46`)
