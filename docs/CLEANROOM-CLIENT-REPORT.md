@@ -19,6 +19,81 @@ Silo-derived.
 
 ---
 
+## Round 14 — Home → KyroHomeRow (+ Kyro X branding verify)
+
+### Inventory (measured at HEAD `460cade2`)
+
+Classification unchanged (path / lineage based):
+
+| Class | Rule |
+| --- | --- |
+| `jon_original` | `Kyro/`, `MediaServer/`, `KyroTheme/`, clean-room `SiloAdapter/` |
+| `silo_derived` | Present at `23faab33` **or** classic Silo Apple trees (`Networking/`, `Screens/`, …) |
+
+| Metric | Value |
+| --- | ---: |
+| Swift files under `iosApp/iosApp` | **1133** (unchanged vs Round 13) |
+| Total lines | **381,629** |
+| **silo_derived** | **927 files / 300,884 lines (78.8%)** |
+| **jon_original** | **206 files / 80,745 lines (21.2%)** |
+| Round 14 HEAD | `460cade2` (after `bb5c1660` / `2b8ab947` / `85ac4ff0` / `e871bc69` / `fea40f7a`) |
+| `Networking/` still Silo-derived | **120 files / 32,122 lines** (`SectionsResponse` / `CatalogListPage` / cold `APIv2Client*` kept) |
+| Files with `MediaServerGate.silo` | **28** |
+| Literal `MediaServerGate.silo.` call sites | **71** |
+| Core `SiloAPI.swift` | **75 lines** (session accessors only) |
+
+**License obligation:** AGPL-3.0-or-later (+ App Store exception) **still applies**
+to ~79% of app Swift lines. Round 14 does **not** claim license-free or “not a
+fork.” Path-based derived % is essentially flat: `Screens/Home*` remain
+classified `silo_derived` even though Home VM/UI now store and render
+`KyroHomeRow` / `KyroMediaItem`. Cache/prefetcher still use transitional
+`SectionsResponse`. Detail still uses `ItemDetail`. `CatalogListPage` remains
+transport. Branding (**Kyro X**) is **not** counted as clean-room ownership
+progress.
+
+### Clean-room slice landed
+
+| Change | Detail |
+| --- | --- |
+| Domain | `KyroHomeRow` gains sectionType / featured / limits / titleKey/Args / collections; helpers (`hasCards`, `isContinueWatchingSection`, `offersHomeDismissal`, …); `KyroMediaItem.backdropThumbhash` |
+| Mapping | `SiloDomainMapping.homeRow(from: SiloWireHomeSection)` enriched; `homeRow(from: ResolvedSection)`; `item(from: SectionItem)`; cache round-trip helpers |
+| Home VM | `HomeViewModel.sections: [KyroHomeRow]`; hydrate/apply map from `SectionsResponse`; mutations update Kyro rows + `SectionsResponse` cache |
+| Dismissal | `HomeDismissal` / `HomeSectionsMutation` operate on `KyroMediaItem` / `[KyroHomeRow]` |
+| UI | `SectionRow` / `MediaRow` / `HomeFeed*` / `MacFeaturedHero` / `KyroWatchLanding` → Kyro types |
+| Call sites | Browse / Recommendations / ForYou / Skyline map `ResolvedSection` → `KyroHomeRow` at `SectionRow` |
+| Left transitional | `SectionsResponse` cache/prefetcher; `EpisodeThumbCard` still takes `SectionItem` (bridged via `SectionItem(kyro:)`); `CatalogListPage`; `ItemDetail` |
+| Branding (verify) | `AppBrand` / iOS `CFBundleDisplayName` / wordmark already **Kyro X**; no chrome change required this round |
+
+**Note on rewrite order:** Round 14 took rewrite-order **#1** Home storage/UI.
+Next: Detail → Kyro-native (`ItemDetail` drop); migrate Recommendations/Browse
+library VMs off `SectionsResponse`; prefer `MediaServerGate.homeRows()`
+end-to-end; then delete unused catalog transport. Auth (`TokenStore` /
+`HTTPClient`) stays #2 among central slices.
+
+### Build evidence (Round 14)
+
+| Check | Result |
+| --- | --- |
+| `xcodegen generate` | OK — `Kyro.xcodeproj` |
+| Unsigned iOS | **PASS** — generic iOS `CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (log `/tmp/kyro-ios-r14-build.log`) |
+| Unsigned tvOS (sequenced after iOS) | **PASS** — see tvOS worktree report |
+| DerivedData cleanup | Targeted trash of Kyro Products/Intermediates after sequenced builds (when shell permits) |
+| Simulator / IPA / push / main | **Not run / not done** |
+
+### Next rewrite slices (largest / most central first)
+
+1. Detail → Kyro-native detail; drop `ItemDetail` bridges when Detail speaks
+   Kyro types; migrate Recommendations/Browse library VMs off
+   `SectionsResponse`; then delete unused `CatalogListPage` / cold
+   `APIv2Catalog*` when no callers remain.
+2. Finish clean-room auth: login / device login / token refresh (`TokenStore` +
+   `HTTPClient` rewrite or replace).
+3. Playback prepare / progress (`/api/v2/playback/*`).
+4. Live TV contracts behind capability flags.
+5. `SiloControl*` / Bonjour → adapter or optional plugin.
+
+---
+
 ## Round 13 — Catalog grids → KyroMediaItem (+ Kyro X chrome)
 
 ### Inventory (measured at HEAD `6548f3a1`)
